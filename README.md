@@ -73,7 +73,7 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 | Run on small devices | `persist.SaveCompact`, `persist.ReadNetwork` | [Small devices](docs/small-devices.md) | [embedded](examples/embedded) |
 | Build something new | `nn.Layer`, `grad` | [Layers](docs/layers.md), [gradients](docs/grad.md) | [custom-layer](examples/custom-layer) |
 
-More guides: [saving and loading](docs/persist.md), [performance](docs/performance.md).
+More guides: [saving and loading](docs/persist.md), [performance](docs/performance.md), [comparison with PyTorch](docs/pytorch.md).
 
 ## Packages
 

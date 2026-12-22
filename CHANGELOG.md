@@ -5,7 +5,11 @@ All notable changes to this project will be documented in this file.
 
 Small devices. See [docs/small-devices.md](docs/small-devices.md).
 
+### Changed
+- **`nn`:** the running averages of `BatchNorm` estimate the variance like PyTorch, which matters for small batches.
+
 ### Added
+- Tests compare the outputs, gradients and training steps with reference values from PyTorch. See [docs/pytorch.md](docs/pytorch.md).
 - **`persist`:** `SaveCompact` and `WriteCompact` store weights as int8 for files that are almost four times smaller. ResNet-18 shrinks from 45 to 11 MB with the same accuracy on real photos.
 - CI runs the tests on emulated ARM and RISC-V and as WebAssembly.
 - Example: a program with an embedded network.
