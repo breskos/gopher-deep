@@ -109,6 +109,16 @@ func TestOperations(t *testing.T) {
 	checkOp(t, "MeanLast", func(tp *Tape, v vars) *Var { return tp.MeanLast(v[0], 2) }, p(2, 2, 2, 3))
 	mean, variance := pos(2), pos(2)
 	checkOp(t, "BatchNorm", func(tp *Tape, v vars) *Var { return tp.BatchNorm(v[0], v[1], v[2], mean, variance, 0.1) }, p(3, 2, 2), p(2), p(2))
+	checkOp(t, "Embedding", func(tp *Tape, v vars) *Var {
+		x := tensorOf(2, 2)
+		copy(x.Data(), []float32{2, 0, 2, 1})
+		return tp.Embedding(v[0], tp.Const(x))
+	}, p(3, 4))
+	checkOp(t, "GRU", func(tp *Tape, v vars) *Var { return tp.GRU(v[0], v[1], v[2], v[3], v[4]) }, p(9, 3, 2), p(6, 2), p(6, 2), p(6), p(6))
+	checkOp(t, "LSTM", func(tp *Tape, v vars) *Var { return tp.LSTM(v[0], v[1], v[2], v[3], v[4]) }, p(9, 3, 2), p(8, 2), p(8, 2), p(8), p(8))
+	checkOp(t, "Windows", func(tp *Tape, v vars) *Var { return tp.Windows(v[0], 3, 2, 1, 4) }, p(2, 5, 2))
+	checkOp(t, "Step", func(tp *Tape, v vars) *Var { return tp.Add(tp.Step(v[0], -1), tp.Step(v[0], 1)) }, p(2, 4, 3))
+	checkOp(t, "MeanSteps", func(tp *Tape, v vars) *Var { return tp.MeanSteps(v[0]) }, p(2, 4, 3))
 	checkOp(t, "value used twice", func(tp *Tape, v vars) *Var { return tp.Mul(tp.Tanh(v[0]), v[0]) }, p(5))
 }
 
@@ -130,6 +140,20 @@ func TestMaxPool2D(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !slices.Equal(y.Data(), []float32{5, 7}) || !slices.Equal(p.Grad.Data(), []float32{0, 1, 0, 0, 0, 0, 0, 1, 0, 0}) {
+		t.Errorf("%v %v", y.Data(), p.Grad.Data())
+	}
+}
+
+func TestMaxSteps(t *testing.T) {
+	x := tensorOf(1, 3, 2)
+	copy(x.Data(), []float32{1, 9, 5, 2, 5, 3})
+	p := NewParam("x", x)
+	tp := NewTape()
+	y := tp.MaxSteps(tp.Param(p))
+	if err := tp.Backward(tp.Sum(y)); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(y.Data(), []float32{5, 9}) || !slices.Equal(p.Grad.Data(), []float32{0, 1, 1, 0, 0, 0}) {
 		t.Errorf("%v %v", y.Data(), p.Grad.Data())
 	}
 }
@@ -205,6 +229,15 @@ func TestErrors(t *testing.T) {
 		{"BatchNorm", ErrShape, func(tp *Tape, a, b *Var) *Var {
 			return tp.BatchNorm(a, b, b, NewParam("", tensorOf(2)), NewParam("", tensorOf(2)), 0.1)
 		}},
+		{"Embedding", ErrShape, func(tp *Tape, a, b *Var) *Var { return tp.Embedding(tp.Reshape(a, 12), b) }},
+		{"Embedding", ErrValue, func(tp *Tape, a, b *Var) *Var { return tp.Embedding(a, b) }},
+		{"GRU", ErrShape, func(tp *Tape, a, b *Var) *Var { return tp.GRU(a, a, a, b, b) }},
+		{"LSTM", ErrShape, func(tp *Tape, a, b *Var) *Var { return tp.LSTM(a, a, a, b, b) }},
+		{"Windows", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.Windows(a, 1, 1, 0, 0) }},
+		{"Windows", ErrValue, func(tp *Tape, a, _ *Var) *Var { return tp.Windows(a, 0, 1, 0, 0) }},
+		{"Step", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.Step(tp.Reshape(a, 1, 4, 3), 4) }},
+		{"MeanSteps", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.MeanSteps(a) }},
+		{"MaxSteps", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.MaxSteps(a) }},
 		{"Const", ErrValue, func(tp *Tape, _, _ *Var) *Var { return tp.Const(nil) }},
 		{"Param", ErrValue, func(tp *Tape, _, _ *Var) *Var { return tp.Param(nil) }},
 		{"Add", ErrVar, func(tp *Tape, a, _ *Var) *Var { return tp.Add(a, nil) }},
@@ -222,6 +255,8 @@ func TestErrors(t *testing.T) {
 		l := tp.Add(tp.Add(tp.CrossEntropy(y, nil), tp.MSE(y, y)), tp.Add(tp.Mean(y), tp.Sum(tp.Const(nil))))
 		tp.MaxPool2D(tp.AvgPool2D(tp.MeanLast(tp.Conv2D(y, y, y, 1, 0), 1), 1), 1)
 		tp.BatchNorm(y, y, y, nil, nil, 0.1)
+		y = tp.Windows(tp.GRU(tp.Embedding(y, y), y, y, y, y), 1, 1, 0, 0)
+		tp.MaxSteps(tp.MeanSteps(tp.Step(y, 0)))
 		err := tp.Backward(l)
 		if !errors.Is(err, c.want) || !strings.HasPrefix(err.Error(), "grad: "+c.name+": ") {
 			t.Errorf("%s: got %v, want %v", c.name, err, c.want)

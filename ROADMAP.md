@@ -13,7 +13,7 @@ Until v1.0.0 minor versions may change the API; every breaking change is listed 
 | v0.1.0 | Foundation | implemented |
 | v0.2.0 | Images | implemented |
 | v0.3.0 | Performance | implemented |
-| v0.4.0 | Sequences | planned |
+| v0.4.0 | Sequences | implemented |
 | v0.5.0 | Attention and transformers | planned |
 | v0.6.0 | Fine-tuning | planned |
 | v0.7.0 | Small devices | planned |

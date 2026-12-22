@@ -44,6 +44,12 @@ func TestImageLayers(t *testing.T) {
 	if e, err := Evaluate(context.Background(), n, set); err != nil || e.Accuracy != 1 {
 		t.Errorf("12 random images cannot be learned by heart: %+v %v", e, err)
 	}
+	checkRestore(t, n, random(t, seeded(4), 2, 9, 8))
+}
+
+// checkRestore saves and restores n and compares the predictions for x.
+func checkRestore(t *testing.T, n *Network, x *tensor.Tensor) {
+	t.Helper()
 	arch, err := n.Architecture()
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +62,6 @@ func TestImageLayers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	x := random(t, seeded(4), 2, 9, 8)
 	a, _ := n.Predict(x)
 	if b, err := m.Predict(x); err != nil || !slices.Equal(a, b) {
 		t.Errorf("restored network: %v, want %v (%v)", b, a, err)

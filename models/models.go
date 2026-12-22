@@ -53,3 +53,23 @@ func ResNet(classes, blocks, width int) []nn.Layer {
 	}
 	return append(layers, nn.GlobalAvgPool(), nn.Dense(classes))
 }
+
+// GRU returns a recurrent network for sequences [steps, values], such as time
+// series: it reads all steps and returns outputs values, for a forecast or as
+// class scores. Put nn.Embedding in front of it to read tokens.
+func GRU(outputs, hidden int) []nn.Layer {
+	return []nn.Layer{nn.GRU(hidden), nn.LastStep(), nn.Dense(outputs)}
+}
+
+// TextCNN returns a convolutional network that classifies short texts of token
+// numbers. entries is the size of the vocabulary. It looks for groups of up to
+// five neighboring tokens anywhere in the text and is faster than GRU.
+func TextCNN(entries, classes int) []nn.Layer {
+	return []nn.Layer{
+		nn.Embedding(entries, 32),
+		nn.Conv1D(64, 3), nn.ReLU(),
+		nn.Conv1D(64, 3), nn.ReLU(),
+		nn.MaxSteps(), nn.Dropout(0.2),
+		nn.Dense(classes),
+	}
+}

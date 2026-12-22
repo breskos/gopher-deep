@@ -22,6 +22,22 @@ go run ./examples/digits
 
 To train on [MNIST](https://github.com/cvdfoundation/mnist), download its four `.gz` files into a folder and pass it with `-data`. See [docs/images.md](../docs/images.md).
 
+## Forecast
+
+Predicts a generated electricity demand three hours ahead with a GRU and draws the forecast. See [docs/sequences.md](../docs/sequences.md).
+
+```
+go run ./examples/forecast
+```
+
+## Sentiment
+
+Classifies short generated reviews, where a "not" or "but" changes the meaning. Saves and loads the network together with its vocabulary.
+
+```
+go run ./examples/sentiment
+```
+
 ## Custom layer
 
 Shows how to write a layer of your own: a gated block that combines two dense layers with a parameter of its own. Gradients are computed automatically. See [docs/layers.md](../docs/layers.md).

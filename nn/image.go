@@ -6,7 +6,7 @@ import (
 	"github.com/breskos/gopher-deep/grad"
 )
 
-// ConvOption changes the defaults of Conv.
+// ConvOption changes the defaults of Conv and Conv1D.
 type ConvOption func(*conv)
 
 // Stride moves the filters by n pixels instead of one, which divides width and
@@ -37,6 +37,17 @@ func Conv(filters, size int, opts ...ConvOption) Layer {
 	return c
 }
 
+// check validates the options.
+func (c *conv) check() error {
+	if c.filters < 1 || c.size < 1 || c.stride < 1 || c.pad < 0 {
+		return fmt.Errorf("invalid convolution: %d filters, size %d, stride %d, padding %d", c.filters, c.size, c.stride, c.pad)
+	}
+	if c.pad >= c.size {
+		return fmt.Errorf("padding %d must be smaller than the filter size %d", c.pad, c.size)
+	}
+	return nil
+}
+
 func (c *conv) Build(b *Builder, in []int) ([]int, error) {
 	if c.weight != nil {
 		return nil, ErrBuilt
@@ -44,11 +55,8 @@ func (c *conv) Build(b *Builder, in []int) ([]int, error) {
 	if len(in) != 3 {
 		return nil, errImage(in)
 	}
-	if c.filters < 1 || c.size < 1 || c.stride < 1 || c.pad < 0 {
-		return nil, fmt.Errorf("invalid convolution: %d filters, size %d, stride %d, padding %d", c.filters, c.size, c.stride, c.pad)
-	}
-	if c.pad >= c.size {
-		return nil, fmt.Errorf("padding %d must be smaller than the filter size %d", c.pad, c.size)
+	if err := c.check(); err != nil {
+		return nil, err
 	}
 	h, w := in[1]+2*c.pad-c.size, in[2]+2*c.pad-c.size
 	if h < 0 || w < 0 {

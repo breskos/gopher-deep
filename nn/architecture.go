@@ -16,14 +16,15 @@ var ErrCustomLayer = errors.New("nn: custom layers have no saved architecture")
 // spec describes a built-in layer in saved files. Only the fields that a layer
 // uses are written.
 type spec struct {
-	Type   string  `json:"type"`
-	Size   int     `json:"size,omitempty"`
-	Rate   float64 `json:"rate,omitempty"`
-	Kernel int     `json:"kernel,omitempty"`
-	Stride int     `json:"stride,omitempty"`
-	Pad    int     `json:"pad,omitempty"`
-	NoBias bool    `json:"no_bias,omitempty"`
-	Layers []spec  `json:"layers,omitempty"`
+	Type    string  `json:"type"`
+	Size    int     `json:"size,omitempty"`
+	Entries int     `json:"entries,omitempty"`
+	Rate    float64 `json:"rate,omitempty"`
+	Kernel  int     `json:"kernel,omitempty"`
+	Stride  int     `json:"stride,omitempty"`
+	Pad     int     `json:"pad,omitempty"`
+	NoBias  bool    `json:"no_bias,omitempty"`
+	Layers  []spec  `json:"layers,omitempty"`
 }
 
 // specifier is implemented by all built-in layers.
@@ -83,12 +84,16 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 			out[i] = Dropout(s.Rate)
 		case "flatten":
 			out[i] = Flatten()
-		case "conv":
+		case "conv", "conv1d":
 			opts := []ConvOption{Stride(s.Stride), Padding(s.Pad)}
 			if s.NoBias {
 				opts = append(opts, NoBias())
 			}
-			out[i] = Conv(s.Size, s.Kernel, opts...)
+			if s.Type == "conv1d" {
+				out[i] = Conv1D(s.Size, s.Kernel, opts...)
+			} else {
+				out[i] = Conv(s.Size, s.Kernel, opts...)
+			}
 		case "maxpool":
 			out[i] = MaxPool(s.Size)
 		case "avgpool":
@@ -97,6 +102,18 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 			out[i] = GlobalAvgPool()
 		case "batchnorm":
 			out[i] = BatchNorm()
+		case "embedding":
+			out[i] = Embedding(s.Entries, s.Size)
+		case "gru":
+			out[i] = GRU(s.Size)
+		case "lstm":
+			out[i] = LSTM(s.Size)
+		case "laststep":
+			out[i] = LastStep()
+		case "meansteps":
+			out[i] = MeanSteps()
+		case "maxsteps":
+			out[i] = MaxSteps()
 		case "residual":
 			out[i] = Residual(inner...)
 		case "sequential":

@@ -1,6 +1,18 @@
 # Change Log
 All notable changes to this project will be documented in this file.
 
+## [0.4.0] unreleased
+
+Sequences. See [docs/sequences.md](docs/sequences.md).
+
+### Added
+- **`nn`:** `Embedding`, `GRU`, `LSTM`, `Conv1D`, `LastStep`, `MeanSteps` and `MaxSteps` layers.
+- **`models`:** `GRU` for time series and `TextCNN` for short texts.
+- **`data`:** `Windows` over time series, `Cut` for splits in the order of time, and `Vocabulary` for texts as words or characters.
+- **`grad`:** `Embedding`, `GRU`, `LSTM`, `Windows`, `Step`, `MeanSteps` and `MaxSteps`.
+- Quality tests: a forecast with a tenth of the error of simple rules, and reviews that can only be understood with the order of the words.
+- Examples: forecast and sentiment.
+
 ## [0.3.0] unreleased
 
 Performance. See [docs/performance.md](docs/performance.md).
