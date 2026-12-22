@@ -1,0 +1,126 @@
+package kernels
+
+import "math"
+
+// logSumExp returns the maximum of a row and log(sum(exp(row - max))), which
+// cannot overflow.
+func logSumExp[T Float](row []T) (top, rest float64) {
+	top = float64(row[0])
+	for _, v := range row[1:] {
+		top = max(top, float64(v))
+	}
+	var s float64
+	for _, v := range row {
+		s += math.Exp(float64(v) - top)
+	}
+	return top, math.Log(s)
+}
+
+// Softmax turns every row of n values into probabilities.
+func Softmax[T Float](y, x []T, n int) {
+	for o := 0; o < len(x); o += n {
+		top, rest := logSumExp(x[o : o+n])
+		for i, v := range x[o : o+n] {
+			y[o+i] = T(math.Exp(float64(v) - top - rest))
+		}
+	}
+}
+
+// SoftmaxGrad adds the gradient of Softmax to gx; y is its result.
+func SoftmaxGrad[T Float](gx, gy, y []T, n int) {
+	for o := 0; o < len(gy); o += n {
+		var s float64
+		for i, g := range gy[o : o+n] {
+			s += float64(g) * float64(y[o+i])
+		}
+		for i, g := range gy[o : o+n] {
+			gx[o+i] += y[o+i] * (g - T(s))
+		}
+	}
+}
+
+// LogSoftmax computes the logarithm of Softmax without losing small
+// probabilities.
+func LogSoftmax[T Float](y, x []T, n int) {
+	for o := 0; o < len(x); o += n {
+		top, rest := logSumExp(x[o : o+n])
+		for i, v := range x[o : o+n] {
+			y[o+i] = T(float64(v) - top - rest)
+		}
+	}
+}
+
+// LogSoftmaxGrad adds the gradient of LogSoftmax to gx; y is its result.
+func LogSoftmaxGrad[T Float](gx, gy, y []T, n int) {
+	for o := 0; o < len(gy); o += n {
+		s := Sum(gy[o : o+n])
+		for i, g := range gy[o : o+n] {
+			gx[o+i] += g - T(s*math.Exp(float64(y[o+i])))
+		}
+	}
+}
+
+// CrossEntropy returns the mean negative log-likelihood of the classes, given
+// rows of n raw values (logits). Rows with a negative class are ignored. It
+// returns 0 if all rows are ignored.
+func CrossEntropy[T Float](x []T, classes []int, n int) float64 {
+	var total float64
+	count := 0
+	for r, c := range classes {
+		if c < 0 {
+			continue
+		}
+		row := x[r*n : (r+1)*n]
+		top, rest := logSumExp(row)
+		total -= float64(row[c]) - top - rest
+		count++
+	}
+	return total / float64(max(count, 1))
+}
+
+// CrossEntropyGrad adds g times the gradient of CrossEntropy to gx.
+func CrossEntropyGrad[T Float](gx []T, g T, x []T, classes []int, n int) {
+	count := 0
+	for _, c := range classes {
+		if c >= 0 {
+			count++
+		}
+	}
+	scale := float64(g) / float64(max(count, 1))
+	for r, c := range classes {
+		if c < 0 {
+			continue
+		}
+		row := x[r*n : (r+1)*n]
+		top, rest := logSumExp(row)
+		for i, v := range row {
+			gx[r*n+i] += T(scale * math.Exp(float64(v)-top-rest))
+		}
+		gx[r*n+c] -= T(scale)
+	}
+}
+
+// MSE returns the mean squared difference of x and want.
+func MSE[T Float](x, want []T) float64 {
+	var s float64
+	for i, v := range x {
+		d := float64(v) - float64(want[i])
+		s += d * d
+	}
+	return s / float64(len(x))
+}
+
+// MSEGrad adds g times the gradient of MSE to gx and its negative to gw. Both
+// may be nil.
+func MSEGrad[T Float](gx, gw []T, g T, x, want []T) {
+	scale := 2 * g / T(len(x))
+	for i, v := range x {
+		d := scale * (v - want[i])
+		if gx != nil {
+			gx[i] += d
+		}
+		if gw != nil {
+			gw[i] -= d
+		}
+	}
+}
