@@ -104,7 +104,7 @@ func spiralAccuracy[T kernels.Float](x, tx []float32, c, tc []int, seed uint64) 
 		acts := [][]T{in}
 		for l := 1; l < len(sizes); l++ {
 			y := make([]T, n*sizes[l])
-			kernels.Linear(y, in, params[2*l-2].w, params[2*l-1].w, n, sizes[l-1], sizes[l])
+			kernels.Linear(1, y, in, params[2*l-2].w, params[2*l-1].w, n, sizes[l-1], sizes[l])
 			if l < len(sizes)-1 {
 				kernels.Apply(kernels.ReLU, y, y)
 			}
@@ -139,7 +139,7 @@ func spiralAccuracy[T kernels.Float](x, tx []float32, c, tc []int, seed uint64) 
 					g = d
 				}
 				gx := make([]T, len(acts[l-1]))
-				kernels.LinearGrad(gx, params[2*l-2].g, params[2*l-1].g, g, acts[l-1], params[2*l-2].w, batch, sizes[l-1], sizes[l])
+				kernels.LinearGrad(1, gx, params[2*l-2].g, params[2*l-1].g, g, acts[l-1], params[2*l-2].w, make([]T, batch*sizes[l]), batch, sizes[l-1], sizes[l])
 				g = gx
 			}
 			step++

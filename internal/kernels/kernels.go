@@ -12,46 +12,19 @@ package kernels
 // Float is the constraint of all kernels.
 type Float interface{ ~float32 | ~float64 }
 
-// Dot returns the dot product of a and b[:len(a)]. Eight independent
-// accumulators let the CPU overlap the multiply-adds.
-func Dot[T Float](a, b []T) T {
-	b = b[:len(a)]
-	var s0, s1, s2, s3, s4, s5, s6, s7 T
-	i := 0
-	for ; i+8 <= len(a); i += 8 {
-		x, y := a[i:i+8:i+8], b[i:i+8:i+8]
-		s0 += x[0] * y[0]
-		s1 += x[1] * y[1]
-		s2 += x[2] * y[2]
-		s3 += x[3] * y[3]
-		s4 += x[4] * y[4]
-		s5 += x[5] * y[5]
-		s6 += x[6] * y[6]
-		s7 += x[7] * y[7]
-	}
-	for ; i < len(a); i++ {
-		s0 += a[i] * b[i]
-	}
-	return ((s0 + s1) + (s2 + s3)) + ((s4 + s5) + (s6 + s7))
-}
-
 // Axpy computes y += alpha·x for y[:len(x)].
 func Axpy[T Float](alpha T, x, y []T) {
 	y = y[:len(x)]
-	for i, v := range x {
-		y[i] += alpha * v
+	i := 0
+	for ; i+4 <= len(x); i += 4 {
+		u, v := x[i:i+4:i+4], y[i:i+4:i+4]
+		v[0] += alpha * u[0]
+		v[1] += alpha * u[1]
+		v[2] += alpha * u[2]
+		v[3] += alpha * u[3]
 	}
-}
-
-// MatMulT computes c += a·bᵀ, where a is m×k, b is n×k and c is m×n. Every
-// value is a dot product of two contiguous rows, so all matrix products of
-// the library are brought into this form.
-func MatMulT[T Float](c, a, b []T, m, n, k int) {
-	for i := range m {
-		ai, ci := a[i*k:(i+1)*k], c[i*n:(i+1)*n]
-		for j := range ci {
-			ci[j] += Dot(ai, b[j*k:(j+1)*k])
-		}
+	for ; i < len(x); i++ {
+		y[i] += alpha * x[i]
 	}
 }
 
@@ -73,37 +46,40 @@ func Transpose[T Float](t, a []T, m, n int) {
 
 // Linear computes y = x·wᵀ + b for m samples, where x is m×in, w is out×in and
 // y is m×out. b may be nil.
-func Linear[T Float](y, x, w, b []T, m, in, out int) {
+func Linear[T Float](run Workers, y, x, w, b []T, m, in, out int) {
+	if run.serial(m, in*out) {
+		linear(y, x, w, b, m, in, out)
+		return
+	}
+	run.Do(m, in*out, func(lo, hi int) {
+		linear(y[lo*out:hi*out], x[lo*in:hi*in], w, b, hi-lo, in, out)
+	})
+}
+
+func linear[T Float](y, x, w, b []T, m, in, out int) {
 	clear(y)
 	MatMulT(y, x, w, m, out, in)
 	if b != nil {
 		for i := range m {
-			for j, v := range b[:out] {
-				y[i*out+j] += v
-			}
+			Axpy(1, b[:out], y[i*out:(i+1)*out])
 		}
 	}
 }
 
 // LinearGrad adds the gradients of Linear to gx, gw and gb. Each of them may
-// be nil if it is not needed.
-func LinearGrad[T Float](gx, gw, gb, gy, x, w []T, m, in, out int) {
+// be nil if it is not needed. scratch holds m·out values.
+func LinearGrad[T Float](run Workers, gx, gw, gb, gy, x, w, scratch []T, m, in, out int) {
 	if gx != nil { // gx += gy·w
-		wt := make([]T, in*out)
-		Transpose(wt, w, out, in)
-		MatMulT(gx, gy, wt, m, in, out)
+		run.Do(m, in*out, func(lo, hi int) {
+			MatMul(gx[lo*in:hi*in], gy[lo*out:hi*out], w, hi-lo, out, in)
+		})
 	}
 	if gw != nil { // gw += gyᵀ·x
-		if m == 1 {
-			for j := range out {
-				Axpy(gy[j], x[:in], gw[j*in:])
-			}
-		} else {
-			gyt, xt := make([]T, m*out), make([]T, m*in)
-			Transpose(gyt, gy, m, out)
-			Transpose(xt, x, m, in)
-			MatMulT(gw, gyt, xt, out, in, m)
-		}
+		gyT := scratch[:m*out]
+		Transpose(gyT, gy, m, out)
+		run.Do(out, m*in, func(lo, hi int) {
+			MatMul(gw[lo*in:hi*in], gyT[lo*m:hi*m], x, hi-lo, m, in)
+		})
 	}
 	if gb != nil {
 		for i := range m {
@@ -112,23 +88,27 @@ func LinearGrad[T Float](gx, gw, gb, gy, x, w []T, m, in, out int) {
 	}
 }
 
-// MatMul computes y = a·b, where a is m×k, b is k×n and y is m×n.
-func MatMul[T Float](y, a, b []T, m, k, n int) {
-	clear(y)
-	bt := make([]T, k*n)
-	Transpose(bt, b, k, n)
-	MatMulT(y, a, bt, m, n, k)
+// Product computes y = a·b, where a is m×k, b is k×n and y is m×n.
+func Product[T Float](run Workers, y, a, b []T, m, k, n int) {
+	run.Do(m, k*n, func(lo, hi int) {
+		clear(y[lo*n : hi*n])
+		MatMul(y[lo*n:hi*n], a[lo*k:hi*k], b, hi-lo, k, n)
+	})
 }
 
-// MatMulGrad adds the gradients of MatMul to ga and gb. Both may be nil.
-func MatMulGrad[T Float](ga, gb, gy, a, b []T, m, k, n int) {
+// ProductGrad adds the gradients of Product to ga and gb. Both may be nil.
+// scratch holds m·k values.
+func ProductGrad[T Float](run Workers, ga, gb, gy, a, b, scratch []T, m, k, n int) {
 	if ga != nil { // ga += gy·bᵀ
-		MatMulT(ga, gy, b, m, k, n)
+		run.Do(m, k*n, func(lo, hi int) {
+			MatMulT(ga[lo*k:hi*k], gy[lo*n:hi*n], b, hi-lo, k, n)
+		})
 	}
 	if gb != nil { // gb += aᵀ·gy
-		at, gyt := make([]T, m*k), make([]T, m*n)
-		Transpose(at, a, m, k)
-		Transpose(gyt, gy, m, n)
-		MatMulT(gb, at, gyt, k, n, m)
+		aT := scratch[:m*k]
+		Transpose(aT, a, m, k)
+		run.Do(k, m*n, func(lo, hi int) {
+			MatMul(gb[lo*n:hi*n], aT[lo*m:hi*m], gy, hi-lo, m, n)
+		})
 	}
 }

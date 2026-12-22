@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand/v2"
+	"runtime"
 	"time"
 
 	"github.com/breskos/gopher-deep/data"
@@ -84,6 +85,10 @@ type FitConfig struct {
 	Rand *rand.Rand
 	// ClipNorm limits the L2 norm of every gradient step; zero disables it.
 	ClipNorm float64
+	// Workers is the number of goroutines for training. Zero uses GOMAXPROCS,
+	// one trains on the calling goroutine only. The result does not depend on
+	// it.
+	Workers int
 	// OnEpoch is called after every epoch. Returning false stops training.
 	OnEpoch func(EpochStats) bool
 }
@@ -138,7 +143,7 @@ const maxSkipped = 10
 // infinite gradient is skipped, so it never destroys the network.
 //
 // The same data, configuration and seeds give the same network, bit for bit,
-// on the same machine.
+// on the same machine and for every number of Workers.
 func Fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig) (*History, error) {
 	if train == nil || train.Len() == 0 {
 		return nil, errors.New("nn: no training data")
@@ -164,11 +169,14 @@ func Fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig
 	if cfg.Loss == nil {
 		cfg.Loss = defaultLoss
 	}
+	if cfg.Workers <= 0 {
+		cfg.Workers = runtime.GOMAXPROCS(0)
+	}
 	if cfg.Rand == nil {
 		cfg.Rand = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
 	}
 
-	tr := &trainer{n: n, cfg: cfg, tape: grad.NewTape(grad.Training(cfg.Rand))}
+	tr := &trainer{n: n, cfg: cfg, tape: grad.NewTape(grad.Training(cfg.Rand), grad.Workers(cfg.Workers))}
 	h := &History{Stop: StopEpochs}
 	best, sinceBest := math.Inf(1), 0
 	var bestWeights [][]float32
@@ -188,7 +196,7 @@ func Fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig
 		}
 		monitored := stats.TrainLoss
 		if val != nil {
-			e, err := evaluate(ctx, n, val, cfg.Loss, cfg.BatchSize)
+			e, err := evaluate(ctx, n, val, cfg.Loss, cfg.BatchSize, cfg.Workers)
 			if err != nil {
 				return h, fmt.Errorf("nn: validation: %w", err)
 			}
@@ -344,12 +352,12 @@ func Evaluate(ctx context.Context, n *Network, set data.Dataset) (Evaluation, er
 	if set == nil || set.Len() == 0 {
 		return Evaluation{}, errors.New("nn: no data to evaluate")
 	}
-	return evaluate(ctx, n, set, defaultLoss, 64)
+	return evaluate(ctx, n, set, defaultLoss, 64, runtime.GOMAXPROCS(0))
 }
 
-func evaluate(ctx context.Context, n *Network, set data.Dataset, loss Loss, batchSize int) (Evaluation, error) {
+func evaluate(ctx context.Context, n *Network, set data.Dataset, loss Loss, batchSize, workers int) (Evaluation, error) {
 	e := Evaluation{Samples: set.Len()}
-	t := grad.NewTape(grad.NoGrad())
+	t := grad.NewTape(grad.NoGrad(), grad.Workers(workers))
 	right, classes := 0, 0
 	indices := make([]int, 0, batchSize)
 	for start := 0; start < set.Len(); start += batchSize {

@@ -19,42 +19,84 @@ func (c Conv) patch() int { return c.InC * c.Size * c.Size }
 // Scratch returns the size of the scratch memory for one image that Conv2D
 // and Conv2DGrad need.
 func (c Conv) Scratch() (forward, grad int) {
-	p := c.OutH() * c.OutW()
-	return p * c.patch(), 3*p*c.patch() + p*c.OutC + c.patch()*c.OutC
+	n := c.patch() * c.OutH() * c.OutW()
+	return n, n + c.patch()*c.OutC
 }
 
-// patches calls f for every contiguous run of n values shared by the patch
-// matrix (offset p) and the image (offset x). Positions outside the image are
-// left out.
-func (c Conv) patches(f func(p, x, n int)) {
-	p := 0
-	for oy := range c.OutH() {
-		for ox := range c.OutW() {
-			y0, x0 := oy*c.Stride-c.Pad, ox*c.Stride-c.Pad
-			from, to := max(0, -x0), min(c.Size, c.W-x0)
-			for ch := range c.InC {
-				for k := range c.Size {
-					if y := y0 + k; y >= 0 && y < c.H && from < to {
-						f(p+from, (ch*c.H+y)*c.W+x0+from, to-from)
+// Work returns the number of multiply-adds for one image.
+func (c Conv) Work() int { return c.OutC * c.patch() * c.OutH() * c.OutW() }
+
+// span returns the output columns whose filter column kx lies on the image.
+func (c Conv) span(kx int) (from, to int) {
+	// 0 <= ox·stride - pad + kx < W
+	from = max(0, (c.Pad-kx+c.Stride-1)/c.Stride)
+	if last := c.W - 1 + c.Pad - kx; last >= 0 {
+		to = min(c.OutW(), last/c.Stride+1)
+	}
+	return min(from, to), to
+}
+
+// gather writes the pixels under every filter position into cols, a matrix
+// with one row per filter weight and one column per position. Pixels outside
+// the image are zero.
+func gather[T Float](c Conv, cols, x []T) {
+	outH, outW, row := c.OutH(), c.OutW(), 0
+	for ch := range c.InC {
+		for ky := range c.Size {
+			for kx := range c.Size {
+				from, to := c.span(kx)
+				for oy := range outH {
+					dst := cols[row : row+outW]
+					row += outW
+					y := oy*c.Stride - c.Pad + ky
+					if y < 0 || y >= c.H {
+						clear(dst)
+						continue
 					}
-					p += c.Size
+					clear(dst[:from])
+					clear(dst[to:])
+					src := (ch*c.H+y)*c.W + from*c.Stride - c.Pad + kx
+					if c.Stride == 1 {
+						copy(dst[from:to], x[src:src+to-from])
+						continue
+					}
+					for i := from; i < to; i++ {
+						dst[i] = x[src]
+						src += c.Stride
+					}
 				}
 			}
 		}
 	}
 }
 
-// gather copies all patches of image x into the rows of cols.
-func gather[T Float](c Conv, cols, x []T) {
-	if c.Pad > 0 {
-		clear(cols)
-	}
-	c.patches(func(p, o, n int) {
-		dst, src := cols[p:p+n], x[o:o+n]
-		for i, v := range src {
-			dst[i] = v
+// scatter is the reverse of gather: it adds cols to the image gx.
+func scatter[T Float](c Conv, gx, cols []T) {
+	outH, outW, row := c.OutH(), c.OutW(), 0
+	for ch := range c.InC {
+		for ky := range c.Size {
+			for kx := range c.Size {
+				from, to := c.span(kx)
+				for oy := range outH {
+					src := cols[row : row+outW]
+					row += outW
+					y := oy*c.Stride - c.Pad + ky
+					if y < 0 || y >= c.H || from == to {
+						continue
+					}
+					dst := (ch*c.H+y)*c.W + from*c.Stride - c.Pad + kx
+					if c.Stride == 1 {
+						Axpy(1, src[from:to], gx[dst:dst+to-from])
+						continue
+					}
+					for _, v := range src[from:to] {
+						gx[dst] += v
+						dst += c.Stride
+					}
+				}
+			}
 		}
-	})
+	}
 }
 
 // Conv2D computes the convolution of one image x with the filters w
@@ -64,7 +106,7 @@ func Conv2D[T Float](c Conv, y, x, w, b, scratch []T) {
 	cols := scratch[:positions*patch]
 	gather(c, cols, x)
 	clear(y)
-	MatMulT(y, w, cols, c.OutC, positions, patch)
+	MatMul(y, w, cols, c.OutC, patch, positions)
 	for o, v := range b {
 		row := y[o*positions : (o+1)*positions]
 		for i := range row {
@@ -77,29 +119,16 @@ func Conv2D[T Float](c Conv, y, x, w, b, scratch []T) {
 // nil.
 func Conv2DGrad[T Float](c Conv, gx, gw, gb, gy, x, w, scratch []T) {
 	positions, patch := c.OutH()*c.OutW(), c.patch()
-	take := func(n int) []T {
-		s := scratch[:n]
-		scratch = scratch[n:]
-		return s
-	}
-	if gw != nil { // gw += gy·cols
-		cols, colsT := take(positions*patch), take(positions*patch)
+	cols, wT := scratch[:positions*patch], scratch[positions*patch:][:patch*c.OutC]
+	if gw != nil { // gw += gy·colsᵀ
 		gather(c, cols, x)
-		Transpose(colsT, cols, positions, patch)
-		MatMulT(gw, gy, colsT, c.OutC, patch, positions)
+		MatMulT(gw, gy, cols, c.OutC, patch, positions)
 	}
-	if gx != nil { // gcols = gyᵀ·w, then add the patches back to the image
-		gcols, gyT, wT := take(positions*patch), take(positions*c.OutC), take(patch*c.OutC)
-		clear(gcols)
-		Transpose(gyT, gy, c.OutC, positions)
+	if gx != nil { // gcols = wᵀ·gy, then add the pixels back to the image
+		clear(cols)
 		Transpose(wT, w, c.OutC, patch)
-		MatMulT(gcols, gyT, wT, positions, patch, c.OutC)
-		c.patches(func(p, o, n int) {
-			dst, src := gx[o:o+n], gcols[p:p+n]
-			for i, v := range src {
-				dst[i] += v
-			}
-		})
+		MatMul(cols, wT, gy, patch, c.OutC, positions)
+		scatter(c, gx, cols)
 	}
 	if gb != nil {
 		for o := range gb {

@@ -22,6 +22,7 @@ import (
 	"math/rand/v2"
 	"slices"
 
+	"github.com/breskos/gopher-deep/internal/kernels"
 	"github.com/breskos/gopher-deep/tensor"
 )
 
@@ -66,7 +67,7 @@ func (p *Param) ZeroGrad() {
 // operation. It is valid until the tape is reset.
 type Var struct {
 	tape  *Tape
-	run   int
+	pass  int
 	shape []int
 	data  []float32
 	grad  []float32 // nil if no gradient is needed
@@ -111,11 +112,12 @@ func (v *Var) Item() float64 {
 type Tape struct {
 	noGrad bool
 	rng    *rand.Rand // not nil while training
+	run    kernels.Workers
 	err    error
 	back   []func()
 
 	// Vars and buffers are reused after Reset.
-	run  int
+	pass int
 	vars []*Var
 	used int
 	free map[int][][]float32
@@ -130,6 +132,11 @@ func NoGrad() Option { return func(t *Tape) { t.noGrad = true } }
 // Training enables operations that behave differently during training, such as
 // Dropout. They draw from rng.
 func Training(rng *rand.Rand) Option { return func(t *Tape) { t.rng = rng } }
+
+// Workers lets large operations use up to n goroutines. The results are the
+// same, bit for bit, for every n. The default is one, which suits servers that
+// answer many requests at the same time.
+func Workers(n int) Option { return func(t *Tape) { t.run = kernels.Workers(n) } }
 
 // NewTape returns an empty tape.
 func NewTape(opts ...Option) *Tape {
@@ -153,7 +160,7 @@ func (t *Tape) Fail(err error) *Var {
 	if t.err == nil {
 		t.err = err
 	}
-	return &Var{tape: t, run: t.run}
+	return &Var{tape: t, pass: t.pass}
 }
 
 func (t *Tape) fail(op string, err error, format string, args ...any) *Var {
@@ -173,7 +180,7 @@ func (t *Tape) Reset() {
 	clear(t.back)
 	t.back = t.back[:0]
 	t.used, t.err = 0, nil
-	t.run++
+	t.pass++
 }
 
 func (t *Tape) release(b []float32) {
@@ -199,7 +206,7 @@ func (t *Tape) newVar(shape []int) *Var {
 	}
 	v := t.vars[t.used]
 	t.used++
-	v.run, v.owned = t.run, false
+	v.pass, v.owned = t.pass, false
 	v.shape = append(v.shape[:0], shape...)
 	return v
 }
@@ -229,7 +236,7 @@ func (t *Tape) ready(op string, inputs ...*Var) bool {
 		return false
 	}
 	for i, v := range inputs {
-		if v == nil || v.tape != t || v.run != t.run || v.data == nil {
+		if v == nil || v.tape != t || v.pass != t.pass || v.data == nil {
 			t.fail(op, ErrVar, "input %d", i)
 			return false
 		}
@@ -238,7 +245,7 @@ func (t *Tape) ready(op string, inputs ...*Var) bool {
 }
 
 // failed is the result of operations on a failed tape.
-func (t *Tape) failed() *Var { return &Var{tape: t, run: t.run} }
+func (t *Tape) failed() *Var { return &Var{tape: t, pass: t.pass} }
 
 // record adds the gradient step of an operation with the result y. Operations
 // return before they create the step if y needs no gradient, so predictions do

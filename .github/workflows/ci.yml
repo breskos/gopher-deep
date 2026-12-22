@@ -59,6 +59,40 @@ jobs:
           go-version: stable
       - run: go test -run='^$' -fuzz='^${{ matrix.target.name }}$' -fuzztime=15s ${{ matrix.target.pkg }}
 
+  # The vector kernels are only part of builds with this experiment.
+  simd:
+    runs-on: ubuntu-latest
+    env:
+      GOEXPERIMENT: simd
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: go vet ./...
+      - run: go test ./...
+
+  # Compares training and prediction with the base branch.
+  bench:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: Compare benchmarks with the base branch
+        shell: bash
+        run: |
+          pkgs="./models/ ./internal/kernels/"
+          git worktree add ../base "origin/${{ github.base_ref }}"
+          (cd ../base && go test -run='^$' -bench=. -benchtime=200ms -count=5 $pkgs > ../base.txt) || true
+          go test -run='^$' -bench=. -benchtime=200ms -count=5 $pkgs > ../head.txt
+          echo "### Benchmarks against ${{ github.base_ref }}" >> "$GITHUB_STEP_SUMMARY"
+          go run ./internal/cmd/benchcheck -base ../base.txt -head ../head.txt | tee -a "$GITHUB_STEP_SUMMARY"
+
   portability:
     runs-on: ubuntu-latest
     steps:

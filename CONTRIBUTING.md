@@ -34,7 +34,7 @@ Quality tests train real networks and take longer; `go test -short ./...` skips 
 
 ## CI
 
-Every pull request runs vet, the short tests with the race detector and all tests with coverage on Go 1.24 and the latest Go, every fuzz target for 15 seconds, the short tests on 32-bit, builds for ARM, RISC-V and WebAssembly, and golangci-lint.
+Every pull request runs vet, the short tests with the race detector and all tests with coverage on Go 1.24 and the latest Go, every fuzz target for 15 seconds, the short tests on 32-bit, builds for ARM, RISC-V and WebAssembly, all tests with `GOEXPERIMENT=simd`, a benchmark comparison with the base branch that fails on slowdowns, and golangci-lint.
 
 ## Pull requests
 

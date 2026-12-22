@@ -100,3 +100,27 @@ func TestImagePredictorDoesNotAllocate(t *testing.T) {
 		t.Errorf("Predict allocates %v times", a)
 	}
 }
+
+func TestWorkersDoNotChangeTheResult(t *testing.T) {
+	set, err := data.Classification(random(t, seeded(2), 30, 2, 9, 8), slices.Repeat([]int{0, 1, 2}, 10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	train := func(workers int) []float32 {
+		n := imageNet(t)
+		if _, err := Fit(context.Background(), n, set, set, FitConfig{Epochs: 3, BatchSize: 13, Rand: seeded(3), Workers: workers}); err != nil {
+			t.Fatal(err)
+		}
+		var all []float32
+		for _, p := range n.Params() {
+			all = append(all, p.Value.Data()...)
+		}
+		return all
+	}
+	want := train(1)
+	for _, workers := range []int{2, 3, 16} {
+		if !slices.Equal(train(workers), want) {
+			t.Errorf("%d workers give another network than one", workers)
+		}
+	}
+}

@@ -1,6 +1,23 @@
 # Change Log
 All notable changes to this project will be documented in this file.
 
+## [0.3.0] unreleased
+
+Performance. See [docs/performance.md](docs/performance.md).
+
+### Added
+- Parallel training on all cores with bit-identical results for any number of workers: `FitConfig.Workers` and `grad.Workers`.
+- Optional vector kernels in builds with `GOEXPERIMENT=simd` (Go 1.27).
+- Benchmarks of training and prediction, compared with the base branch in CI.
+
+### Performance (Apple M4, plain Go)
+| | v0.2 | v0.3 |
+| --- | ---: | ---: |
+| Training, CNN, all cores | 3,300 images/s | 10,800 images/s |
+| Training, ResNet, all cores | 440 images/s | 2,000 images/s |
+| Prediction, CNN | 101 µs | 55 µs |
+| Prediction, ResNet | 575 µs | 260 µs |
+
 ## [0.2.0] unreleased
 
 Images. See [docs/images.md](docs/images.md).

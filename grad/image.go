@@ -36,25 +36,72 @@ func (t *Tape) Conv2D(x, w, b *Var, stride, pad int) *Var {
 		y.grad = t.buffer(n * out)
 	}
 	forward, back := c.Scratch()
-	scratch := t.buffer(forward)
-	for i := range n {
-		kernels.Conv2D(c, part(y.data, i, out), part(x.data, i, in), w.data, bias, scratch)
+	if t.run <= 1 || n == 1 { // no goroutines and no allocations
+		scratch := t.buffer(forward)
+		for i := range n {
+			kernels.Conv2D(c, part(y.data, i, out), part(x.data, i, in), w.data, bias, scratch)
+		}
+		t.release(scratch)
+	} else {
+		t.eachWithScratch(n, forward, func(i int, scratch []float32) {
+			kernels.Conv2D(c, part(y.data, i, out), part(x.data, i, in), w.data, b.values(), scratch)
+		})
 	}
-	t.release(scratch)
 	if y.grad == nil {
 		return y
 	}
 	return t.record(y, func() {
-		var gb []float32
-		if b != nil {
-			gb = b.grad
+		// Every group of images adds up its own gradients of the filters. The
+		// groups do not depend on the number of goroutines, so neither does the
+		// order of the additions.
+		groups := min(n, 8)
+		gw, gb := make([][]float32, groups), make([][]float32, groups)
+		for g := range groups {
+			if w.grad != nil {
+				gw[g] = t.buffer(len(w.grad))
+			}
+			if b != nil && b.grad != nil {
+				gb[g] = t.buffer(len(b.grad))
+			}
 		}
-		scratch := t.buffer(back)
-		for i := range n {
-			kernels.Conv2DGrad(c, part(x.grad, i, in), w.grad, gb, part(y.grad, i, out), part(x.data, i, in), w.data, scratch)
+		t.eachWithScratch(groups, back, func(g int, scratch []float32) {
+			for i := g * n / groups; i < (g+1)*n/groups; i++ {
+				kernels.Conv2DGrad(c, part(x.grad, i, in), gw[g], gb[g], part(y.grad, i, out), part(x.data, i, in), w.data, scratch)
+			}
+		})
+		for g := range groups {
+			if gw[g] != nil {
+				kernels.Axpy(1, gw[g], w.grad)
+			}
+			if gb[g] != nil {
+				kernels.Axpy(1, gb[g], b.grad)
+			}
+			t.release(gw[g])
+			t.release(gb[g])
 		}
-		t.release(scratch)
 	})
+}
+
+// values returns the data of v, or nil if v is nil.
+func (v *Var) values() []float32 {
+	if v == nil {
+		return nil
+	}
+	return v.data
+}
+
+// eachWithScratch calls f for 0 to n-1 on several goroutines, each with its own
+// scratch memory of the given size.
+func (t *Tape) eachWithScratch(n, size int, f func(i int, scratch []float32)) {
+	run := kernels.Workers(max(1, min(int(t.run), n)))
+	scratch := make([][]float32, run)
+	for i := range scratch {
+		scratch[i] = t.buffer(size)
+	}
+	run.Each(n, func(worker, i int) { f(i, scratch[worker]) })
+	for _, s := range scratch {
+		t.release(s)
+	}
 }
 
 // pool checks the arguments of a pooling operation.

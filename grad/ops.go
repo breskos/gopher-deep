@@ -85,16 +85,18 @@ func (t *Tape) MatMul(a, b *Var) *Var {
 	}
 	y := t.result(append(slices.Clone(a.shape[:da-1]), n), a, b)
 	for i := range batch {
-		kernels.MatMul(part(y.data, i, m*n), part(a.data, i, m*k), part(b.data, i, k*n), m, k, n)
+		kernels.Product(t.run, part(y.data, i, m*n), part(a.data, i, m*k), part(b.data, i, k*n), m, k, n)
 	}
 	if y.grad == nil {
 		return y
 	}
 	return t.record(y, func() {
+		scratch := t.buffer(m * k)
 		for i := range batch {
-			kernels.MatMulGrad(part(a.grad, i, m*k), part(b.grad, i, k*n), part(y.grad, i, m*n),
-				part(a.data, i, m*k), part(b.data, i, k*n), m, k, n)
+			kernels.ProductGrad(t.run, part(a.grad, i, m*k), part(b.grad, i, k*n), part(y.grad, i, m*n),
+				part(a.data, i, m*k), part(b.data, i, k*n), scratch, m, k, n)
 		}
+		t.release(scratch)
 	})
 }
 
@@ -131,7 +133,7 @@ func (t *Tape) Linear(x, w, b *Var) *Var {
 	if x.grad != nil || w.grad != nil || b != nil && b.grad != nil {
 		y.grad = t.buffer(m * out)
 	}
-	kernels.Linear(y.data, x.data, w.data, bias, m, in, out)
+	kernels.Linear(t.run, y.data, x.data, w.data, bias, m, in, out)
 	if y.grad == nil {
 		return y
 	}
@@ -140,7 +142,9 @@ func (t *Tape) Linear(x, w, b *Var) *Var {
 		if b != nil {
 			gb = b.grad
 		}
-		kernels.LinearGrad(x.grad, w.grad, gb, y.grad, x.data, w.data, m, in, out)
+		scratch := t.buffer(m * out)
+		kernels.LinearGrad(t.run, x.grad, w.grad, gb, y.grad, x.data, w.data, scratch, m, in, out)
+		t.release(scratch)
 	})
 }
 
