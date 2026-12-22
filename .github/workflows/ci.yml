@@ -34,17 +34,29 @@ jobs:
         run: go test -coverprofile=coverage.out $(go list ./... | grep -v /examples/)
       - name: Check coverage
         run: |
-          # The profile has only its header line while there is no code yet.
-          if [ "$(wc -l < coverage.out)" -le 1 ]; then
-            echo "No statements to cover"
-            exit 0
-          fi
           total=$(go tool cover -func=coverage.out | awk '/^total:/ { sub("%", "", $3); print $3 }')
           echo "### Test coverage (Go ${{ matrix.go }}): ${total}%" >> "$GITHUB_STEP_SUMMARY"
           if awk -v t="$total" -v min=90 'BEGIN { exit !(t < min) }'; then
             echo "::error::Test coverage ${total}% is below 90%"
             exit 1
           fi
+
+  # Every fuzz target runs in its own job, all at the same time.
+  fuzz:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - { name: FuzzRead, pkg: ./internal/safetensors/ }
+          - { name: FuzzReadNetwork, pkg: ./persist/ }
+    name: fuzz (${{ matrix.target.name }})
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: go test -run='^$' -fuzz='^${{ matrix.target.name }}$' -fuzztime=15s ${{ matrix.target.pkg }}
 
   portability:
     runs-on: ubuntu-latest

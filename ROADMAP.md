@@ -10,7 +10,7 @@ Until v1.0.0 minor versions may change the API; every breaking change is listed 
 
 | Version | Theme | Status |
 | --- | --- | --- |
-| v0.1.0 | Foundation | planned |
+| v0.1.0 | Foundation | implemented |
 | v0.2.0 | Images | planned |
 | v0.3.0 | Performance | planned |
 | v0.4.0 | Sequences | planned |
@@ -96,7 +96,7 @@ Details and work packages: [design of v0.1.0](docs/design/v0.1.md).
 ## Quality
 
 - Every operation passes a numerical gradient check
-- Reference values generated once with PyTorch and checked in as test data; Python is not needed to run the tests
+- Reference values generated once with PyTorch and checked in as test data (planned); Python is not needed to run the tests
 - A precision test trains the same small network in float32 and, internally, in float64 with several seeds and compares the accuracy
 - Quality tests train real networks on synthetic data and fail if the result gets worse
 - Test coverage of at least 90 %, fuzz tests for every loader

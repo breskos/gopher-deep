@@ -1,0 +1,43 @@
+# Saving and loading
+
+```go
+err := persist.SaveNetwork("model.safetensors", net)
+net, err := persist.LoadNetwork("model.safetensors")
+```
+
+The file holds the architecture, the labels and all parameters. It is replaced only after the new one is complete, so a crash never leaves half a model behind.
+
+To embed a model in the program:
+
+```go
+//go:embed model.safetensors
+var model []byte
+
+net, err := persist.ReadNetwork(bytes.NewReader(model), int64(len(model)))
+```
+
+## Networks with your own layers
+
+The file cannot describe layers that are not part of gopher-deep. Save only the weights and create the network in code:
+
+```go
+err := persist.SaveWeights("weights.safetensors", net)
+
+net, err := newNetwork() // the same function as before training
+err = persist.LoadWeights("weights.safetensors", net)
+```
+
+Names and shapes must match exactly. If they do not, `LoadWeights` returns an error and leaves the network unchanged.
+
+## Format
+
+Models are [safetensors](https://github.com/huggingface/safetensors) files with float32 values. The metadata holds `format` (`gopher-deep`), `version` and `architecture` (JSON). Other tools can read the parameters by name, for example in Python:
+
+```python
+from safetensors.numpy import load_file
+weights = load_file("model.safetensors")  # {"0.weight": ..., "0.bias": ...}
+```
+
+Weights of dense layers have the shape `[outputs, inputs]`, the same as in PyTorch.
+
+Files are validated while loading: shapes, sizes, names, and no NaN or infinite values. Memory for a parameter is reserved only after its size was found in the file. The readers are fuzz-tested.

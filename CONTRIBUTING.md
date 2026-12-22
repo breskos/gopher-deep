@@ -6,7 +6,7 @@ Thanks for your interest in gopher-deep! Contributions of all sizes are welcome:
 
 gopher-deep aims to **train and fine-tune small deep learning models in pure Go — no cgo, no GPU, embeddable in any Go service.** Before working on a larger feature, check the [roadmap](ROADMAP.md) and open an issue to discuss it. Tabular data and online learning belong to [gopher-learn](https://github.com/breskos/gopher-learn).
 
-The library is at an early stage. The [design of v0.1.0](docs/design/v0.1.md) lists the current work packages.
+Design decisions are explained in the [roadmap](ROADMAP.md) and in [docs/design](docs/design).
 
 ## Ground rules
 
@@ -34,7 +34,7 @@ Quality tests train real networks and take longer; `go test -short ./...` skips 
 
 ## CI
 
-Every pull request runs vet, the short tests with the race detector and all tests with coverage on Go 1.24 and the latest Go, the short tests on 32-bit, builds for ARM, RISC-V and WebAssembly, and golangci-lint.
+Every pull request runs vet, the short tests with the race detector and all tests with coverage on Go 1.24 and the latest Go, every fuzz target for 15 seconds, the short tests on 32-bit, builds for ARM, RISC-V and WebAssembly, and golangci-lint.
 
 ## Pull requests
 
