@@ -22,6 +22,8 @@ cd gopher-deep
 go run ./examples/digits
 ```
 
+New to neural networks? [Getting started](docs/getting-started.md) explains a complete first program step by step.
+
 A network that recognizes images:
 
 ```go
@@ -63,6 +65,7 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 
 | Task | Start with | Guide | Example |
 | --- | --- | --- | --- |
+| Train a first network | `nn.New`, `nn.Fit` | [Getting started](docs/getting-started.md) | [spirals](examples/spirals) |
 | Classify images | `models.CNN`, `models.ResNet` | [Images](docs/images.md) | [digits](examples/digits) |
 | Classify your own photos | `models.ResNet18` with public weights | [Fine-tuning](docs/finetuning.md) | [photos](examples/photos) |
 | Forecast time series | `data.Windows`, `models.GRU` | [Sequences](docs/sequences.md) | [forecast](examples/forecast) |
@@ -73,7 +76,7 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 | Run on small devices | `persist.SaveCompact`, `persist.ReadNetwork` | [Small devices](docs/small-devices.md) | [embedded](examples/embedded) |
 | Build something new | `nn.Layer`, `grad` | [Layers](docs/layers.md), [gradients](docs/grad.md) | [custom-layer](examples/custom-layer) |
 
-More guides: [saving and loading](docs/persist.md), [performance](docs/performance.md).
+More guides: [saving and loading](docs/persist.md), [performance](docs/performance.md), [comparison with PyTorch](docs/pytorch.md).
 
 ## Packages
 

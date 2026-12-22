@@ -217,9 +217,12 @@ func (t *Tape) BatchNorm(x, gain, shift *Var, mean, variance *Param, momentum fl
 		kernels.Moments(m.data, v.data, x.data, n, c, size)
 		// One bad batch must not spoil the averages for good.
 		if s := kernels.Sum(m.data) + kernels.Sum(v.data); s-s == 0 {
+			// The averages estimate the variance of all data, not only of this
+			// batch, like in PyTorch.
+			unbiased := float32(n*size) / float32(n*size-1)
 			for i := range c {
 				mu[i] += float32(momentum) * (m.data[i] - mu[i])
-				va[i] += float32(momentum) * (v.data[i] - va[i])
+				va[i] += float32(momentum) * (unbiased*v.data[i] - va[i])
 			}
 		}
 		mu, va = m.data, v.data

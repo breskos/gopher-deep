@@ -10,9 +10,9 @@ import (
 
 // Tensor describes one entry of a safetensors file.
 type Tensor struct {
-	Name  string
+	Name  string // as in the file, e.g. "layer1.0.conv1.weight"
 	DType string // such as "F32", "F16" or "BF16"
-	Shape []int
+	Shape []int  // empty for a single value
 }
 
 // Tensors lists the content of a safetensors file from any source, sorted by

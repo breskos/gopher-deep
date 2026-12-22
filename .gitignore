@@ -39,3 +39,4 @@ go.work.sum
 # models written by the examples
 *.safetensors
 !examples/embedded/digits.safetensors
+!models/testdata/*.safetensors

@@ -19,6 +19,7 @@ import (
 
 // ImageSize describes the images a network expects.
 type ImageSize struct {
+	// Width and Height are in pixels. Images of other sizes are scaled.
 	Width, Height int
 	// Gray uses one channel for the brightness instead of three for red, green
 	// and blue.
