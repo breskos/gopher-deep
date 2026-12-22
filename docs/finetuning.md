@@ -1,0 +1,112 @@
+# Fine-tuning
+
+A network that has learned a similar task needs far less data for a new one. Load its weights and continue training.
+
+## Load weights
+
+```go
+net, err := nn.New(cfg) // the same layers, perhaps with a new last one
+missing, err := persist.LoadPretrained("digits.safetensors", net, func(param string) string {
+	if strings.HasPrefix(param, "10.") {
+		return "" // the last layer is new
+	}
+	return param // the name in the file
+})
+```
+
+`missing` lists the parameters that keep their random start values. Check it: a wrong name is not an error.
+
+The file can come from any program that writes safetensors. `persist.Tensors(path)` lists names, types and shapes, so you can write the function that maps the names. float16 and bfloat16 values are converted to float32. Layers and shapes must be the same as in the other program.
+
+## Classify photos with ResNet-18
+
+`models.ResNet18` has learned from 1.2 million photos of ImageNet to recognize shapes and surfaces. With its weights, a new last layer can learn your own classes. Download `model.safetensors` (47 MB, BSD license) from [timm/resnet18.tv_in1k](https://huggingface.co/timm/resnet18.tv_in1k).
+
+```go
+size := data.ImageSize{Width: 224, Height: 224, Crop: true}
+set, labels, err := data.ImageFolder("pets", size) // one subfolder per class
+
+net, err := nn.New(nn.Config{Input: size.Shape(), Layers: models.ResNet18(len(labels)), Labels: labels})
+_, err = persist.LoadPretrained("model.safetensors", net, models.ResNet18Names(false)) // without the old last layer
+err = net.Freeze()
+err = net.Unfreeze(models.ResNet18Head)
+history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{
+	Epochs: 10, BatchSize: 8, LearningRate: 0.002,
+	CacheFrozen: true, // compute the frozen layers only once per photo
+})
+```
+
+For the 1,000 classes of ImageNet, use `ResNet18(1000)` and `ResNet18Names(true)`.
+
+Measured on an Apple M4, plain Go and with `GOEXPERIMENT=simd`:
+
+| | Plain Go | SIMD |
+| --- | ---: | ---: |
+| Predict one image, 1 core | 153 ms | 107 ms |
+| Many predictions in parallel, per image | 48 ms | 28 ms |
+| Train the last layer, per image | 60 ms | 39 ms |
+| Train all layers, per image | 140 ms | 106 ms |
+
+With `CacheFrozen`, only the first pass over the photos takes time: ten epochs with 244 photos took 12 seconds instead of more than two minutes, with exactly the same result. It works if the samples are the same in every epoch, so not together with random changes from `data.Apply`.
+
+`data.Load` keeps 0.6 MB per image in memory and saves reading the files again.
+
+### Accuracy on real photos
+
+Ants or bees? Measured on 153 test photos of the [data set of a PyTorch tutorial](https://docs.pytorch.org/tutorials/beginner/transfer_learning_tutorial.html), which has 244 training photos. Always guessing the more frequent class gives 54 %.
+
+| Network | Training photos | Accuracy (mean) | Range |
+| --- | ---: | ---: | --- |
+| ResNet-18, last layer trained | 5 per class | 80 % | 68–88 % |
+| | 10 per class | 85 % | 82–88 % |
+| | 20 per class | 90 % | 88–91 % |
+| | 50 per class | 93 % | 90–95 % |
+| | all 244 | 94 % | 93–96 % |
+| ResNet-18, all layers, 3 epochs | all 244 | 92 % | one run |
+| New `models.ResNet(2, 1, 16)`, 64×64 pixels | all 244 | 74 % | 72–75 % |
+| New `models.CNN(2)`, 64×64 pixels | all 244 | 71 % | 68–75 % |
+
+Five seeds for the last layer, three for the new networks. With few photos, the result depends a lot on which ones you choose. ImageNet contains ants and bees, so other subjects can be harder.
+
+The complete program is in [examples/photos](../examples/photos).
+
+## Choose what to train
+
+| Method | Code | Use it when |
+| --- | --- | --- |
+| Everything | nothing to do; use a learning rate of about a tenth | You have a fair amount of data |
+| Last layers only | `net.Freeze("0", "3")` | You have little data; training is faster |
+| Different rates | `FitConfig.RateFor` | The new layers should learn faster than the old ones |
+| LoRA | `net.AddLoRA(8, rng)` | You have little data and dense or attention layers |
+
+Names select a layer (`"0"`, `"2.body"`) or a parameter (`"0.weight"`); `net.Params()` lists them. A frozen `BatchNorm` keeps its running averages. If the first layers are frozen, `FitConfig.CacheFrozen` makes training many times faster.
+
+## LoRA
+
+`AddLoRA` freezes the network and adds a small trained correction to every dense layer, also inside `Attention`:
+
+```go
+err := net.AddLoRA(4, rng)
+err = net.Unfreeze("10") // only if the last layer is new
+history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{})
+net.MergeLoRA()
+err = persist.SaveNetwork("adapted.safetensors", net)
+```
+
+`MergeLoRA` adds the corrections to the weights. The result is an ordinary network without extra cost.
+
+## When it helps
+
+Fine-tuning helps if the old and the new data have something in common. A small CNN learned 2,000 generated digits and was then trained on 60 images with a different look. Accuracy on 1,000 test images, mean of three seeds:
+
+| Method | Pale images | Inverted images |
+| --- | ---: | ---: |
+| Without further training | 20 % | 10 % |
+| New network, 60 images | 56 % | 53 % |
+| Fine-tuning, all layers | 90 % | 18 % |
+| Fine-tuning, frozen convolutions | 86 % | 10 % |
+| Fine-tuning, LoRA | 94 % | 10 % |
+
+Inverted images hardly activate the learned filters, and fine-tuning is much worse than a new start. Invert such images before instead. Always compare with a new network.
+
+The complete program is in [examples/finetune](../examples/finetune).

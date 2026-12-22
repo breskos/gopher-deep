@@ -1,0 +1,97 @@
+# Change Log
+All notable changes to this project will be documented in this file.
+
+## [0.7.0] unreleased
+
+Small devices. See [docs/small-devices.md](docs/small-devices.md).
+
+### Added
+- **`persist`:** `SaveCompact` and `WriteCompact` store weights as int8 for files that are almost four times smaller. ResNet-18 shrinks from 45 to 11 MB with the same accuracy on real photos.
+- CI runs the tests on emulated ARM and RISC-V and as WebAssembly.
+- Example: a program with an embedded network.
+
+## [0.6.0] unreleased
+
+Fine-tuning. See [docs/finetuning.md](docs/finetuning.md).
+
+### Added
+- **`persist`:** `LoadPretrained` reads matching weights from safetensors files of any source, including float16 and bfloat16, with a function that maps the names; `Tensors` lists the content of a file.
+- **`nn`:** `Freeze` and `Unfreeze`, `AddLoRA` and `MergeLoRA`, and `FitConfig.RateFor` for a learning rate per parameter.
+- Quality test: with 60 images of another camera, an adapted network is at least 10 percentage points better than a new one.
+- **`models`:** `ResNet18` and `ResNet18Names` for the public ImageNet weights of torchvision and timm.
+- **`nn`:** `FitConfig.CacheFrozen` computes frozen layers only once per sample. Training the last layer of ResNet-18 for ten epochs is about 12 times faster.
+- **`nn`:** `Normalize` layer; `MaxPool` with `Stride` and `Padding` for overlapping windows.
+- **`data`:** `ImageSize.Crop` keeps the proportions of images.
+- Examples: fine-tuning and photos.
+
+### Changed
+- `grad.Tape.MaxPool2D` has two more arguments, stride and padding.
+
+## [0.5.0] unreleased
+
+Attention and transformers. See [docs/transformers.md](docs/transformers.md).
+
+### Added
+- **`nn`:** `Attention` with optional `Causal`, `LayerNorm`, `Positions` and `GELU` layers; `FitConfig.WarmupSteps`.
+- **`models`:** `TransformerBlock`, `TextTransformer`, `LanguageModel` and `Generate`.
+- **`data`:** `NextTokens` for language models.
+- **`grad`:** `Attention`, `LayerNorm` and `GELU`.
+- Quality test: a character model with 62,000 parameters spells 99 % of its words correctly.
+- Example: text generation.
+
+### Changed
+- Activations and layer normalization use all cores, which almost doubles the training speed of transformers.
+
+## [0.4.0] unreleased
+
+Sequences. See [docs/sequences.md](docs/sequences.md).
+
+### Added
+- **`nn`:** `Embedding`, `GRU`, `LSTM`, `Conv1D`, `LastStep`, `MeanSteps` and `MaxSteps` layers.
+- **`models`:** `GRU` for time series and `TextCNN` for short texts.
+- **`data`:** `Windows` over time series, `Cut` for splits in the order of time, and `Vocabulary` for texts as words or characters.
+- **`grad`:** `Embedding`, `GRU`, `LSTM`, `Windows`, `Step`, `MeanSteps` and `MaxSteps`.
+- Quality tests: a forecast with a tenth of the error of simple rules, and reviews that can only be understood with the order of the words.
+- Examples: forecast and sentiment.
+
+## [0.3.0] unreleased
+
+Performance. See [docs/performance.md](docs/performance.md).
+
+### Added
+- Parallel training on all cores with bit-identical results for any number of workers: `FitConfig.Workers` and `grad.Workers`.
+- Optional vector kernels in builds with `GOEXPERIMENT=simd` (Go 1.27).
+- Benchmarks of training and prediction, compared with the base branch in CI.
+
+### Performance (Apple M4, plain Go)
+| | v0.2 | v0.3 |
+| --- | ---: | ---: |
+| Training, CNN, all cores | 3,300 images/s | 10,800 images/s |
+| Training, ResNet, all cores | 440 images/s | 2,000 images/s |
+| Prediction, CNN | 101 µs | 55 µs |
+| Prediction, ResNet | 575 µs | 260 µs |
+
+## [0.2.0] unreleased
+
+Images. See [docs/images.md](docs/images.md).
+
+### Added
+- **`nn`:** `Conv`, `MaxPool`, `AvgPool`, `GlobalAvgPool`, `BatchNorm` and `Residual` layers.
+- **`models`:** `CNN` and `ResNet`.
+- **`data`:** `ImageFolder`, `LoadMNIST`, `ReadImage` and `FromImage`; `Apply` with `Flip`, `Shift`, `Noise` and `Normalize`; `Load` keeps a data set in memory.
+- **`grad`:** `Conv2D`, `MaxPool2D`, `AvgPool2D`, `MeanLast` and `BatchNorm`.
+- Quality tests on generated digits: 98.9 % with the CNN, 99.8 % with the ResNet.
+- Example: digits.
+
+## [0.1.0] unreleased
+
+Foundation: define, train, save, load and run dense networks. See [docs/training.md](docs/training.md).
+
+### Added
+- **`tensor`:** shapes and float32 data, from slices or `[][]float64` rows.
+- **`grad`:** automatic differentiation with a tape. The first error is kept and returned by `Backward`, with the operation and the shapes. Memory is reused between passes.
+- **`data`:** the `Dataset` interface, in-memory data for classification and regression, random splits and class names.
+- **`nn`:** `Dense`, `ReLU`, `Sigmoid`, `Tanh`, `Dropout`, `Flatten` and `Sequential` layers, layers of your own with a `Builder`, `Fit` with SGD, momentum, Adam, weight decay, schedules, clipping and early stopping, `Evaluate`, and predictions without allocations.
+- **`persist`:** models as safetensors files, validated and fuzz-tested.
+- Quality tests on synthetic data: 98.9 % test accuracy on spirals, R² 0.95 on Friedman #1, and the same accuracy in float32 and float64.
+- Examples: spirals and a custom layer.

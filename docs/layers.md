@@ -1,0 +1,60 @@
+# Layers
+
+A network is a list of layers. The input shape describes one sample; every layer works out its own input size, and `nn.New` reports mistakes with the index of the layer:
+
+```
+nn: layer 2 (dense): input [128]: outputs must be positive, got 0
+```
+
+| Layer | Purpose |
+| --- | --- |
+| `Dense(n)` | Every output depends on every input. Works on the last dimension. |
+| `ReLU()`, `Sigmoid()`, `Tanh()` | Activations. Use `ReLU` between layers unless you have a reason not to. |
+| `Dropout(rate)` | Drops random values during training to reduce overfitting |
+| `Flatten()` | Turns every sample into one row, for example between image layers and `Dense` |
+| `Sequential(layers...)` | Several layers as one |
+| `Conv`, `MaxPool`, `AvgPool`, `GlobalAvgPool` | For images, see [images](images.md) |
+| `Embedding`, `GRU`, `LSTM`, `Conv1D`, `LastStep`, `MeanSteps`, `MaxSteps` | For time series and text, see [sequences](sequences.md) |
+| `Attention`, `Positions`, `LayerNorm`, `GELU` | For [transformers](transformers.md) |
+| `BatchNorm()`, `Residual(layers...)` | For deep networks, see [images](images.md) |
+
+The last layer returns raw values. Do not add a softmax: the loss and `Scores` take care of it.
+
+## Your own layers
+
+A layer has two methods. `Build` creates the parameters and returns the output shape, `Forward` computes the output. Gradients are automatic.
+
+```go
+type gated struct {
+	size        int
+	value, gate nn.Layer
+	scale       *grad.Param
+}
+
+func (g *gated) Build(b *nn.Builder, in []int) ([]int, error) {
+	if g.scale != nil {
+		return nil, nn.ErrBuilt
+	}
+	g.value, g.gate = nn.Dense(g.size), nn.Dense(g.size)
+	if _, err := b.Build("value", g.value, in); err != nil {
+		return nil, err
+	}
+	g.scale = b.Constant("scale", 1, g.size)
+	return b.Build("gate", g.gate, in)
+}
+
+func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
+	y := t.Mul(g.value.Forward(t, x), t.Sigmoid(g.gate.Forward(t, x)))
+	return t.Mul(y, t.Param(g.scale))
+}
+```
+
+- **Shapes:** `in` and the returned shape describe one sample. In `Forward`, the first dimension of `x` are the samples.
+- **Parameters:** create them with the `Builder`. `Weights` and `Normal` draw random start values, `Constant` starts with one value, `Buffer` is saved but not trained.
+- **Inner layers:** build them with `b.Build` and a name. The names of their parameters become `0.value.weight` and so on.
+- **Errors:** the builder and the tape keep the first error, so only `b.Build` needs a check. Report your own problems with `t.Fail`.
+- **Training only:** `t.Training()` tells whether the network is being trained.
+
+`nn.New` makes a trial run with zeros and fails if `Forward` does not return the shape that `Build` announced.
+
+The complete program is in [examples/custom-layer](../examples/custom-layer). Networks with custom layers are saved with `persist.SaveWeights`, see [persistence](persist.md).

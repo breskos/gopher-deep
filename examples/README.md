@@ -1,0 +1,81 @@
+# Examples for gopher-deep
+
+Every example is one program without external data. Run it from the root of the repository.
+
+## Spirals
+
+Trains a small network to tell three interleaved spirals apart, with early stopping, saves and loads it, and draws what it has learned in the terminal. A good first example.
+
+```
+go run ./examples/spirals
+```
+
+Expect a validation accuracy of about 99 % after a few seconds.
+
+## Digits
+
+Trains a convolutional network to recognize digits, with random shifts of the training images. Without arguments it uses generated images.
+
+```
+go run ./examples/digits
+```
+
+To train on [MNIST](https://github.com/cvdfoundation/mnist), download its four `.gz` files into a folder and pass it with `-data`. See [docs/images.md](../docs/images.md).
+
+## Forecast
+
+Predicts a generated electricity demand three hours ahead with a GRU and draws the forecast. See [docs/sequences.md](../docs/sequences.md).
+
+```
+go run ./examples/forecast
+```
+
+## Sentiment
+
+Classifies short generated reviews, where a "not" or "but" changes the meaning. Saves and loads the network together with its vocabulary.
+
+```
+go run ./examples/sentiment
+```
+
+## Text generation
+
+Trains a small transformer on characters and lets it write. Without arguments it learns from the source code of Go's standard library; pass a text file of your own with `-text`. See [docs/transformers.md](../docs/transformers.md).
+
+```
+go run ./examples/textgen
+```
+
+Training takes about a minute on a laptop. Ctrl-C stops it early and starts writing.
+
+## Fine-tuning
+
+Adapts a network that knows digits to pale images of another camera with only 60 examples, using LoRA, and compares it with a new network. See [docs/finetuning.md](../docs/finetuning.md).
+
+```
+go run ./examples/finetune
+```
+
+## Photos
+
+Teaches a pretrained ResNet-18 to tell your own classes of photos apart. It needs a folder with one subfolder per class and the [weights](https://huggingface.co/timm/resnet18.tv_in1k) (`model.safetensors`, 47 MB). See [docs/finetuning.md](../docs/finetuning.md).
+
+```
+go run ./examples/photos -weights model.safetensors -data pets unknown.jpg
+```
+
+## Embedded
+
+One program that contains a trained network of 54 KB. It also runs on ARM boards or as WebAssembly. See [docs/small-devices.md](../docs/small-devices.md).
+
+```
+go run ./examples/embedded
+```
+
+## Custom layer
+
+Shows how to write a layer of your own: a gated block that combines two dense layers with a parameter of its own. Gradients are computed automatically. See [docs/layers.md](../docs/layers.md).
+
+```
+go run ./examples/custom-layer
+```

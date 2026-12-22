@@ -1,0 +1,125 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run for the previous one.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        go: ["1.24", "stable"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+      - run: go vet ./...
+      # The race detector slows training down a lot, so it checks the fast
+      # tests; the quality tests that train real networks run without it.
+      - name: Race detector (short tests)
+        run: go test -race -short $(go list ./... | grep -v /examples/)
+      - name: All tests with coverage
+        run: go test -coverprofile=coverage.out $(go list ./... | grep -v /examples/)
+      - name: Check coverage
+        run: |
+          total=$(go tool cover -func=coverage.out | awk '/^total:/ { sub("%", "", $3); print $3 }')
+          echo "### Test coverage (Go ${{ matrix.go }}): ${total}%" >> "$GITHUB_STEP_SUMMARY"
+          if awk -v t="$total" -v min=90 'BEGIN { exit !(t < min) }'; then
+            echo "::error::Test coverage ${total}% is below 90%"
+            exit 1
+          fi
+
+  # Every fuzz target runs in its own job, all at the same time.
+  fuzz:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - { name: FuzzRead, pkg: ./internal/safetensors/ }
+          - { name: FuzzReadNetwork, pkg: ./persist/ }
+          - { name: FuzzReadIDX, pkg: ./data/ }
+    name: fuzz (${{ matrix.target.name }})
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: go test -run='^$' -fuzz='^${{ matrix.target.name }}$' -fuzztime=15s ${{ matrix.target.pkg }}
+
+  # The vector kernels are only part of builds with this experiment.
+  simd:
+    runs-on: ubuntu-latest
+    env:
+      GOEXPERIMENT: simd
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: go vet ./...
+      - run: go test ./...
+
+  # Compares training and prediction with the base branch.
+  bench:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: Compare benchmarks with the base branch
+        shell: bash
+        run: |
+          pkgs="./models/ ./internal/kernels/"
+          git worktree add ../base "origin/${{ github.base_ref }}"
+          (cd ../base && go test -run='^$' -bench=. -benchtime=200ms -count=5 $pkgs > ../base.txt) || true
+          go test -run='^$' -bench=. -benchtime=200ms -count=5 $pkgs > ../head.txt
+          echo "### Benchmarks against ${{ github.base_ref }}" >> "$GITHUB_STEP_SUMMARY"
+          go run ./internal/cmd/benchcheck -base ../base.txt -head ../head.txt | tee -a "$GITHUB_STEP_SUMMARY"
+
+  portability:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: Test on 32-bit
+        run: GOARCH=386 go test -short ./...
+      - name: Test as WebAssembly
+        run: GOOS=js GOARCH=wasm go test -short -exec "$(go env GOROOT)/lib/wasm/go_js_wasm_exec" ./...
+      - run: GOOS=wasip1 GOARCH=wasm go build ./...
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm,riscv64
+      - name: Test on emulated ARM and RISC-V
+        run: |
+          CGO_ENABLED=0 GOARCH=arm GOARM=7 go test -short ./...
+          CGO_ENABLED=0 GOARCH=riscv64 go test -short ./...
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: latest

@@ -1,0 +1,101 @@
+# gopher-deep
+
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+
+Train and fine-tune small deep learning models in pure Go: no cgo, no GPU, no dependencies outside the standard library, embeddable in any Go service.
+
+> **Status: in development.** Images, time series, texts and small transformers work and are tested. There is no release yet, and the API can still change. See the [roadmap](ROADMAP.md).
+
+- **Easy to use:** describe the layers, call `Fit`, call `Classify`. Input sizes are inferred, and shape mistakes are reported when the network is created, not in the middle of training.
+- **Open for your own architectures:** automatic differentiation is a public package, so custom blocks need only a forward pass.
+- **Made for CPUs:** convolutional networks, GRU, LSTM and small transformers, trained on all cores.
+- **Reproducible:** the same seed gives the same network, bit for bit, for any number of cores on the same machine and build.
+- **Robust:** errors instead of panics, validated loaders, and gradients checked numerically for every operation.
+
+## Quick start
+
+Go 1.24 or newer is required.
+
+```
+git clone https://github.com/breskos/gopher-deep
+cd gopher-deep
+go run ./examples/digits
+```
+
+A network that recognizes images:
+
+```go
+size := data.ImageSize{Width: 32, Height: 32}
+set, labels, err := data.ImageFolder("pets", size) // pets/cat/*.jpg, pets/dog/*.png
+train, val, err := data.Split(set, 0.1, nil)
+
+net, err := nn.New(nn.Config{
+	Input:  size.Shape(),
+	Layers: models.CNN(len(labels)),
+	Labels: labels,
+})
+history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{Epochs: 20, Patience: 3})
+err = persist.SaveNetwork("pets.safetensors", net)
+
+x, err := data.ReadImage("unknown.jpg", size)
+label, err := net.Classify(x) // "cat"
+```
+
+`models.CNN` is an ordinary list of layers. Write your own:
+
+```go
+Layers: []nn.Layer{
+	nn.Conv(16, 3), nn.ReLU(), nn.MaxPool(2),
+	nn.Residual(nn.Conv(16, 3), nn.BatchNorm(), nn.ReLU()),
+	nn.Flatten(), nn.Dense(10),
+},
+```
+
+Or write a layer of your own. Gradients are automatic, and the tape keeps the first error, so model code needs no error check after every operation:
+
+```go
+func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
+	return t.Mul(g.value.Forward(t, x), t.Sigmoid(g.gate.Forward(t, x)))
+}
+```
+
+## What do you want to do?
+
+| Task | Start with | Guide | Example |
+| --- | --- | --- | --- |
+| Classify images | `models.CNN`, `models.ResNet` | [Images](docs/images.md) | [digits](examples/digits) |
+| Classify your own photos | `models.ResNet18` with public weights | [Fine-tuning](docs/finetuning.md) | [photos](examples/photos) |
+| Forecast time series | `data.Windows`, `models.GRU` | [Sequences](docs/sequences.md) | [forecast](examples/forecast) |
+| Classify short texts | `data.Vocabulary`, `models.TextCNN` | [Sequences](docs/sequences.md) | [sentiment](examples/sentiment) |
+| Generate text | `models.LanguageModel`, `models.Generate` | [Transformers](docs/transformers.md) | [textgen](examples/textgen) |
+| Adapt a trained network | `persist.LoadPretrained`, `AddLoRA` | [Fine-tuning](docs/finetuning.md) | [finetune](examples/finetune) |
+| Predict from numbers | `nn.Dense` | [Training](docs/training.md) | [spirals](examples/spirals) |
+| Run on small devices | `persist.SaveCompact`, `persist.ReadNetwork` | [Small devices](docs/small-devices.md) | [embedded](examples/embedded) |
+| Build something new | `nn.Layer`, `grad` | [Layers](docs/layers.md), [gradients](docs/grad.md) | [custom-layer](examples/custom-layer) |
+
+More guides: [saving and loading](docs/persist.md), [performance](docs/performance.md).
+
+## Packages
+
+| Package | Purpose |
+| --- | --- |
+| `nn` | Layers, optimizers, training with `Fit`, predictions without allocations |
+| `models` | Ready-made architectures |
+| `data` | Data sets, images, time series, texts, augmentation |
+| `persist` | Save and load models as safetensors files |
+| `grad` | Automatic differentiation |
+| `tensor` | float32 tensors: shape and data |
+
+## Which library do I need?
+
+| Library | Use it for |
+| --- | --- |
+| [gopher-learn](https://github.com/breskos/gopher-learn) | Tabular data, classic models and online learning |
+| [gopher-embed](https://github.com/breskos/gopher-embed) | Text embeddings and search with pretrained transformer encoders |
+| **gopher-deep** | Training your own networks on images, time series and short texts |
+
+For large models or GPU training, use [GoMLX](https://github.com/gomlx/gomlx) or PyTorch.
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE).

@@ -1,0 +1,198 @@
+package kernels
+
+import "math"
+
+// The binary functions take a second input that may be shorter: b is repeated
+// until it covers a. len(b) must divide len(a). This is how a bias is added to
+// every sample of a batch, and how a scalar is applied to all values.
+
+// Add computes y = a + b.
+func Add[T Float](y, a, b []T) {
+	for o := 0; o < len(a); o += len(b) {
+		for i, v := range b {
+			y[o+i] = a[o+i] + v
+		}
+	}
+}
+
+// AddGrad adds the gradients of Add; sign is -1 for a - b.
+func AddGrad[T Float](ga, gb, gy []T, sign T) {
+	if ga != nil {
+		Axpy(1, gy, ga)
+	}
+	if gb != nil {
+		for o := 0; o < len(gy); o += len(gb) {
+			Axpy(sign, gy[o:o+len(gb)], gb)
+		}
+	}
+}
+
+// Sub computes y = a - b.
+func Sub[T Float](y, a, b []T) {
+	for o := 0; o < len(a); o += len(b) {
+		for i, v := range b {
+			y[o+i] = a[o+i] - v
+		}
+	}
+}
+
+// Mul computes y = a · b element by element.
+func Mul[T Float](y, a, b []T) {
+	for o := 0; o < len(a); o += len(b) {
+		for i, v := range b {
+			y[o+i] = a[o+i] * v
+		}
+	}
+}
+
+// MulGrad adds the gradients of Mul.
+func MulGrad[T Float](ga, gb, gy, a, b []T) {
+	for o := 0; o < len(gy); o += len(b) {
+		for i, v := range b {
+			if ga != nil {
+				ga[o+i] += gy[o+i] * v
+			}
+			if gb != nil {
+				gb[i] += gy[o+i] * a[o+i]
+			}
+		}
+	}
+}
+
+// Div computes y = a / b element by element.
+func Div[T Float](y, a, b []T) {
+	for o := 0; o < len(a); o += len(b) {
+		for i, v := range b {
+			y[o+i] = a[o+i] / v
+		}
+	}
+}
+
+// DivGrad adds the gradients of Div; y is its result.
+func DivGrad[T Float](ga, gb, gy, y, b []T) {
+	for o := 0; o < len(gy); o += len(b) {
+		for i, v := range b {
+			g := gy[o+i] / v
+			if ga != nil {
+				ga[o+i] += g
+			}
+			if gb != nil {
+				gb[i] -= g * y[o+i]
+			}
+		}
+	}
+}
+
+// Func is a function that is applied to every value. Its gradient is computed
+// from the input x and the output y.
+type Func int
+
+// The functions of Apply.
+const (
+	ReLU Func = iota
+	Sigmoid
+	Tanh
+	Exp
+	Log
+	Sqrt
+	GELU
+)
+
+// Work returns the approximate cost of f in multiply-adds.
+func (f Func) Work() int {
+	if f == ReLU || f == Sqrt {
+		return 1
+	}
+	return 30
+}
+
+// Apply computes y = f(x).
+func Apply[T Float](f Func, y, x []T) {
+	y = y[:len(x)]
+	switch f {
+	case ReLU:
+		for i, v := range x {
+			y[i] = max(v, 0)
+		}
+	case Sigmoid:
+		for i, v := range x {
+			y[i] = T(1 / (1 + math.Exp(-float64(v))))
+		}
+	case Tanh:
+		for i, v := range x {
+			y[i] = T(math.Tanh(float64(v)))
+		}
+	case Exp:
+		for i, v := range x {
+			y[i] = T(math.Exp(float64(v)))
+		}
+	case Log:
+		for i, v := range x {
+			y[i] = T(math.Log(float64(v)))
+		}
+	case Sqrt:
+		for i, v := range x {
+			y[i] = T(math.Sqrt(float64(v)))
+		}
+	case GELU:
+		for i, v := range x {
+			y[i] = T(float64(v) * normal(float64(v)))
+		}
+	}
+}
+
+// ApplyGrad adds the gradient of Apply to gx.
+func ApplyGrad[T Float](f Func, gx, gy, x, y []T) {
+	gx, x, y = gx[:len(gy)], x[:len(gy)], y[:len(gy)]
+	switch f {
+	case ReLU:
+		for i, g := range gy {
+			if x[i] > 0 {
+				gx[i] += g
+			}
+		}
+	case Sigmoid:
+		for i, g := range gy {
+			gx[i] += g * y[i] * (1 - y[i])
+		}
+	case Tanh:
+		for i, g := range gy {
+			gx[i] += g * (1 - y[i]*y[i])
+		}
+	case Exp:
+		for i, g := range gy {
+			gx[i] += g * y[i]
+		}
+	case Log:
+		for i, g := range gy {
+			gx[i] += g / x[i]
+		}
+	case Sqrt:
+		for i, g := range gy {
+			gx[i] += g / (2 * y[i])
+		}
+	case GELU:
+		for i, g := range gy {
+			v, p := float64(x[i]), 0.0
+			if v > -4 && v < 4 && math.Abs(v) > 0.01 {
+				p = float64(y[i]) / v // faster than computing it again
+			} else {
+				p = normal(v)
+			}
+			gx[i] += g * T(p+v*math.Exp(-v*v/2)/math.Sqrt(2*math.Pi))
+		}
+	}
+}
+
+// normal returns the probability that a normally distributed value is at most
+// x.
+func normal(x float64) float64 { return 0.5 * math.Erfc(-x/math.Sqrt2) }
+
+// Sum returns the sum of x, accumulated in float64.
+func Sum[T Float](x []T) float64 {
+	var s float64
+	for _, v := range x {
+		s += float64(v)
+	}
+	return s
+}

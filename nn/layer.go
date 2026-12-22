@@ -1,0 +1,110 @@
+package nn
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/breskos/gopher-deep/grad"
+	"github.com/breskos/gopher-deep/tensor"
+)
+
+// ErrBuilt is returned when a layer value is used a second time. Two networks
+// would silently share parameters, so create a new layer instead.
+var ErrBuilt = errors.New("nn: layer is already part of a network")
+
+// Layer is a building block of a network. Implement it for blocks of your own;
+// they can contain other layers.
+type Layer interface {
+	// Build creates the parameters for an input shape, which has no batch
+	// dimension, and returns the output shape. New calls it once.
+	Build(b *Builder, in []int) (out []int, err error)
+	// Forward computes the output for a batch. The first dimension of x are
+	// the samples. Problems are reported with t.Fail.
+	Forward(t *grad.Tape, x *grad.Var) *grad.Var
+}
+
+// dense is a fully connected layer.
+type dense struct {
+	outputs      int
+	weight, bias *grad.Param
+	adapter      *lora // nil without LoRA
+}
+
+// Dense returns a fully connected layer: every output depends on every input.
+// It works on the last dimension, so for a sequence it is applied to every
+// step. Put Flatten before it to connect all values of an image.
+func Dense(outputs int) Layer { return &dense{outputs: outputs} }
+
+func (d *dense) Build(b *Builder, in []int) ([]int, error) {
+	if d.weight != nil {
+		return nil, ErrBuilt
+	}
+	if d.outputs <= 0 {
+		return nil, fmt.Errorf("outputs must be positive, got %d", d.outputs)
+	}
+	n := in[len(in)-1]
+	d.weight = b.Weights("weight", n, d.outputs, d.outputs, n)
+	d.bias = b.Constant("bias", 0, d.outputs)
+	b.dense = append(b.dense, namedDense{strings.Join(b.path, "."), d})
+	return append(slices.Clone(in[:len(in)-1]), d.outputs), nil
+}
+
+func (d *dense) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
+	y := t.Linear(x, t.Param(d.weight), t.Param(d.bias))
+	if d.adapter != nil {
+		return d.adapter.forward(t, x, y)
+	}
+	return y
+}
+
+func (d *dense) spec() spec { return spec{Type: "dense", Size: d.outputs} }
+
+// activation applies a function to every value.
+type activation struct {
+	name string
+	f    func(*grad.Tape, *grad.Var) *grad.Var
+}
+
+// ReLU returns the activation max(x, 0), the usual choice between layers.
+func ReLU() Layer { return activation{"relu", (*grad.Tape).ReLU} }
+
+// Sigmoid returns the activation 1 / (1 + exp(-x)).
+func Sigmoid() Layer { return activation{"sigmoid", (*grad.Tape).Sigmoid} }
+
+// Tanh returns the hyperbolic tangent as activation.
+func Tanh() Layer { return activation{"tanh", (*grad.Tape).Tanh} }
+
+func (a activation) Build(_ *Builder, in []int) ([]int, error)   { return in, nil }
+func (a activation) Forward(t *grad.Tape, x *grad.Var) *grad.Var { return a.f(t, x) }
+func (a activation) spec() spec                                  { return spec{Type: a.name} }
+
+type dropout struct{ rate float64 }
+
+// Dropout returns a layer that sets a random share of the values to zero
+// during training to reduce overfitting. Predictions use all values.
+func Dropout(rate float64) Layer { return dropout{rate} }
+
+func (d dropout) Build(_ *Builder, in []int) ([]int, error) {
+	if !(d.rate >= 0 && d.rate < 1) {
+		return nil, fmt.Errorf("rate must be in [0, 1), got %v", d.rate)
+	}
+	return in, nil
+}
+func (d dropout) Forward(t *grad.Tape, x *grad.Var) *grad.Var { return t.Dropout(x, d.rate) }
+func (d dropout) spec() spec                                  { return spec{Type: "dropout", Rate: d.rate} }
+
+type flatten struct{}
+
+// Flatten returns a layer that turns every sample into one row of values.
+func Flatten() Layer { return flatten{} }
+
+func (flatten) Build(_ *Builder, in []int) ([]int, error) {
+	n, err := tensor.Size(in)
+	return []int{n}, err
+}
+func (flatten) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
+	return t.Reshape(x, max(x.Dim(0), 1), -1)
+}
+func (flatten) spec() spec { return spec{Type: "flatten"} }

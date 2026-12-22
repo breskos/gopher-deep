@@ -1,0 +1,46 @@
+# Contributing to gopher-deep
+
+Thanks for your interest in gopher-deep! Contributions of all sizes are welcome: bug reports, documentation fixes, tests and new features.
+
+## Scope
+
+gopher-deep aims to **train and fine-tune small deep learning models in pure Go — no cgo, no GPU, embeddable in any Go service.** Before working on a larger feature, check the [roadmap](ROADMAP.md) and open an issue to discuss it. Tabular data and online learning belong to [gopher-learn](https://github.com/breskos/gopher-learn).
+
+Design decisions are explained in the [roadmap](ROADMAP.md) and in [docs/design](docs/design).
+
+## Ground rules
+
+- **Standard library only.** The library must not add dependencies or require cgo.
+- **Errors, not panics.** Library code returns errors and never calls `log.Fatal`, `os.Exit` or `panic` on bad input.
+- **Reproducible.** Anything random takes a seed or a `*rand.Rand`.
+- **Gradients are checked.** Every differentiable operation comes with a numerical gradient check in float64.
+- **Tested.** New code comes with tests. CI fails if total coverage drops below 90 %.
+- **Documented.** Exported identifiers have doc comments. User-visible changes go into [CHANGELOG.md](CHANGELOG.md) under "Unreleased".
+
+## Development
+
+Requires Go 1.24 or newer and, for linting, [golangci-lint](https://golangci-lint.run/).
+
+```
+make vet     # go vet
+make test    # all tests
+make race    # short tests with the race detector
+make lint    # golangci-lint
+make cover   # coverage report
+make bench   # benchmarks
+```
+
+Quality tests train real networks and take longer; `go test -short ./...` skips them.
+
+## CI
+
+Every pull request runs vet, the short tests with the race detector and all tests with coverage on Go 1.24 and the latest Go, every fuzz target for 15 seconds, the short tests on 32-bit x86, emulated ARM and RISC-V and as WebAssembly, all tests with `GOEXPERIMENT=simd`, a benchmark comparison with the base branch that fails on slowdowns, and golangci-lint.
+
+## Pull requests
+
+1. Fork the repository and create a branch from `main`.
+2. Keep the change focused: one feature or fix per pull request.
+3. Run `make vet test lint` before pushing.
+4. Describe what changed and why in the pull request.
+
+By contributing, you agree that your contributions are licensed under the [Apache License 2.0](LICENSE).
