@@ -2,19 +2,22 @@ package nn
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/breskos/gopher-deep/grad"
 )
 
-// ConvOption changes the defaults of Conv and Conv1D.
+// ConvOption changes the defaults of Conv, Conv1D and MaxPool.
 type ConvOption func(*conv)
 
-// Stride moves the filters by n pixels instead of one, which divides width and
-// height of the result by n.
+// Stride moves the filters or windows by n pixels, which divides width and
+// height of the result by n. The default is one for filters and the size of the
+// window for MaxPool.
 func Stride(n int) ConvOption { return func(c *conv) { c.stride = n } }
 
-// Padding sets the width of the border of zeros around the image. By default
-// it is (size-1)/2, so that filters of odd size keep width and height.
+// Padding sets the width of the border around the image. The default for
+// filters is (size-1)/2, so that those of odd size keep width and height, and
+// zero for MaxPool.
 func Padding(n int) ConvOption { return func(c *conv) { c.pad = n } }
 
 // NoBias leaves out the bias, which is redundant before BatchNorm.
@@ -87,40 +90,51 @@ func errImage(in []int) error {
 }
 
 type pool struct {
-	size int
-	max  bool
+	size, stride, pad int
+	max               bool
 }
 
 // MaxPool returns a layer that keeps the largest of every size×size values,
-// which divides width and height by size.
-func MaxPool(size int) Layer { return pool{size, true} }
+// which divides width and height by size. With Stride, the windows can overlap;
+// Padding adds a border that is never chosen.
+func MaxPool(size int, opts ...ConvOption) Layer {
+	c := conv{stride: size}
+	for _, o := range opts {
+		o(&c)
+	}
+	return pool{size, c.stride, c.pad, true}
+}
 
 // AvgPool returns a layer that computes the mean of every size×size values,
 // which divides width and height by size.
-func AvgPool(size int) Layer { return pool{size, false} }
+func AvgPool(size int) Layer { return pool{size, size, 0, false} }
 
 func (p pool) Build(_ *Builder, in []int) ([]int, error) {
 	if len(in) != 3 {
 		return nil, errImage(in)
 	}
-	if p.size < 1 || min(in[1], in[2]) < p.size {
-		return nil, fmt.Errorf("invalid window size %d", p.size)
+	if p.size < 1 || p.stride < 1 || p.pad < 0 || p.pad > p.size/2 || min(in[1], in[2])+2*p.pad < p.size {
+		return nil, fmt.Errorf("invalid window size %d with stride %d and padding %d", p.size, p.stride, p.pad)
 	}
-	return []int{in[0], in[1] / p.size, in[2] / p.size}, nil
+	return []int{in[0], (in[1]+2*p.pad-p.size)/p.stride + 1, (in[2]+2*p.pad-p.size)/p.stride + 1}, nil
 }
 
 func (p pool) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 	if p.max {
-		return t.MaxPool2D(x, p.size)
+		return t.MaxPool2D(x, p.size, p.stride, p.pad)
 	}
 	return t.AvgPool2D(x, p.size)
 }
 
 func (p pool) spec() spec {
-	if p.max {
-		return spec{Type: "maxpool", Size: p.size}
+	if !p.max {
+		return spec{Type: "avgpool", Size: p.size}
 	}
-	return spec{Type: "avgpool", Size: p.size}
+	s := spec{Type: "maxpool", Size: p.size, Pad: p.pad}
+	if p.stride != p.size {
+		s.Stride = p.stride
+	}
+	return s
 }
 
 type globalAvgPool struct{}
@@ -138,6 +152,33 @@ func (globalAvgPool) Build(_ *Builder, in []int) ([]int, error) {
 }
 func (globalAvgPool) Forward(t *grad.Tape, x *grad.Var) *grad.Var { return t.MeanLast(x, 2) }
 func (globalAvgPool) spec() spec                                  { return spec{Type: "globalavgpool"} }
+
+type normalize struct{ mean, deviation []float32 }
+
+// Normalize returns a layer that subtracts a fixed mean from every channel of
+// an image and divides it by a fixed deviation. As the first layer, it makes
+// sure that training and predictions prepare the images in the same way. It has
+// one value per channel for each.
+func Normalize(mean, deviation []float32) Layer {
+	return normalize{slices.Clone(mean), slices.Clone(deviation)}
+}
+
+func (n normalize) Build(_ *Builder, in []int) ([]int, error) {
+	if len(n.mean) != in[0] || len(n.deviation) != in[0] {
+		return nil, fmt.Errorf("%d mean values and %d deviations for %d channels", len(n.mean), len(n.deviation), in[0])
+	}
+	for _, d := range n.deviation {
+		if !(d > 0) {
+			return nil, fmt.Errorf("deviations must be positive, got %v", d)
+		}
+	}
+	return in, nil
+}
+
+func (n normalize) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
+	return t.Normalize(x, n.mean, n.deviation)
+}
+func (n normalize) spec() spec { return spec{Type: "normalize", Mean: n.mean, Deviation: n.deviation} }
 
 type batchNorm struct{ gain, shift, mean, variance *grad.Param }
 

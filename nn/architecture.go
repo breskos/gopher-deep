@@ -16,17 +16,19 @@ var ErrCustomLayer = errors.New("nn: custom layers have no saved architecture")
 // spec describes a built-in layer in saved files. Only the fields that a layer
 // uses are written.
 type spec struct {
-	Type    string  `json:"type"`
-	Size    int     `json:"size,omitempty"`
-	Entries int     `json:"entries,omitempty"`
-	Heads   int     `json:"heads,omitempty"`
-	Causal  bool    `json:"causal,omitempty"`
-	Rate    float64 `json:"rate,omitempty"`
-	Kernel  int     `json:"kernel,omitempty"`
-	Stride  int     `json:"stride,omitempty"`
-	Pad     int     `json:"pad,omitempty"`
-	NoBias  bool    `json:"no_bias,omitempty"`
-	Layers  []spec  `json:"layers,omitempty"`
+	Type      string    `json:"type"`
+	Size      int       `json:"size,omitempty"`
+	Entries   int       `json:"entries,omitempty"`
+	Heads     int       `json:"heads,omitempty"`
+	Causal    bool      `json:"causal,omitempty"`
+	Rate      float64   `json:"rate,omitempty"`
+	Kernel    int       `json:"kernel,omitempty"`
+	Stride    int       `json:"stride,omitempty"`
+	Pad       int       `json:"pad,omitempty"`
+	NoBias    bool      `json:"no_bias,omitempty"`
+	Mean      []float32 `json:"mean,omitempty"`
+	Deviation []float32 `json:"deviation,omitempty"`
+	Layers    []spec    `json:"layers,omitempty"`
 }
 
 // specifier is implemented by all built-in layers.
@@ -97,11 +99,17 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 				out[i] = Conv(s.Size, s.Kernel, opts...)
 			}
 		case "maxpool":
-			out[i] = MaxPool(s.Size)
+			opts := []ConvOption{Padding(s.Pad)}
+			if s.Stride != 0 {
+				opts = append(opts, Stride(s.Stride))
+			}
+			out[i] = MaxPool(s.Size, opts...)
 		case "avgpool":
 			out[i] = AvgPool(s.Size)
 		case "globalavgpool":
 			out[i] = GlobalAvgPool()
+		case "normalize":
+			out[i] = Normalize(s.Mean, s.Deviation)
 		case "batchnorm":
 			out[i] = BatchNorm()
 		case "embedding":
@@ -140,9 +148,11 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 }
 
 type architecture struct {
-	Input  []int    `json:"input"`
-	Layers []spec   `json:"layers"`
-	Labels []string `json:"labels,omitempty"`
+	Input     []int     `json:"input"`
+	Mean      []float32 `json:"mean,omitempty"`
+	Deviation []float32 `json:"deviation,omitempty"`
+	Layers    []spec    `json:"layers"`
+	Labels    []string  `json:"labels,omitempty"`
 }
 
 // Architecture returns the layers, input shape and labels as JSON, without the

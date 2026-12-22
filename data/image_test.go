@@ -208,3 +208,31 @@ func TestTransforms(t *testing.T) {
 		t.Errorf("Load: %v", err)
 	}
 }
+
+func TestCrop(t *testing.T) {
+	// The value of a pixel is its column plus ten times its row.
+	img := image.NewGray(image.Rect(5, 5, 11, 7)) // 6×2 pixels
+	for y := range 2 {
+		for x := range 6 {
+			img.SetGray(5+x, 5+y, color.Gray{Y: uint8(10*y + x)})
+		}
+	}
+	for _, tc := range []struct {
+		w, h int
+		want []float32
+	}{
+		{2, 2, []float32{2, 3, 12, 13}},
+		{3, 1, []float32{5.5, 7.5, 9.5}},
+		{1, 2, []float32{2, 12}},
+	} {
+		x, err := FromImage(img, ImageSize{Width: tc.w, Height: tc.h, Gray: true, Crop: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, v := range x.Data() {
+			if d := 255*v - tc.want[i]; d > 1e-3 || d < -1e-3 {
+				t.Errorf("%d×%d: pixel %d is %v, want %v", tc.w, tc.h, i, 255*v, tc.want[i])
+			}
+		}
+	}
+}

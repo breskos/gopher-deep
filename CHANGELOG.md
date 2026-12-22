@@ -9,7 +9,13 @@ Fine-tuning. See [docs/finetuning.md](docs/finetuning.md).
 - **`persist`:** `LoadPretrained` reads matching weights from safetensors files of any source, including float16 and bfloat16, with a function that maps the names; `Tensors` lists the content of a file.
 - **`nn`:** `Freeze` and `Unfreeze`, `AddLoRA` and `MergeLoRA`, and `FitConfig.RateFor` for a learning rate per parameter.
 - Quality test: with 60 images of another camera, an adapted network is at least 10 percentage points better than a new one.
-- Example: fine-tuning.
+- **`models`:** `ResNet18` and `ResNet18Names` for the public ImageNet weights of torchvision and timm.
+- **`nn`:** `Normalize` layer; `MaxPool` with `Stride` and `Padding` for overlapping windows.
+- **`data`:** `ImageSize.Crop` keeps the proportions of images.
+- Examples: fine-tuning and photos.
+
+### Changed
+- `grad.Tape.MaxPool2D` has two more arguments, stride and padding.
 
 ## [0.5.0] unreleased
 

@@ -64,6 +64,7 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 | Task | Start with | Guide | Example |
 | --- | --- | --- | --- |
 | Classify images | `models.CNN`, `models.ResNet` | [Images](docs/images.md) | [digits](examples/digits) |
+| Classify your own photos | `models.ResNet18` with public weights | [Fine-tuning](docs/finetuning.md) | [photos](examples/photos) |
 | Forecast time series | `data.Windows`, `models.GRU` | [Sequences](docs/sequences.md) | [forecast](examples/forecast) |
 | Classify short texts | `data.Vocabulary`, `models.TextCNN` | [Sequences](docs/sequences.md) | [sentiment](examples/sentiment) |
 | Generate text | `models.LanguageModel`, `models.Generate` | [Transformers](docs/transformers.md) | [textgen](examples/textgen) |

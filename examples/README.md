@@ -56,6 +56,14 @@ Adapts a network that knows digits to pale images of another camera with only 60
 go run ./examples/finetune
 ```
 
+## Photos
+
+Teaches a pretrained ResNet-18 to tell your own classes of photos apart. It needs a folder with one subfolder per class and the [weights](https://huggingface.co/timm/resnet18.tv_in1k) (`model.safetensors`, 47 MB). See [docs/finetuning.md](../docs/finetuning.md).
+
+```
+go run ./examples/photos -weights model.safetensors -data pets unknown.jpg
+```
+
 ## Custom layer
 
 Shows how to write a layer of your own: a gated block that combines two dense layers with a parameter of its own. Gradients are computed automatically. See [docs/layers.md](../docs/layers.md).

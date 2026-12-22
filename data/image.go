@@ -23,6 +23,9 @@ type ImageSize struct {
 	// Gray uses one channel for the brightness instead of three for red, green
 	// and blue.
 	Gray bool
+	// Crop keeps the proportions of an image and cuts off what does not fit on
+	// both sides. Without it, the image is stretched or squeezed.
+	Crop bool
 }
 
 // Shape returns the input shape for a network: [channels, height, width].
@@ -34,7 +37,7 @@ func (s ImageSize) Shape() []int {
 }
 
 // FromImage converts an image to a tensor of the given size with values from 0
-// to 1. The image is scaled to the size without keeping its proportions;
+// to 1. The image is scaled to the size, see ImageSize.Crop for the proportions;
 // every result pixel is the mean of the pixels it covers.
 func FromImage(img image.Image, size ImageSize) (*tensor.Tensor, error) {
 	t, err := tensor.New(size.Shape()...)
@@ -44,6 +47,13 @@ func FromImage(img image.Image, size ImageSize) (*tensor.Tensor, error) {
 	b := img.Bounds()
 	if b.Empty() {
 		return nil, fmt.Errorf("%w: empty image", ErrData)
+	}
+	if size.Crop {
+		// The largest part in the middle with the proportions of size.
+		w := min(b.Dx(), max(b.Dy()*size.Width/size.Height, 1))
+		h := min(b.Dy(), max(b.Dx()*size.Height/size.Width, 1))
+		b.Min = b.Min.Add(image.Pt((b.Dx()-w)/2, (b.Dy()-h)/2))
+		b.Max = b.Min.Add(image.Pt(w, h))
 	}
 	plane := size.Width * size.Height
 	for y := range size.Height {

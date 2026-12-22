@@ -15,7 +15,7 @@ func imageNet(t testing.TB) *Network {
 	n, err := New(Config{
 		Input: []int{2, 9, 8},
 		Layers: []Layer{
-			Conv(4, 3, NoBias()), BatchNorm(), ReLU(), MaxPool(2),
+			Sequential(Normalize([]float32{0.1, 0.2}, []float32{2, 0.5}), Conv(4, 3, NoBias())), BatchNorm(), ReLU(), MaxPool(3, Stride(2), Padding(1)),
 			Residual(Conv(4, 3), ReLU()),
 			Residual(Conv(6, 3, Stride(2)), BatchNorm()), AvgPool(2), Conv(5, 1, Padding(0)),
 			GlobalAvgPool(), Residual(Dense(7)), BatchNorm(), Dense(3),
@@ -30,7 +30,7 @@ func imageNet(t testing.TB) *Network {
 
 func TestImageLayers(t *testing.T) {
 	n := imageNet(t)
-	want := [][]int{{4, 9, 8}, {4, 9, 8}, {4, 9, 8}, {4, 4, 4}, {4, 4, 4}, {6, 2, 2}, {6, 1, 1}, {5, 1, 1}, {5}, {7}, {7}, {3}}
+	want := [][]int{{4, 9, 8}, {4, 9, 8}, {4, 9, 8}, {4, 5, 4}, {4, 5, 4}, {6, 3, 2}, {6, 1, 1}, {5, 1, 1}, {5}, {7}, {7}, {3}}
 	if !slices.EqualFunc(n.body.shapes, want, slices.Equal[[]int]) {
 		t.Errorf("shapes %v", n.body.shapes)
 	}
@@ -84,6 +84,9 @@ func TestImageLayerErrors(t *testing.T) {
 		"conv twice":      {image, []Layer{c, c}, ErrBuilt.Error()},
 		"norm twice":      {image, []Layer{bn, bn}, ErrBuilt.Error()},
 		"pool on a row":   {row, []Layer{MaxPool(2)}, "[channels, height, width]"},
+		"normalize":       {image, []Layer{Normalize([]float32{1, 2}, []float32{1, 2})}, "2 mean values"},
+		"deviation":       {image, []Layer{Normalize([]float32{1}, []float32{0})}, "positive"},
+		"pool padding":    {image, []Layer{MaxPool(3, Padding(2))}, "invalid window"},
 		"pool size":       {image, []Layer{AvgPool(7)}, "invalid window"},
 		"global on a row": {row, []Layer{GlobalAvgPool()}, "[channels, height, width]"},
 		"residual shape":  {image, []Layer{Residual(Flatten())}, "cannot be added"},

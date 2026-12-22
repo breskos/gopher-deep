@@ -41,14 +41,7 @@ func ResNet(classes, blocks, width int) []nn.Layer {
 			if stage > 0 && block == 0 {
 				stride = 2
 			}
-			channels := width << stage
-			layers = append(layers,
-				nn.Residual(
-					nn.Conv(channels, 3, nn.Stride(stride), nn.NoBias()), nn.BatchNorm(), nn.ReLU(),
-					nn.Conv(channels, 3, nn.NoBias()), nn.BatchNorm(),
-				),
-				nn.ReLU(),
-			)
+			layers = append(layers, residualBlock(width<<stage, stride), nn.ReLU())
 		}
 	}
 	return append(layers, nn.GlobalAvgPool(), nn.Dense(classes))

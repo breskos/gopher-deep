@@ -105,16 +105,20 @@ func (t *Tape) eachWithScratch(n, size int, f func(i int, scratch []float32)) {
 }
 
 // pool checks the arguments of a pooling operation.
-func (t *Tape) pool(op string, x *Var, size int) (p kernels.Pool, ok bool) {
+func (t *Tape) pool(op string, x *Var, size, stride, pad int) (p kernels.Pool, ok bool) {
 	if !t.ready(op, x) {
 		return p, false
 	}
-	if d := len(x.shape); d < 3 || size < 1 || min(x.shape[d-1], x.shape[d-2]) < size {
+	if d := len(x.shape); d < 3 || size < 1 || min(x.shape[d-1], x.shape[d-2])+2*pad < size {
 		t.fail(op, ErrShape, "input %v and window %d", x.shape, size)
 		return p, false
 	}
+	if stride < 1 || pad < 0 || pad > size/2 {
+		t.fail(op, ErrValue, "window %d, stride %d, padding %d", size, stride, pad)
+		return p, false
+	}
 	h, w := x.Dim(-2), x.Dim(-1)
-	return kernels.Pool{N: len(x.data) / (h * w), H: h, W: w, Size: size}, true
+	return kernels.Pool{N: len(x.data) / (h * w), H: h, W: w, Size: size, Stride: stride, Pad: pad}, true
 }
 
 // pooled returns the Var for the result of a pooling operation.
@@ -130,9 +134,10 @@ func (t *Tape) pooled(x *Var, p kernels.Pool) *Var {
 }
 
 // MaxPool2D returns the maximum of every window of size×size values of the
-// last two dimensions. The windows do not overlap.
-func (t *Tape) MaxPool2D(x *Var, size int) *Var {
-	p, ok := t.pool("MaxPool2D", x, size)
+// last two dimensions. The windows are stride values apart. pad is the width of
+// a border around the input that is never chosen, at most half the size.
+func (t *Tape) MaxPool2D(x *Var, size, stride, pad int) *Var {
+	p, ok := t.pool("MaxPool2D", x, size, stride, pad)
 	if !ok {
 		return t.failed()
 	}
@@ -149,7 +154,7 @@ func (t *Tape) MaxPool2D(x *Var, size int) *Var {
 // AvgPool2D returns the mean of every window of size×size values of the last
 // two dimensions. The windows do not overlap.
 func (t *Tape) AvgPool2D(x *Var, size int) *Var {
-	p, ok := t.pool("AvgPool2D", x, size)
+	p, ok := t.pool("AvgPool2D", x, size, size, 0)
 	if !ok {
 		return t.failed()
 	}
@@ -227,5 +232,34 @@ func (t *Tape) BatchNorm(x, gain, shift *Var, mean, variance *Param, momentum fl
 	m, v := mu, va
 	return t.record(y, func() {
 		kernels.BatchNormGrad(x.grad, gain.grad, shift.grad, y.grad, x.data, m, v, gain.data, n, c, size, batch)
+	})
+}
+
+// Normalize subtracts mean from every channel of x [batch, channels, ...] and
+// divides it by deviation. Both have one fixed value per channel.
+func (t *Tape) Normalize(x *Var, mean, deviation []float32) *Var {
+	if !t.ready("Normalize", x) {
+		return t.failed()
+	}
+	c := x.Dim(1)
+	if c == 0 || len(mean) != c || len(deviation) != c {
+		return t.fail("Normalize", ErrShape, "input %v, %d mean values and %d deviations", x.shape, len(mean), len(deviation))
+	}
+	size := len(x.data) / (x.shape[0] * c)
+	y := t.result(x.shape, x)
+	for o := 0; o < len(x.data); o += size {
+		m, scale := mean[o/size%c], 1/deviation[o/size%c]
+		dst := y.data[o : o+size]
+		for i, v := range x.data[o : o+size] {
+			dst[i] = (v - m) * scale
+		}
+	}
+	if y.grad == nil {
+		return y
+	}
+	return t.record(y, func() {
+		for o := 0; o < len(x.data); o += size {
+			kernels.Axpy(1/deviation[o/size%c], y.grad[o:o+size], x.grad[o:o+size])
+		}
 	})
 }

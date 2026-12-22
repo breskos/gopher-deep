@@ -16,7 +16,37 @@ missing, err := persist.LoadPretrained("digits.safetensors", net, func(param str
 
 `missing` lists the parameters that keep their random start values. Check it: a wrong name is not an error.
 
-The file can come from any program that writes safetensors. `persist.Tensors(path)` lists names, types and shapes, so you can write the function that maps the names. float16 and bfloat16 values are converted to float32. Layers and shapes must be the same as in the other program. Ready-made mappings for public models do not exist yet.
+The file can come from any program that writes safetensors. `persist.Tensors(path)` lists names, types and shapes, so you can write the function that maps the names. float16 and bfloat16 values are converted to float32. Layers and shapes must be the same as in the other program.
+
+## Classify photos with ResNet-18
+
+`models.ResNet18` has learned from 1.2 million photos of ImageNet to recognize shapes and surfaces. With its weights, a new last layer can learn your own classes. Download `model.safetensors` (47 MB, BSD license) from [timm/resnet18.tv_in1k](https://huggingface.co/timm/resnet18.tv_in1k).
+
+```go
+size := data.ImageSize{Width: 224, Height: 224, Crop: true}
+set, labels, err := data.ImageFolder("pets", size) // one subfolder per class
+
+net, err := nn.New(nn.Config{Input: size.Shape(), Layers: models.ResNet18(len(labels)), Labels: labels})
+_, err = persist.LoadPretrained("model.safetensors", net, models.ResNet18Names(false)) // without the old last layer
+err = net.Freeze()
+err = net.Unfreeze(models.ResNet18Head)
+history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{Epochs: 10, BatchSize: 8, LearningRate: 0.002})
+```
+
+For the 1,000 classes of ImageNet, use `ResNet18(1000)` and `ResNet18Names(true)`.
+
+Measured on an Apple M4, plain Go and with `GOEXPERIMENT=simd`:
+
+| | Plain Go | SIMD |
+| --- | ---: | ---: |
+| Predict one image, 1 core | 153 ms | 107 ms |
+| Many predictions in parallel, per image | 48 ms | 28 ms |
+| Train the last layer, per image | 60 ms | 39 ms |
+| Train all layers, per image | 140 ms | 106 ms |
+
+An epoch with 1,000 photos takes about a minute for the last layer. `data.Load` keeps 0.6 MB per image in memory and saves reading the files again.
+
+The complete program is in [examples/photos](../examples/photos).
 
 ## Choose what to train
 

@@ -137,16 +137,17 @@ func Conv2DGrad[T Float](c Conv, gx, gw, gb, gy, x, w, scratch []T) {
 	}
 }
 
-// Pool describes pooling of n planes of h×w values with a window of
-// size×size that moves by its own size. Rows and columns that do not fill a
-// window are left out.
-type Pool struct{ N, H, W, Size int }
+// Pool describes pooling of n planes of h×w values with a window of size×size
+// that moves by stride. Pad is the width of a border around the planes that is
+// never chosen; it must be at most half the size. Rows and columns that do not
+// fill a window are left out.
+type Pool struct{ N, H, W, Size, Stride, Pad int }
 
 // OutH returns the height of the result.
-func (p Pool) OutH() int { return p.H / p.Size }
+func (p Pool) OutH() int { return (p.H+2*p.Pad-p.Size)/p.Stride + 1 }
 
 // OutW returns the width of the result.
-func (p Pool) OutW() int { return p.W / p.Size }
+func (p Pool) OutW() int { return (p.W+2*p.Pad-p.Size)/p.Stride + 1 }
 
 // MaxPool computes the maximum of every window. from receives the index of the
 // chosen values for MaxPoolGrad and may be nil.
@@ -155,12 +156,14 @@ func MaxPool[T Float](p Pool, y, x []T, from []int32) {
 	for n := range p.N {
 		plane := n * p.H * p.W
 		for oy := range p.OutH() {
+			top := oy*p.Stride - p.Pad
+			y0, y1 := max(top, 0), min(top+p.Size, p.H)
 			for ox := range p.OutW() {
-				best := plane + oy*p.Size*p.W + ox*p.Size
-				start := best
-				for k := range p.Size {
-					row := start + k*p.W
-					for j := row; j < row+p.Size; j++ {
+				left := ox*p.Stride - p.Pad
+				x0, x1 := max(left, 0), min(left+p.Size, p.W)
+				best := plane + y0*p.W + x0
+				for row := y0; row < y1; row++ {
+					for j := plane + row*p.W + x0; j < plane+row*p.W+x1; j++ {
 						if x[j] > x[best] {
 							best = j
 						}
@@ -183,7 +186,7 @@ func MaxPoolGrad[T Float](gx, gy []T, from []int32) {
 	}
 }
 
-// AvgPool computes the mean of every window.
+// AvgPool computes the mean of every window. Stride must be Size, without Pad.
 func AvgPool[T Float](p Pool, y, x []T) {
 	clear(y)
 	p.windows(func(o, i int) { y[o] += x[i] })

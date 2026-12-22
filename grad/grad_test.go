@@ -105,6 +105,7 @@ func TestOperations(t *testing.T) {
 	checkOp(t, "MSE", func(tp *Tape, v vars) *Var { return tp.MSE(v[0], v[1]) }, p(2, 3), p(2, 3))
 	checkOp(t, "Conv2D", func(tp *Tape, v vars) *Var { return tp.Conv2D(v[0], v[1], v[2], 1, 1) }, p(2, 2, 4, 5), p(3, 2, 3, 3), p(3))
 	checkOp(t, "Conv2D without bias", func(tp *Tape, v vars) *Var { return tp.Conv2D(v[0], v[1], nil, 2, 0) }, p(2, 1, 5, 5), p(2, 1, 3, 3))
+	checkOp(t, "Normalize", func(tp *Tape, v vars) *Var { return tp.Normalize(v[0], []float32{1, -2}, []float32{2, 0.5}) }, p(2, 2, 3))
 	checkOp(t, "AvgPool2D", func(tp *Tape, v vars) *Var { return tp.AvgPool2D(v[0], 2) }, p(2, 1, 4, 5))
 	checkOp(t, "MeanLast", func(tp *Tape, v vars) *Var { return tp.MeanLast(v[0], 2) }, p(2, 2, 2, 3))
 	mean, variance := pos(2), pos(2)
@@ -135,12 +136,36 @@ func tensorOf(shape ...int) *tensor.Tensor {
 	return x
 }
 
+// Overlapping windows with a border, as in the first layers of ResNet-18.
+func TestMaxPoolOverlap(t *testing.T) {
+	x := tensorOf(1, 4, 4)
+	copy(x.Data(), []float32{
+		-9, -8, -7, -6,
+		-5, -4, -3, -2,
+		-1, -9, -8, -7,
+		-6, -5, -4, -3,
+	})
+	p := NewParam("x", x)
+	tp := NewTape()
+	y := tp.MaxPool2D(tp.Param(p), 3, 2, 1)
+	if err := tp.Backward(tp.Sum(y)); err != nil {
+		t.Fatal(err)
+	}
+	// The border must not win, although all values are negative.
+	if !slices.Equal(y.Shape(), []int{1, 2, 2}) || !slices.Equal(y.Data(), []float32{-4, -2, -1, -2}) {
+		t.Errorf("%v %v", y.Shape(), y.Data())
+	}
+	if !slices.Equal(p.Grad.Data(), []float32{0, 0, 0, 0, 0, 1, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0}) {
+		t.Errorf("gradient %v", p.Grad.Data())
+	}
+}
+
 func TestMaxPool2D(t *testing.T) {
 	x := tensorOf(1, 1, 2, 5)
 	copy(x.Data(), []float32{1, 5, 2, 0, 9, 3, 4, 7, 6, 9})
 	p := NewParam("x", x)
 	tp := NewTape()
-	y := tp.MaxPool2D(tp.Param(p), 2)
+	y := tp.MaxPool2D(tp.Param(p), 2, 2, 0)
 	if err := tp.Backward(tp.Sum(y)); err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +253,9 @@ func TestErrors(t *testing.T) {
 		{"Conv2D", ErrShape, func(tp *Tape, a, b *Var) *Var {
 			return tp.Conv2D(tp.Reshape(a, 1, 1, 4, 3), tp.Reshape(b, 10, 1, 1, 1), a, 1, 0)
 		}},
-		{"MaxPool2D", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.MaxPool2D(a, 2) }},
+		{"Normalize", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.Normalize(a, []float32{1}, []float32{1}) }},
+		{"MaxPool2D", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.MaxPool2D(a, 2, 2, 0) }},
+		{"MaxPool2D", ErrValue, func(tp *Tape, a, _ *Var) *Var { return tp.MaxPool2D(tp.Reshape(a, 1, 4, 3), 3, 2, 2) }},
 		{"AvgPool2D", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.AvgPool2D(tp.Reshape(a, 1, 4, 3), 4) }},
 		{"MeanLast", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.MeanLast(a, 2) }},
 		{"BatchNorm", ErrShape, func(tp *Tape, a, b *Var) *Var {
@@ -261,7 +288,7 @@ func TestErrors(t *testing.T) {
 		y := tp.Reshape(tp.Scale(tp.Linear(tp.MatMul(bad, tp.Param(b)), bad, nil), 2), 3)
 		y = tp.Dropout(tp.Softmax(tp.Tanh(tp.Add(y, tp.Param(nil)))), 0.5)
 		l := tp.Add(tp.Add(tp.CrossEntropy(y, nil), tp.MSE(y, y)), tp.Add(tp.Mean(y), tp.Sum(tp.Const(nil))))
-		tp.MaxPool2D(tp.AvgPool2D(tp.MeanLast(tp.Conv2D(y, y, y, 1, 0), 1), 1), 1)
+		tp.MaxPool2D(tp.AvgPool2D(tp.MeanLast(tp.Conv2D(y, y, y, 1, 0), 1), 1), 1, 1, 0)
 		tp.BatchNorm(y, y, y, nil, nil, 0.1)
 		y = tp.Windows(tp.GRU(tp.Embedding(y, y), y, y, y, y), 1, 1, 0, 0)
 		y = tp.LayerNorm(tp.Attention(y, y, y, 1, false), y, y)

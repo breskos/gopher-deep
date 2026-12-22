@@ -59,7 +59,7 @@ func TestConv2D(t *testing.T) {
 
 func TestPool(t *testing.T) {
 	x := random(rand.New(rand.NewPCG(6, 2)), 2*5*7)
-	p := Pool{N: 2, H: 5, W: 7, Size: 2}
+	p := Pool{N: 2, H: 5, W: 7, Size: 2, Stride: 2}
 	size := 2 * p.OutH() * p.OutW()
 	from := make([]int32, size)
 	check(t, "MaxPool", size, [][]float64{x}, func(y []float64) { MaxPool(p, y, x, from) },

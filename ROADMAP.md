@@ -82,7 +82,8 @@ Details and work packages: [design of v0.1.0](docs/design/v0.1.md).
 - Load pretrained safetensors files, including float16 and bfloat16 weights (converted to float32 for computing) — implemented
 - Freeze layers, a learning rate per parameter, LoRA — implemented
 - Example: adapt a pretrained network to a small data set — implemented
-- Architectures and weight names of common public models — open
+- `models.ResNet18` with public ImageNet weights — implemented
+- Comparison of its outputs with PyTorch, accuracy on a real data set — open
 
 ## v0.7.0 — Small devices
 
