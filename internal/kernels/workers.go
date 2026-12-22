@@ -13,16 +13,16 @@ type Workers int
 // one takes about a microsecond.
 const minWork = 50_000
 
-// serial reports whether n items with the given cost in multiply-adds should
+// Serial reports whether n items with the given cost in multiply-adds should
 // run on the calling goroutine.
-func (w Workers) serial(n, cost int) bool { return w <= 1 || n <= 1 || n*cost < 2*minWork }
+func (w Workers) Serial(n, cost int) bool { return w <= 1 || n <= 1 || n*cost < 2*minWork }
 
 // Do calls f for ranges that together cover 0 to n and waits for all calls.
 // cost is the work per item in multiply-adds. The ranges are small and handed
 // out one by one, because the cores of many processors differ in speed. f must
 // give the same result for every division into ranges.
 func (w Workers) Do(n, cost int, f func(lo, hi int)) {
-	if w.serial(n, cost) {
+	if w.Serial(n, cost) {
 		if n > 0 {
 			f(0, n)
 		}

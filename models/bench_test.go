@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/breskos/gopher-deep/data"
 	"github.com/breskos/gopher-deep/internal/synth"
 	"github.com/breskos/gopher-deep/nn"
 	"github.com/breskos/gopher-deep/tensor"
@@ -24,6 +25,39 @@ func digitNet(b *testing.B, layers []nn.Layer) *nn.Network {
 		b.Fatal(err)
 	}
 	return n
+}
+
+// BenchmarkFitTokens trains on 64 samples of 48 tokens per operation.
+func BenchmarkFitTokens(b *testing.B) {
+	const samples, steps = 64, 48
+	tokens := make([]int, samples*steps+1)
+	for i := range tokens {
+		tokens[i] = 2 + i*i%28
+	}
+	next, err := data.NextTokens(tokens, steps, steps)
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, a := range []struct {
+		name   string
+		layers func() []nn.Layer
+	}{
+		{"LanguageModel", func() []nn.Layer { return LanguageModel(30, 48, 4, 2) }},
+		{"GRU", func() []nn.Layer { return []nn.Layer{nn.Embedding(30, 48), nn.GRU(64), nn.Dense(30)} }},
+	} {
+		b.Run(a.name, func(b *testing.B) {
+			n, err := nn.New(nn.Config{Input: []int{steps}, Layers: a.layers(), Rand: synth.Rand(1)})
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			if _, err := nn.Fit(context.Background(), n, next, nil, nn.FitConfig{Epochs: b.N, BatchSize: 16, Rand: synth.Rand(1)}); err != nil {
+				b.Fatal(err)
+			}
+			b.ReportMetric(samples*steps*float64(b.N)/b.Elapsed().Seconds(), "tokens/s")
+		})
+	}
 }
 
 // BenchmarkFit trains on 256 images per operation.

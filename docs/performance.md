@@ -7,6 +7,8 @@ gopher-deep runs on ordinary CPUs: no cgo, no BLAS, no GPU. All numbers were mea
 | `models.CNN(10)` | 52,138 | 6,500 / 7,000 images/s | 10,800 / 12,400 images/s | 55 / 48 µs |
 | `models.ResNet(10, 1, 8)` | 19,810 | 1,000 / 1,200 images/s | 2,000 / 2,600 images/s | 260 / 214 µs |
 
+Token models, plain Go on all cores: `LanguageModel` with width 48 and two blocks trains on 82,000 tokens/s, a GRU with 64 values of state on 240,000 tokens/s.
+
 One epoch over 60,000 images, the size of MNIST, takes about 6 seconds with the CNN and 30 seconds with the ResNet. Numbers vary by 10 to 20 % between runs. Run them yourself:
 
 ```

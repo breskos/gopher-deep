@@ -95,7 +95,16 @@ const (
 	Exp
 	Log
 	Sqrt
+	GELU
 )
+
+// Work returns the approximate cost of f in multiply-adds.
+func (f Func) Work() int {
+	if f == ReLU || f == Sqrt {
+		return 1
+	}
+	return 30
+}
 
 // Apply computes y = f(x).
 func Apply[T Float](f Func, y, x []T) {
@@ -124,6 +133,10 @@ func Apply[T Float](f Func, y, x []T) {
 	case Sqrt:
 		for i, v := range x {
 			y[i] = T(math.Sqrt(float64(v)))
+		}
+	case GELU:
+		for i, v := range x {
+			y[i] = T(float64(v) * normal(float64(v)))
 		}
 	}
 }
@@ -158,8 +171,22 @@ func ApplyGrad[T Float](f Func, gx, gy, x, y []T) {
 		for i, g := range gy {
 			gx[i] += g / (2 * y[i])
 		}
+	case GELU:
+		for i, g := range gy {
+			v, p := float64(x[i]), 0.0
+			if v > -4 && v < 4 && math.Abs(v) > 0.01 {
+				p = float64(y[i]) / v // faster than computing it again
+			} else {
+				p = normal(v)
+			}
+			gx[i] += g * T(p+v*math.Exp(-v*v/2)/math.Sqrt(2*math.Pi))
+		}
 	}
 }
+
+// normal returns the probability that a normally distributed value is at most
+// x.
+func normal(x float64) float64 { return 0.5 * math.Erfc(-x/math.Sqrt2) }
 
 // Sum returns the sum of x, accumulated in float64.
 func Sum[T Float](x []T) float64 {

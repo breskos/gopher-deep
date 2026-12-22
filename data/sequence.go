@@ -258,6 +258,43 @@ func (v *Vocabulary) Texts(texts []string, classes []int, steps int) (Dataset, e
 	return Classification(x, classes)
 }
 
+type nextTokens struct {
+	tokens        []int
+	steps, stride int
+}
+
+// NextTokens returns a data set for language models. A sample consists of
+// steps consecutive tokens, and the class of every step is the token that
+// follows it. Samples start stride tokens apart: with steps, every token is
+// read once per epoch, smaller values give more samples that overlap.
+func NextTokens(tokens []int, steps, stride int) (Dataset, error) {
+	if steps < 1 || stride < 1 || len(tokens) <= steps {
+		return nil, fmt.Errorf("%w: samples of %d tokens with stride %d from %d tokens", ErrData, steps, stride, len(tokens))
+	}
+	return &nextTokens{tokens: tokens, steps: steps, stride: stride}, nil
+}
+
+func (n *nextTokens) Len() int { return (len(n.tokens)-n.steps-1)/n.stride + 1 }
+
+func (n *nextTokens) Batch(indices []int) (Batch, error) {
+	x, err := tensor.New(len(indices), n.steps)
+	if err != nil {
+		return Batch{}, fmt.Errorf("data: batch: %w", err)
+	}
+	b := Batch{X: x, Classes: make([]int, 0, len(indices)*n.steps)}
+	for k, i := range indices {
+		if i < 0 || i >= n.Len() {
+			return Batch{}, fmt.Errorf("%w: no sample %d of %d", ErrData, i, n.Len())
+		}
+		text := n.tokens[i*n.stride:][:n.steps+1]
+		for j, token := range text[:n.steps] {
+			x.Data()[k*n.steps+j] = float32(token)
+		}
+		b.Classes = append(b.Classes, text[1:]...)
+	}
+	return b, nil
+}
+
 type vocabularyFile struct {
 	Tokenizer Tokenizer `json:"tokenizer"`
 	Tokens    []string  `json:"tokens"`

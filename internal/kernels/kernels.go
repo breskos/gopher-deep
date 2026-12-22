@@ -47,7 +47,7 @@ func Transpose[T Float](t, a []T, m, n int) {
 // Linear computes y = x·wᵀ + b for m samples, where x is m×in, w is out×in and
 // y is m×out. b may be nil.
 func Linear[T Float](run Workers, y, x, w, b []T, m, in, out int) {
-	if run.serial(m, in*out) {
+	if run.Serial(m, in*out) {
 		linear(y, x, w, b, m, in, out)
 		return
 	}

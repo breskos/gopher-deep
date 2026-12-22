@@ -15,7 +15,7 @@ func sequenceNet(t testing.TB) *Network {
 	n, err := New(Config{
 		Input: []int{7},
 		Layers: []Layer{
-			Embedding(5, 6), Conv1D(8, 3), ReLU(), Conv1D(8, 2, Stride(2), NoBias()),
+			Embedding(5, 6), Positions(), Residual(LayerNorm(), Attention(2), GELU()), Attention(3, Causal()), Conv1D(8, 3), ReLU(), Conv1D(8, 2, Stride(2), NoBias()),
 			Residual(GRU(8)), LSTM(9), LastStep(), Dense(3),
 		},
 		Labels: []string{"a", "b", "c"}, Rand: seeded(1),
@@ -42,7 +42,7 @@ func tokens(t testing.TB, n int) *tensor.Tensor {
 
 func TestSequenceLayers(t *testing.T) {
 	n := sequenceNet(t)
-	want := [][]int{{7, 6}, {7, 8}, {7, 8}, {3, 8}, {3, 8}, {3, 9}, {9}, {3}}
+	want := [][]int{{7, 6}, {7, 6}, {7, 6}, {7, 6}, {7, 8}, {7, 8}, {3, 8}, {3, 8}, {3, 9}, {9}, {3}}
 	if !slices.EqualFunc(n.body.shapes, want, slices.Equal[[]int]) {
 		t.Errorf("shapes %v", n.body.shapes)
 	}
@@ -96,6 +96,7 @@ func TestReduceSteps(t *testing.T) {
 func TestSequenceLayerErrors(t *testing.T) {
 	sequence, row := []int{6, 2}, []int{4}
 	e, g, c := Embedding(3, 4), GRU(2), Conv1D(2, 3)
+	a, p, l := Attention(1), Positions(), LayerNorm()
 	for name, tc := range map[string]struct {
 		input  []int
 		layers []Layer
@@ -110,6 +111,12 @@ func TestSequenceLayerErrors(t *testing.T) {
 		"no filters":      {sequence, []Layer{Conv1D(0, 3)}, "invalid convolution"},
 		"long filter":     {sequence, []Layer{Conv1D(1, 9, Padding(0))}, "longer than the sequence"},
 		"conv twice":      {sequence, []Layer{c, c}, ErrBuilt.Error()},
+		"attention row":   {row, []Layer{Attention(1)}, "[steps, values]"},
+		"heads":           {sequence, []Layer{Attention(3)}, "among 3 heads"},
+		"attention twice": {sequence, []Layer{a, a}, ErrBuilt.Error()},
+		"positions row":   {row, []Layer{Positions()}, "[steps, values]"},
+		"positions twice": {sequence, []Layer{p, p}, ErrBuilt.Error()},
+		"norm twice":      {row, []Layer{l, l}, ErrBuilt.Error()},
 		"last of a row":   {row, []Layer{LastStep()}, "[steps, values]"},
 	} {
 		if _, err := New(Config{Input: tc.input, Layers: tc.layers}); err == nil || !strings.Contains(err.Error(), tc.want) {

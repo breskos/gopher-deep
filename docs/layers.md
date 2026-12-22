@@ -15,6 +15,7 @@ nn: layer 2 (dense): input [128]: outputs must be positive, got 0
 | `Sequential(layers...)` | Several layers as one |
 | `Conv`, `MaxPool`, `AvgPool`, `GlobalAvgPool` | For images, see [images](images.md) |
 | `Embedding`, `GRU`, `LSTM`, `Conv1D`, `LastStep`, `MeanSteps`, `MaxSteps` | For time series and text, see [sequences](sequences.md) |
+| `Attention`, `Positions`, `LayerNorm`, `GELU` | For [transformers](transformers.md) |
 | `BatchNorm()`, `Residual(layers...)` | For deep networks, see [images](images.md) |
 
 The last layer returns raw values. Do not add a softmax: the loss and `Scores` take care of it.

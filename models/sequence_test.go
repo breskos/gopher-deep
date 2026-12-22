@@ -89,6 +89,7 @@ func TestReviews(t *testing.T) {
 		// Without the order of the words, the reviews cannot be understood.
 		{"mean of words", []nn.Layer{nn.Embedding(v.Len(), 32), nn.MeanSteps(), nn.Dense(64), nn.ReLU(), nn.Dense(2)}, 0, 0.85},
 		{"TextCNN", TextCNN(v.Len(), 2), 0.95, 1},
+		{"TextTransformer", TextTransformer(v.Len(), 2, 32, 4, 2), 0.95, 1},
 		{"GRU", append([]nn.Layer{nn.Embedding(v.Len(), 32)}, GRU(2, 32)...), 0.95, 1},
 		{"LSTM", []nn.Layer{nn.Embedding(v.Len(), 32), nn.LSTM(32), nn.LastStep(), nn.Dense(2)}, 0.95, 1},
 	} {

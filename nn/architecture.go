@@ -19,6 +19,8 @@ type spec struct {
 	Type    string  `json:"type"`
 	Size    int     `json:"size,omitempty"`
 	Entries int     `json:"entries,omitempty"`
+	Heads   int     `json:"heads,omitempty"`
+	Causal  bool    `json:"causal,omitempty"`
 	Rate    float64 `json:"rate,omitempty"`
 	Kernel  int     `json:"kernel,omitempty"`
 	Stride  int     `json:"stride,omitempty"`
@@ -108,6 +110,18 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 			out[i] = GRU(s.Size)
 		case "lstm":
 			out[i] = LSTM(s.Size)
+		case "attention":
+			var opts []AttentionOption
+			if s.Causal {
+				opts = append(opts, Causal())
+			}
+			out[i] = Attention(s.Heads, opts...)
+		case "layernorm":
+			out[i] = LayerNorm()
+		case "positions":
+			out[i] = Positions()
+		case "gelu":
+			out[i] = GELU()
 		case "laststep":
 			out[i] = LastStep()
 		case "meansteps":

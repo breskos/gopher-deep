@@ -1,6 +1,21 @@
 # Change Log
 All notable changes to this project will be documented in this file.
 
+## [0.5.0] unreleased
+
+Attention and transformers. See [docs/transformers.md](docs/transformers.md).
+
+### Added
+- **`nn`:** `Attention` with optional `Causal`, `LayerNorm`, `Positions` and `GELU` layers; `FitConfig.WarmupSteps`.
+- **`models`:** `TransformerBlock`, `TextTransformer`, `LanguageModel` and `Generate`.
+- **`data`:** `NextTokens` for language models.
+- **`grad`:** `Attention`, `LayerNorm` and `GELU`.
+- Quality test: a character model with 62,000 parameters spells 99 % of its words correctly.
+- Example: text generation.
+
+### Changed
+- Activations and layer normalization use all cores, which almost doubles the training speed of transformers.
+
 ## [0.4.0] unreleased
 
 Sequences. See [docs/sequences.md](docs/sequences.md).

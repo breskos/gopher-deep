@@ -136,7 +136,7 @@ func TestApply(t *testing.T) {
 	for i, v := range x {
 		pos[i] = math.Abs(v) + 0.1
 	}
-	for _, f := range []Func{ReLU, Sigmoid, Tanh, Exp, Log, Sqrt} {
+	for _, f := range []Func{ReLU, Sigmoid, Tanh, Exp, Log, Sqrt, GELU} {
 		in := x
 		if f == Log || f == Sqrt {
 			in = pos

@@ -116,6 +116,11 @@ func TestOperations(t *testing.T) {
 	}, p(3, 4))
 	checkOp(t, "GRU", func(tp *Tape, v vars) *Var { return tp.GRU(v[0], v[1], v[2], v[3], v[4]) }, p(9, 3, 2), p(6, 2), p(6, 2), p(6), p(6))
 	checkOp(t, "LSTM", func(tp *Tape, v vars) *Var { return tp.LSTM(v[0], v[1], v[2], v[3], v[4]) }, p(9, 3, 2), p(8, 2), p(8, 2), p(8), p(8))
+	for _, causal := range []bool{false, true} {
+		checkOp(t, "Attention", func(tp *Tape, v vars) *Var { return tp.Attention(v[0], v[1], v[2], 2, causal) }, p(3, 4, 6), p(3, 5, 6), p(3, 5, 6))
+	}
+	checkOp(t, "LayerNorm", func(tp *Tape, v vars) *Var { return tp.LayerNorm(v[0], v[1], v[2]) }, p(2, 3, 5), p(5), p(5))
+	checkOp(t, "GELU", func(tp *Tape, v vars) *Var { return tp.GELU(v[0]) }, p(6))
 	checkOp(t, "Windows", func(tp *Tape, v vars) *Var { return tp.Windows(v[0], 3, 2, 1, 4) }, p(2, 5, 2))
 	checkOp(t, "Step", func(tp *Tape, v vars) *Var { return tp.Add(tp.Step(v[0], -1), tp.Step(v[0], 1)) }, p(2, 4, 3))
 	checkOp(t, "MeanSteps", func(tp *Tape, v vars) *Var { return tp.MeanSteps(v[0]) }, p(2, 4, 3))
@@ -235,6 +240,9 @@ func TestErrors(t *testing.T) {
 		{"LSTM", ErrShape, func(tp *Tape, a, b *Var) *Var { return tp.LSTM(a, a, a, b, b) }},
 		{"Windows", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.Windows(a, 1, 1, 0, 0) }},
 		{"Windows", ErrValue, func(tp *Tape, a, _ *Var) *Var { return tp.Windows(a, 0, 1, 0, 0) }},
+		{"Attention", ErrShape, func(tp *Tape, a, b *Var) *Var { return tp.Attention(a, a, b, 1, false) }},
+		{"Attention", ErrValue, func(tp *Tape, a, _ *Var) *Var { a = tp.Reshape(a, 1, 4, 3); return tp.Attention(a, a, a, 2, false) }},
+		{"LayerNorm", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.LayerNorm(a, a, a) }},
 		{"Step", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.Step(tp.Reshape(a, 1, 4, 3), 4) }},
 		{"MeanSteps", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.MeanSteps(a) }},
 		{"MaxSteps", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.MaxSteps(a) }},
@@ -256,6 +264,7 @@ func TestErrors(t *testing.T) {
 		tp.MaxPool2D(tp.AvgPool2D(tp.MeanLast(tp.Conv2D(y, y, y, 1, 0), 1), 1), 1)
 		tp.BatchNorm(y, y, y, nil, nil, 0.1)
 		y = tp.Windows(tp.GRU(tp.Embedding(y, y), y, y, y, y), 1, 1, 0, 0)
+		y = tp.LayerNorm(tp.Attention(y, y, y, 1, false), y, y)
 		tp.MaxSteps(tp.MeanSteps(tp.Step(y, 0)))
 		err := tp.Backward(l)
 		if !errors.Is(err, c.want) || !strings.HasPrefix(err.Error(), "grad: "+c.name+": ") {

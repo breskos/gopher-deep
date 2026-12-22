@@ -68,6 +68,10 @@ type FitConfig struct {
 	LearningRate float64
 	// Schedule adjusts the learning rate per epoch. Nil keeps it constant.
 	Schedule Schedule
+	// WarmupSteps raises the learning rate from almost zero to its full value
+	// over the first steps (batches). Transformers need it, a few hundred steps
+	// are common; zero disables it.
+	WarmupSteps int
 	// WeightDecay shrinks the weights a little in every step, e.g. 1e-4, to
 	// reduce overfitting. Biases are not changed.
 	WeightDecay float64
@@ -238,6 +242,7 @@ type trainer struct {
 	cfg     FitConfig
 	tape    *grad.Tape
 	skipped int // consecutive unusable steps
+	steps   int // steps so far, for WarmupSteps
 }
 
 // epoch trains on all samples once in random order.
@@ -309,6 +314,9 @@ func (tr *trainer) step(b data.Batch, lr float64) (loss float64, ok bool, err er
 				}
 			}
 		}
+	}
+	if tr.steps++; tr.steps < tr.cfg.WarmupSteps {
+		lr *= float64(tr.steps) / float64(tr.cfg.WarmupSteps)
 	}
 	for i, p := range params {
 		if p.Buffer || p.Grad == nil {

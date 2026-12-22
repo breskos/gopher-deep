@@ -39,6 +39,7 @@ The zero value of `FitConfig` works. These fields matter most:
 | `Patience` | off | Stops when the validation loss has not improved for this many epochs. |
 | `WeightDecay` | 0 | The training loss is much lower than the validation loss: try 1e-4 to 1e-2. |
 | `ClipNorm` | off | The loss jumps from time to time: try 1. |
+| `WarmupSteps` | 0 | Raises the learning rate slowly at the start; use 100 to 500 for transformers. |
 | `Optimizer` | `DefaultAdam` | `SGD` and `Momentum(0.9)` need higher learning rates. |
 | `Workers` | all cores | Limit the number of cores. The result does not depend on it. |
 | `Loss` | from the data | Cross-entropy for classes, mean squared error for values. Any function of type `nn.Loss` works. |

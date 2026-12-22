@@ -38,6 +38,16 @@ Classifies short generated reviews, where a "not" or "but" changes the meaning. 
 go run ./examples/sentiment
 ```
 
+## Text generation
+
+Trains a small transformer on characters and lets it write. Without arguments it learns from the source code of Go's standard library; pass a text file of your own with `-text`. See [docs/transformers.md](../docs/transformers.md).
+
+```
+go run ./examples/textgen
+```
+
+Training takes about a minute on a laptop. Ctrl-C stops it early and starts writing.
+
 ## Custom layer
 
 Shows how to write a layer of your own: a gated block that combines two dense layers with a parameter of its own. Gradients are computed automatically. See [docs/layers.md](../docs/layers.md).

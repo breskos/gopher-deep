@@ -39,6 +39,7 @@ func TestFitLearnsXOR(t *testing.T) {
 		"adam":     {LearningRate: 0.02},
 		"momentum": {Optimizer: Momentum(0.9), LearningRate: 0.1},
 		"sgd":      {Optimizer: SGD(), LearningRate: 0.5, Schedule: StepDecay(200, 0.9)},
+		"warm-up":  {LearningRate: 0.02, WarmupSteps: 50},
 		"clipped":  {LearningRate: 0.02, ClipNorm: 0.1, WeightDecay: 1e-3, Schedule: CosineDecay(400)},
 	} {
 		n := xorNet(t)

@@ -153,11 +153,19 @@ func (t *Tape) apply(op string, f kernels.Func, x *Var) *Var {
 		return t.failed()
 	}
 	y := t.result(x.shape, x)
-	kernels.Apply(f, y.data, x.data)
+	if n := len(x.data); t.run.Serial(n, f.Work()) {
+		kernels.Apply(f, y.data, x.data)
+	} else {
+		t.run.Do(n, f.Work(), func(lo, hi int) { kernels.Apply(f, y.data[lo:hi], x.data[lo:hi]) })
+	}
 	if y.grad == nil {
 		return y
 	}
-	return t.record(y, func() { kernels.ApplyGrad(f, x.grad, y.grad, x.data, y.data) })
+	return t.record(y, func() {
+		t.run.Do(len(x.data), f.Work(), func(lo, hi int) {
+			kernels.ApplyGrad(f, x.grad[lo:hi], y.grad[lo:hi], x.data[lo:hi], y.data[lo:hi])
+		})
+	})
 }
 
 // ReLU returns max(x, 0).

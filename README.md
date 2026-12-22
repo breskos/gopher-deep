@@ -2,56 +2,86 @@
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-Train and fine-tune small deep learning models in pure Go: no cgo, no GPU, no dependencies outside the standard library, embeddable in any Go service.
+Train small deep learning models in pure Go: no cgo, no GPU, no dependencies outside the standard library, embeddable in any Go service.
 
-> **Status: design phase.** There is no released code yet. This page describes the planned library; the API below is a draft and will change. See the [roadmap](ROADMAP.md) for what comes when.
-
-## Goals
+> **Status: in development.** Images, time series, texts and small transformers work and are tested. There is no release yet, and the API can still change. See the [roadmap](ROADMAP.md).
 
 - **Easy to use:** describe the layers, call `Fit`, call `Classify`. Input sizes are inferred, and shape mistakes are reported when the network is created, not in the middle of training.
 - **Open for your own architectures:** automatic differentiation is a public package, so custom blocks need only a forward pass.
-- **Made for CPUs:** small convolutional networks, recurrent networks and small transformers for images, time series and short texts.
+- **Made for CPUs:** convolutional networks, GRU, LSTM and small transformers, trained on all cores.
 - **Reproducible:** the same seed gives the same network, bit for bit, for any number of cores on the same machine and build.
 - **Robust:** errors instead of panics, validated loaders, and gradients checked numerically for every operation.
 
-## Planned API
+## Quick start
 
-### Layers in, predictions out
+Go 1.24 or newer is required.
 
-```go
-net, err := nn.New(nn.Config{
-	Input: []int{1, 28, 28},
-	Layers: []nn.Layer{
-		nn.Conv(16, 3), nn.ReLU(), nn.MaxPool(2),
-		nn.Flatten(), nn.Dense(10),
-	},
-	Labels: digits,
-})
-// ...
-history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{Epochs: 5})
-label, err := net.Classify(image)
+```
+git clone https://github.com/breskos/gopher-deep
+cd gopher-deep
+go run ./examples/digits
 ```
 
-### Your own blocks
+A network that recognizes images:
 
 ```go
-func (b *Residual) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
-	return t.Add(x, b.conv2.Forward(t, t.ReLU(b.conv1.Forward(t, x))))
+size := data.ImageSize{Width: 32, Height: 32}
+set, labels, err := data.ImageFolder("pets", size) // pets/cat/*.jpg, pets/dog/*.png
+train, val, err := data.Split(set, 0.1, nil)
+
+net, err := nn.New(nn.Config{
+	Input:  size.Shape(),
+	Layers: models.CNN(len(labels)),
+	Labels: labels,
+})
+history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{Epochs: 20, Patience: 3})
+err = persist.SaveNetwork("pets.safetensors", net)
+
+x, err := data.ReadImage("unknown.jpg", size)
+label, err := net.Classify(x) // "cat"
+```
+
+`models.CNN` is an ordinary list of layers. Write your own:
+
+```go
+Layers: []nn.Layer{
+	nn.Conv(16, 3), nn.ReLU(), nn.MaxPool(2),
+	nn.Residual(nn.Conv(16, 3), nn.BatchNorm(), nn.ReLU()),
+	nn.Flatten(), nn.Dense(10),
+},
+```
+
+Or write a layer of your own. Gradients are automatic, and the tape keeps the first error, so model code needs no error check after every operation:
+
+```go
+func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
+	return t.Mul(g.value.Forward(t, x), t.Sigmoid(g.gate.Forward(t, x)))
 }
 ```
 
-The tape keeps the first error, and `Backward` returns it. Model code stays readable without an error check after every operation.
+## What do you want to do?
 
-## Planned packages
+| Task | Start with | Guide | Example |
+| --- | --- | --- | --- |
+| Classify images | `models.CNN`, `models.ResNet` | [Images](docs/images.md) | [digits](examples/digits) |
+| Forecast time series | `data.Windows`, `models.GRU` | [Sequences](docs/sequences.md) | [forecast](examples/forecast) |
+| Classify short texts | `data.Vocabulary`, `models.TextCNN` | [Sequences](docs/sequences.md) | [sentiment](examples/sentiment) |
+| Generate text | `models.LanguageModel`, `models.Generate` | [Transformers](docs/transformers.md) | [textgen](examples/textgen) |
+| Predict from numbers | `nn.Dense` | [Training](docs/training.md) | [spirals](examples/spirals) |
+| Build something new | `nn.Layer`, `grad` | [Layers](docs/layers.md), [gradients](docs/grad.md) | [custom-layer](examples/custom-layer) |
+
+More guides: [saving and loading](docs/persist.md), [performance](docs/performance.md).
+
+## Packages
 
 | Package | Purpose |
 | --- | --- |
-| `tensor` | Dense float32 tensors: shape and data |
-| `grad` | Differentiable operations and automatic differentiation |
-| `nn` | Layers, optimizers, training with `Fit`, allocation-free inference with a `Predictor` |
-| `data` | Batches, augmentation, image and sequence loaders |
-| `models` | Ready-made architectures: small CNN, ResNet, GRU, transformer |
+| `nn` | Layers, optimizers, training with `Fit`, predictions without allocations |
+| `models` | Ready-made architectures |
+| `data` | Data sets, images, time series, texts, augmentation |
 | `persist` | Save and load models as safetensors files |
+| `grad` | Automatic differentiation |
+| `tensor` | float32 tensors: shape and data |
 
 ## Which library do I need?
 

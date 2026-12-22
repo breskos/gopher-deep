@@ -42,6 +42,7 @@ Everything else is an error. This is less than NumPy allows, and it catches mist
 | --- | --- |
 | `NoGrad()` | Forward pass only, for predictions. No gradients, no allocations after the first pass |
 | `Training(rng)` | Enables `Dropout` and similar operations |
+| `Workers(n)` | Up to n goroutines for large operations, with the same result for every n |
 
 ## Correctness
 

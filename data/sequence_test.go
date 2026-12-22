@@ -129,3 +129,20 @@ func TestTexts(t *testing.T) {
 		t.Error("texts without steps were accepted")
 	}
 }
+
+func TestNextTokens(t *testing.T) {
+	set, err := NextTokens([]int{5, 6, 7, 8, 9, 10}, 2, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := set.Batch([]int{1, 0})
+	if err != nil || set.Len() != 2 || !slices.Equal(b.X.Data(), []float32{8, 9, 5, 6}) || !slices.Equal(b.Classes, []int{9, 10, 6, 7}) {
+		t.Errorf("%d samples, %v %v %v", set.Len(), b.X, b.Classes, err)
+	}
+	if _, err := set.Batch([]int{2}); !errors.Is(err, ErrData) {
+		t.Errorf("sample outside: %v", err)
+	}
+	if _, err := NextTokens([]int{1, 2}, 2, 1); !errors.Is(err, ErrData) {
+		t.Errorf("too few tokens: %v", err)
+	}
+}
