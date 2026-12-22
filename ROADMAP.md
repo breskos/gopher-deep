@@ -1,0 +1,109 @@
+# Roadmap
+
+> **Train and fine-tune small deep learning models in pure Go — no cgo, no GPU, embeddable in any Go service.**
+
+gopher-deep does not try to compete with PyTorch or GoMLX on large models. It focuses on networks that train on an ordinary CPU in minutes to hours: small CNNs, recurrent networks and small transformers. Every feature below is judged against that focus.
+
+Until v1.0.0 minor versions may change the API; every breaking change is listed in the changelog with migration notes. Patch versions never break the API.
+
+## Overview
+
+| Version | Theme | Status |
+| --- | --- | --- |
+| v0.1.0 | Foundation | planned |
+| v0.2.0 | Images | planned |
+| v0.3.0 | Performance | planned |
+| v0.4.0 | Sequences | planned |
+| v0.5.0 | Attention and transformers | planned |
+| v0.6.0 | Fine-tuning | planned |
+| v0.7.0 | Small devices | planned |
+| v1.0.0 | Stable API | planned |
+
+## Design decisions
+
+- **Standard library only.** No dependencies and no cgo. Code shared with gopher-learn and gopher-embed, such as kernels and the safetensors reader, is copied into `internal` instead of imported.
+- **float32 in the public API.** Half the memory of float64, twice the values per SIMD instruction and a common format of pretrained weights. Long sums, such as losses and means, are accumulated in float64. The internal operations are generic, so gradient checks can run in float64. There is no public float64 mode.
+- **Two levels of API.** A list of layers for common networks, a tape with automatic differentiation for everything else. Both use the same operations.
+- **Errors, not panics.** The tape records the first error and `Backward` returns it, so model code needs no error check after every operation.
+- **Reproducible.** Anything random takes a seed or a `*rand.Rand`. Results are bit-identical for any number of workers. They may differ in the last digits between CPU architectures and between builds with and without SIMD.
+- **SIMD is optional.** The `simd` package of Go 1.27 is experimental and needs `GOEXPERIMENT=simd`. Plain Go stays the default and is always tested.
+
+### Compute budget
+
+First measurement of a 256 × 256 float32 matrix multiplication on an Apple M4, with prototype kernels:
+
+| | 1 goroutine | 8 goroutines |
+| --- | ---: | ---: |
+| Plain Go | 16 GFLOPS | 52 GFLOPS |
+| Go 1.27 with `GOEXPERIMENT=simd` | 46 GFLOPS | 112 to 127 GFLOPS |
+
+These are peak values of a single operation, not training speed. They set the scope: small networks are practical, while ResNet-18 on ImageNet would take more than a day per epoch.
+
+## v0.1.0 — Foundation
+
+Details and work packages: [design of v0.1.0](docs/design/v0.1.md).
+
+- `tensor`: shapes and data
+- `grad`: tape, element-wise operations, broadcasting, reductions, matrix multiplication, backward pass
+- `data`: the data set interface and in-memory data
+- `nn`: dense layers, activations, dropout, cross-entropy and mean squared error, SGD and Adam
+- `nn.Fit` with validation data, early stopping, learning-rate schedules and callbacks, close to gopher-learn
+- `persist`: versioned model files in the safetensors format, validated and fuzz-tested
+- CI, contributing guide, changelog and runnable examples
+
+## v0.2.0 — Images
+
+- 2D convolution, max and average pooling, batch normalization, residual blocks
+- `data`: image folders, the MNIST file format, shuffled batches, flips, crops and normalization
+- `models`: a small CNN and a small ResNet
+- Example: handwritten digits from download to prediction
+
+## v0.3.0 — Performance
+
+- Parallel training on all cores
+- Blocked matrix multiplication and convolution kernels, optional SIMD kernels
+- Memory reuse in training, allocation-free `Predictor`
+- Benchmarks in CI with regression alerts, published training times
+
+## v0.4.0 — Sequences
+
+- Embedding, GRU, LSTM and 1D convolution, sequences of different lengths
+- `data`: windows over time series, text as characters or tokens
+- Examples: time series forecasting and text classification
+
+## v0.5.0 — Attention and transformers
+
+- Multi-head attention, layer normalization, positional encodings, GELU, AdamW with warm-up
+- `models`: a small transformer encoder and a small character-level language model
+- Example: a tiny text generator trained on a laptop
+
+## v0.6.0 — Fine-tuning
+
+- Load pretrained safetensors files, including float16 and bfloat16 weights (converted to float32 for computing), map weight names of common models
+- Freeze layers, a learning rate per layer group, LoRA
+- Example: adapt a pretrained network to a small data set
+
+## v0.7.0 — Small devices
+
+- int8 quantization and a compact binary format
+- Inference on ARM, RISC-V and WebAssembly, tested in CI
+
+## v1.0.0 — Stable API
+
+- API freeze with semantic-versioning guarantees
+- Complete documentation and guides
+
+## Quality
+
+- Every operation passes a numerical gradient check
+- Reference values generated once with PyTorch and checked in as test data; Python is not needed to run the tests
+- A precision test trains the same small network in float32 and, internally, in float64 with several seeds and compares the accuracy
+- Quality tests train real networks on synthetic data and fail if the result gets worse
+- Test coverage of at least 90 %, fuzz tests for every loader
+
+## Not planned
+
+- **GPU and other accelerators.** They need cgo or large bindings.
+- **Training large language models.** Out of reach for a CPU.
+- **Tabular data and online learning.** See [gopher-learn](https://github.com/breskos/gopher-learn).
+- **A complete ONNX runtime.** The operator set is far larger than the scope of this library.
