@@ -1,6 +1,16 @@
 # Change Log
 All notable changes to this project will be documented in this file.
 
+## [0.6.0] unreleased
+
+Fine-tuning. See [docs/finetuning.md](docs/finetuning.md).
+
+### Added
+- **`persist`:** `LoadPretrained` reads matching weights from safetensors files of any source, including float16 and bfloat16, with a function that maps the names; `Tensors` lists the content of a file.
+- **`nn`:** `Freeze` and `Unfreeze`, `AddLoRA` and `MergeLoRA`, and `FitConfig.RateFor` for a learning rate per parameter.
+- Quality test: with 60 images of another camera, an adapted network is at least 10 percentage points better than a new one.
+- Example: fine-tuning.
+
 ## [0.5.0] unreleased
 
 Attention and transformers. See [docs/transformers.md](docs/transformers.md).

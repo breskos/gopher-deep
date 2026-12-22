@@ -49,6 +49,9 @@ type Param struct {
 	// Buffer marks values that are saved with the model but not trained by
 	// gradients, such as running averages.
 	Buffer bool
+	// Frozen excludes the value from training for now. No gradients are
+	// computed for it.
+	Frozen bool
 }
 
 // NewParam returns a parameter with the given start value.
@@ -281,7 +284,7 @@ func (t *Tape) Param(p *Param) *Var {
 		return t.fail("Param", ErrValue, "nil parameter")
 	}
 	v := t.Const(p.Value)
-	if t.err != nil || t.noGrad || p.Buffer {
+	if t.err != nil || t.noGrad || p.Buffer || p.Frozen {
 		return v
 	}
 	if p.Grad == nil || p.Grad.Len() != p.Value.Len() {

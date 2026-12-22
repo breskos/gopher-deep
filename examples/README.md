@@ -48,6 +48,14 @@ go run ./examples/textgen
 
 Training takes about a minute on a laptop. Ctrl-C stops it early and starts writing.
 
+## Fine-tuning
+
+Adapts a network that knows digits to pale images of another camera with only 60 examples, using LoRA, and compares it with a new network. See [docs/finetuning.md](../docs/finetuning.md).
+
+```
+go run ./examples/finetune
+```
+
 ## Custom layer
 
 Shows how to write a layer of your own: a gated block that combines two dense layers with a parameter of its own. Gradients are computed automatically. See [docs/layers.md](../docs/layers.md).

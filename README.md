@@ -2,7 +2,7 @@
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-Train small deep learning models in pure Go: no cgo, no GPU, no dependencies outside the standard library, embeddable in any Go service.
+Train and fine-tune small deep learning models in pure Go: no cgo, no GPU, no dependencies outside the standard library, embeddable in any Go service.
 
 > **Status: in development.** Images, time series, texts and small transformers work and are tested. There is no release yet, and the API can still change. See the [roadmap](ROADMAP.md).
 
@@ -67,6 +67,7 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 | Forecast time series | `data.Windows`, `models.GRU` | [Sequences](docs/sequences.md) | [forecast](examples/forecast) |
 | Classify short texts | `data.Vocabulary`, `models.TextCNN` | [Sequences](docs/sequences.md) | [sentiment](examples/sentiment) |
 | Generate text | `models.LanguageModel`, `models.Generate` | [Transformers](docs/transformers.md) | [textgen](examples/textgen) |
+| Adapt a trained network | `persist.LoadPretrained`, `AddLoRA` | [Fine-tuning](docs/finetuning.md) | [finetune](examples/finetune) |
 | Predict from numbers | `nn.Dense` | [Training](docs/training.md) | [spirals](examples/spirals) |
 | Build something new | `nn.Layer`, `grad` | [Layers](docs/layers.md), [gradients](docs/grad.md) | [custom-layer](examples/custom-layer) |
 

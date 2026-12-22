@@ -49,7 +49,7 @@ func SaveNetwork(path string, n *nn.Network) error {
 func WriteNetwork(w io.Writer, n *nn.Network) error {
 	arch, err := n.Architecture()
 	if err != nil {
-		return fmt.Errorf("persist: %w (save it with SaveWeights)", err)
+		return fmt.Errorf("persist: %w (or save it with SaveWeights)", err)
 	}
 	return write(w, n, map[string]string{"architecture": string(arch)})
 }

@@ -62,6 +62,7 @@ type Network struct {
 	labels        []string
 	body          *sequential
 	params        []*grad.Param
+	dense         []namedDense
 	pool          sync.Pool // *Predictor
 }
 
@@ -107,7 +108,7 @@ func build(cfg Config, b *Builder) (*Network, error) {
 	return &Network{
 		input: slices.Clone(cfg.Input), output: out,
 		batchOfOne: append([]int{1}, cfg.Input...),
-		labels:     slices.Clone(cfg.Labels), body: body, params: b.params,
+		labels:     slices.Clone(cfg.Labels), body: body, params: b.params, dense: b.dense,
 	}, nil
 }
 
@@ -124,7 +125,7 @@ func (n *Network) Labels() []string { return slices.Clone(n.labels) }
 // within the network.
 func (n *Network) Params() []*grad.Param { return slices.Clone(n.params) }
 
-// NumParams returns the number of trained values.
+// NumParams returns the number of trained values, including frozen ones.
 func (n *Network) NumParams() int { return count(n.params) }
 
 // Forward runs the network on a tape, for training loops of your own. The

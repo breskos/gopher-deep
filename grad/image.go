@@ -193,7 +193,7 @@ func (t *Tape) MeanLast(x *Var, n int) *Var {
 //
 // During training, mean and variance are computed from the batch, and the
 // running averages move towards them by the share momentum (typically 0.1).
-// Otherwise the running averages are used.
+// Otherwise, and if mean is frozen, the running averages are used.
 func (t *Tape) BatchNorm(x, gain, shift *Var, mean, variance *Param, momentum float64) *Var {
 	if !t.ready("BatchNorm", x, gain, shift) {
 		return t.failed()
@@ -204,7 +204,7 @@ func (t *Tape) BatchNorm(x, gain, shift *Var, mean, variance *Param, momentum fl
 	}
 	n := x.shape[0]
 	size := len(x.data) / (n * c)
-	batch := t.Training() && n*size > 1
+	batch := t.Training() && n*size > 1 && !mean.Frozen
 	mu, va := mean.Value.Data(), variance.Value.Data()
 	if batch {
 		m, v := t.newVar(mean.Value.Shape()), t.newVar(mean.Value.Shape())

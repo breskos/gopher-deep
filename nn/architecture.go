@@ -147,8 +147,11 @@ type architecture struct {
 
 // Architecture returns the layers, input shape and labels as JSON, without the
 // parameters. It fails with ErrCustomLayer if the network contains layers that
-// are not part of this package.
+// are not part of this package, and with ErrLoRA before MergeLoRA.
 func (n *Network) Architecture() ([]byte, error) {
+	if n.adapted() {
+		return nil, ErrLoRA
+	}
 	specs := specsOf(n.body.layers)
 	if !complete(specs) {
 		return nil, ErrCustomLayer

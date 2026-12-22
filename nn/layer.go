@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/breskos/gopher-deep/grad"
 	"github.com/breskos/gopher-deep/tensor"
@@ -28,6 +29,7 @@ type Layer interface {
 type dense struct {
 	outputs      int
 	weight, bias *grad.Param
+	adapter      *lora // nil without LoRA
 }
 
 // Dense returns a fully connected layer: every output depends on every input.
@@ -45,11 +47,16 @@ func (d *dense) Build(b *Builder, in []int) ([]int, error) {
 	n := in[len(in)-1]
 	d.weight = b.Weights("weight", n, d.outputs, d.outputs, n)
 	d.bias = b.Constant("bias", 0, d.outputs)
+	b.dense = append(b.dense, namedDense{strings.Join(b.path, "."), d})
 	return append(slices.Clone(in[:len(in)-1]), d.outputs), nil
 }
 
 func (d *dense) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
-	return t.Linear(x, t.Param(d.weight), t.Param(d.bias))
+	y := t.Linear(x, t.Param(d.weight), t.Param(d.bias))
+	if d.adapter != nil {
+		return d.adapter.forward(t, x, y)
+	}
+	return y
 }
 
 func (d *dense) spec() spec { return spec{Type: "dense", Size: d.outputs} }

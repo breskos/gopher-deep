@@ -15,7 +15,7 @@ Until v1.0.0 minor versions may change the API; every breaking change is listed 
 | v0.3.0 | Performance | implemented |
 | v0.4.0 | Sequences | implemented |
 | v0.5.0 | Attention and transformers | implemented |
-| v0.6.0 | Fine-tuning | planned |
+| v0.6.0 | Fine-tuning | in progress |
 | v0.7.0 | Small devices | planned |
 | v1.0.0 | Stable API | planned |
 
@@ -79,9 +79,10 @@ Details and work packages: [design of v0.1.0](docs/design/v0.1.md).
 
 ## v0.6.0 — Fine-tuning
 
-- Load pretrained safetensors files, including float16 and bfloat16 weights (converted to float32 for computing), map weight names of common models
-- Freeze layers, a learning rate per layer group, LoRA
-- Example: adapt a pretrained network to a small data set
+- Load pretrained safetensors files, including float16 and bfloat16 weights (converted to float32 for computing) — implemented
+- Freeze layers, a learning rate per parameter, LoRA — implemented
+- Example: adapt a pretrained network to a small data set — implemented
+- Architectures and weight names of common public models — open
 
 ## v0.7.0 — Small devices
 

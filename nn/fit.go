@@ -68,6 +68,9 @@ type FitConfig struct {
 	LearningRate float64
 	// Schedule adjusts the learning rate per epoch. Nil keeps it constant.
 	Schedule Schedule
+	// RateFor returns a factor for the learning rate of a parameter, for
+	// example 0.1 for the pretrained layers of a network. Nil uses 1 for all.
+	RateFor func(param string) float64
 	// WarmupSteps raises the learning rate from almost zero to its full value
 	// over the first steps (batches). Transformers need it, a few hundred steps
 	// are common; zero disables it.
@@ -319,10 +322,13 @@ func (tr *trainer) step(b data.Batch, lr float64) (loss float64, ok bool, err er
 		lr *= float64(tr.steps) / float64(tr.cfg.WarmupSteps)
 	}
 	for i, p := range params {
-		if p.Buffer || p.Grad == nil {
+		if p.Buffer || p.Frozen || p.Grad == nil {
 			continue
 		}
-		w := p.Value.Data()
+		w, lr := p.Value.Data(), lr
+		if tr.cfg.RateFor != nil {
+			lr *= tr.cfg.RateFor(p.Name)
+		}
 		if tr.cfg.WeightDecay > 0 && p.Value.Dims() > 1 {
 			keep := float32(1 - lr*tr.cfg.WeightDecay)
 			for k := range w {

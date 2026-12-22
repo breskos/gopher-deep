@@ -29,6 +29,10 @@ err = persist.LoadWeights("weights.safetensors", net)
 
 Names and shapes must match exactly. If they do not, `LoadWeights` returns an error and leaves the network unchanged.
 
+## Weights from other networks and programs
+
+`LoadPretrained` reads only the parameters that match, see [fine-tuning](finetuning.md).
+
 ## Format
 
 Models are [safetensors](https://github.com/huggingface/safetensors) files with float32 values. The metadata holds `format` (`gopher-deep`), `version` and `architecture` (JSON). Other tools can read the parameters by name, for example in Python:

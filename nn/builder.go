@@ -18,7 +18,14 @@ type Builder struct {
 	source Source // values of a saved network instead of random ones
 	path   []string
 	params []*grad.Param
+	dense  []namedDense
 	err    error
+}
+
+// namedDense is a dense layer somewhere inside a network.
+type namedDense struct {
+	name  string // such as "2.body.1.query"
+	layer *dense
 }
 
 // Weights returns a trained parameter with random start values from
