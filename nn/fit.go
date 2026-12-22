@@ -109,17 +109,25 @@ type FitConfig struct {
 
 // EpochStats describes one finished epoch.
 type EpochStats struct {
-	Epoch        int     `json:"epoch"`
+	// Epoch counts from 0.
+	Epoch int `json:"epoch"`
+	// LearningRate is the rate of this epoch, after Schedule and before
+	// WarmupSteps and RateFor.
 	LearningRate float64 `json:"learning_rate"`
-	TrainLoss    float64 `json:"train_loss"`
-	ValLoss      float64 `json:"val_loss"`
+	// TrainLoss is the mean loss over the training data, measured while the
+	// weights change. It is NaN if every step was skipped.
+	TrainLoss float64 `json:"train_loss"`
+	// ValLoss is the loss on the validation data after the epoch.
+	ValLoss float64 `json:"val_loss"`
 	// ValAccuracy is the share of right classes on the validation data. It is
 	// zero for regression.
 	ValAccuracy float64 `json:"val_accuracy"`
-	HasVal      bool    `json:"has_val"`
+	// HasVal tells whether there was validation data.
+	HasVal bool `json:"has_val"`
 	// Skipped counts steps that were left out because the loss or a gradient
 	// was NaN or infinite.
-	Skipped  int           `json:"skipped,omitempty"`
+	Skipped int `json:"skipped,omitempty"`
+	// Duration is the time for training and validation, in nanoseconds in JSON.
 	Duration time.Duration `json:"duration"`
 }
 
@@ -136,12 +144,14 @@ const (
 
 // History records the course of a training run.
 type History struct {
+	// Epochs has one entry per epoch.
 	Epochs []EpochStats `json:"epochs"`
 	// BestEpoch is the epoch with the lowest validation loss, or training loss
 	// without validation data. With validation data, its weights are in the
 	// network.
-	BestEpoch int        `json:"best_epoch"`
-	Stop      StopReason `json:"stop"`
+	BestEpoch int `json:"best_epoch"`
+	// Stop tells why training ended.
+	Stop StopReason `json:"stop"`
 }
 
 // maxSkipped is the number of consecutive unusable steps after which training
@@ -378,8 +388,10 @@ func (tr *trainer) snapshot(dst [][]float32) [][]float32 {
 
 // Evaluation is the result of Evaluate.
 type Evaluation struct {
-	Samples int     `json:"samples"`
-	Loss    float64 `json:"loss"`
+	// Samples is the size of the data set.
+	Samples int `json:"samples"`
+	// Loss is the mean loss per sample.
+	Loss float64 `json:"loss"`
 	// Accuracy is the share of right classes. It is zero for regression.
 	Accuracy float64 `json:"accuracy"`
 }

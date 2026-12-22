@@ -1,6 +1,6 @@
 # Examples for gopher-deep
 
-Every example is one program without external data. Run it from the root of the repository.
+Every example is one program. All but [photos](#photos) work without external data. Run them from the root of the repository.
 
 ## Spirals
 

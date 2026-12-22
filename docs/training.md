@@ -46,11 +46,43 @@ The zero value of `FitConfig` works. These fields matter most:
 | `Workers` | all cores | Limit the number of cores. The result does not depend on it. |
 | `Loss` | from the data | Cross-entropy for classes, mean squared error for values. Any function of type `nn.Loss` works. |
 
+Schedules change the learning rate from epoch to epoch: `nn.CosineDecay(epochs)` lowers it smoothly to almost zero, `nn.StepDecay(10, 0.5)` halves it every ten epochs. Any function `func(epoch int, base float64) float64` works.
+
 With validation data, the network keeps the weights of the epoch with the lowest validation loss.
+
+## Result
+
+`Fit` returns a `History`. `Epochs` has the losses, the validation accuracy, the learning rate and the duration of every epoch, `BestEpoch` the number of the best one, counted from 0. It can be stored as JSON. `Stop` tells why training ended:
+
+| `StopReason` | Meaning |
+| --- | --- |
+| `StopEpochs` | All epochs are done |
+| `StopPatience` | The validation loss has stopped improving |
+| `StopCallback` | `OnEpoch` returned false |
+| `StopDiverged` | The loss or the gradients were NaN or infinite again and again |
+
+If `ctx` is cancelled, `Fit` returns its error.
 
 **Robustness.** A step with a NaN or infinite loss or gradient is skipped and counted in `EpochStats.Skipped`. After ten such steps in a row, `Fit` stops with `StopDiverged`. The weights stay finite either way.
 
 **Reproducibility.** Set `Rand` in both `nn.Config` and `nn.FitConfig`. The same seeds, data and configuration then give the same network, bit for bit, on the same machine. Different processor types can differ in the last digits.
+
+## Look at a network
+
+`net.WriteSummary(os.Stdout)` prints the output shape and the number of trained values of every layer:
+
+```
+layer      output     parameters
+input      [1 28 28]
+0 conv     [8 28 28]  80
+1 relu     [8 28 28]  0
+2 maxpool  [8 14 14]  0
+3 flatten  [1568]     0
+4 dense    [10]       15690
+total                 15770
+```
+
+`net.NumParams()` returns only the total and `net.Params()` the parameters with their names.
 
 ## Evaluate and predict
 
@@ -62,6 +94,19 @@ values, err := net.Predict(x)             // raw outputs, e.g. for regression
 ```
 
 These methods are safe for concurrent use while no training runs. In a hot loop, create one `net.NewPredictor()` per goroutine: it reuses its memory and allocates nothing for networks made of the built-in layers.
+
+## A loss of your own
+
+A loss is a function of the outputs and the batch that returns one value. This one adds a small penalty for large outputs to the usual cross-entropy:
+
+```go
+loss := func(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var {
+	return t.Add(nn.CrossEntropy(t, out, b), t.Scale(t.Mean(t.Mul(out, out)), 0.01))
+}
+history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{Loss: loss})
+```
+
+All operations are listed in [automatic differentiation](grad.md).
 
 ## Overfitting
 

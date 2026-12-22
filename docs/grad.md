@@ -14,6 +14,49 @@ if err := t.Backward(loss); err != nil {
 
 A `Tape` records operations while they run. `Backward` walks the record in reverse and **adds** to `Param.Grad`; call `ZeroGrad` before the next step.
 
+## Operations
+
+| Group | Operations |
+| --- | --- |
+| Arithmetic | `Add`, `Sub`, `Mul`, `Div`, `Scale`, `MatMul`, `Linear` |
+| Functions | `Exp`, `Log`, `Sqrt`, `ReLU`, `GELU`, `Sigmoid`, `Tanh`, `Softmax`, `LogSoftmax` |
+| Reduce | `Sum`, `Mean`, `MeanLast` |
+| Shape | `Reshape` |
+| Losses | `CrossEntropy`, `MSE` |
+| Images | `Conv2D`, `MaxPool2D`, `AvgPool2D` |
+| Sequences | `Embedding`, `GRU`, `LSTM`, `Windows`, `Step`, `MeanSteps`, `MaxSteps`, `Attention` |
+| Normalization, training | `BatchNorm`, `LayerNorm`, `Normalize`, `Dropout` |
+
+Read results with `Var.Data`, or `Var.Item` for a single value.
+
+## A training loop of your own
+
+`nn.Fit` is enough for most tasks. For everything else, for example two networks that learn from each other, write the loop yourself:
+
+```go
+opt := nn.DefaultAdam()
+t := grad.NewTape(grad.Training(rng), grad.Workers(runtime.GOMAXPROCS(0)))
+for step := range steps {
+	b, err := train.Batch(indices(step)) // your choice of samples
+	if err != nil {
+		return err
+	}
+	for _, p := range net.Params() {
+		p.ZeroGrad()
+	}
+	t.Reset()
+	loss := nn.CrossEntropy(t, net.Forward(t, t.Const(b.X)), b)
+	if err := t.Backward(loss); err != nil {
+		return err
+	}
+	for i, p := range net.Params() {
+		if p.Grad != nil && !p.Buffer && !p.Frozen {
+			opt.Step(i, p.Value.Data(), p.Grad.Data(), 0.001)
+		}
+	}
+}
+```
+
 ## Errors
 
 Operations return no errors. The tape keeps the first one, later operations do nothing, and `Backward` and `Err` return it:

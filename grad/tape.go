@@ -41,7 +41,8 @@ var (
 // Param is a value that is trained, for example the weights of a layer.
 type Param struct {
 	// Name identifies the parameter in saved files.
-	Name  string
+	Name string
+	// Value holds the current values. Optimizers change them in place.
 	Value *tensor.Tensor
 	// Grad collects gradients until ZeroGrad. It is nil before the first use
 	// on a recording tape.

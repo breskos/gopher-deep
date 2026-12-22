@@ -16,6 +16,8 @@ var model []byte
 net, err := persist.ReadNetwork(bytes.NewReader(model), int64(len(model)))
 ```
 
+`WriteNetwork` and `WriteCompact` write to any `io.Writer`, for example for a database or an upload.
+
 `SaveCompact` stores the weights as int8 for files that are almost four times smaller, see [small devices](small-devices.md).
 
 ## Networks with your own layers

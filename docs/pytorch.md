@@ -2,6 +2,28 @@
 
 gopher-deep computes the same as PyTorch, up to the rounding of float32. Weights can move between the two, and what you know about training in PyTorch also holds here.
 
+## Find your way
+
+| PyTorch | gopher-deep |
+| --- | --- |
+| `nn.Linear(in, out)` | `nn.Dense(out)`; the input size is inferred |
+| `nn.Conv2d(in, out, 3, padding="same")` | `nn.Conv(out, 3)` |
+| `nn.Conv2d(in, out, 3)` | `nn.Conv(out, 3, nn.Padding(0))` |
+| `nn.MaxPool2d(2)`, `nn.AdaptiveAvgPool2d(1)` | `nn.MaxPool(2)`, `nn.GlobalAvgPool()` |
+| `nn.BatchNorm2d(n)`, `nn.LayerNorm(n)` | `nn.BatchNorm()`, `nn.LayerNorm()` |
+| `nn.GRU(in, hidden, batch_first=True)` | `nn.GRU(hidden)` |
+| `nn.TransformerEncoderLayer(..., norm_first=True)` | `models.TransformerBlock(width, heads, dropout)` |
+| `forward` of an `nn.Module` | `Forward` of a [layer](layers.md) |
+| `DataLoader`, training loop | `nn.Fit` with a `data.Dataset` |
+| `loss.backward()`, `optimizer.zero_grad()` | `tape.Backward(loss)`, `param.ZeroGrad()` |
+| `model.eval()`, `torch.no_grad()` | nothing to do for `Predict`; otherwise a tape with `grad.NoGrad()` |
+| `requires_grad_(False)` | `net.Freeze(names...)` |
+| `optim.AdamW(weight_decay=0.01)` | `nn.FitConfig{WeightDecay: 0.01}` |
+| `clip_grad_norm_` | `FitConfig.ClipNorm` |
+| `torch.save(model.state_dict())` | `persist.SaveNetwork`, which also stores the architecture |
+
+To bring weights along, save them in PyTorch with `safetensors.torch.save_file` and read them with [`persist.LoadPretrained`](finetuning.md#load-weights).
+
 ## What the tests compare
 
 `models/testdata/pytorch.safetensors` holds values computed by PyTorch 2.8 in float64. The tests load the same weights and inputs and accept differences of 2·10⁻⁶ relative to the largest value of a tensor (absolute for tensors with only values below 1). Python is not needed to run them.
