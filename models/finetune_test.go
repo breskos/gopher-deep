@@ -22,7 +22,7 @@ func otherCamera(t *testing.T, n int, seed uint64) data.Dataset {
 	if err != nil {
 		t.Fatal(err)
 	}
-	set, err = data.Load(data.Apply(set, nil, func(_ *rand.Rand, x *tensor.Tensor) {
+	set, err = data.InMemory(data.Apply(set, nil, func(_ *rand.Rand, x *tensor.Tensor) {
 		for i, v := range x.Data() {
 			x.Data()[i] = 0.3 + 0.4*v
 		}

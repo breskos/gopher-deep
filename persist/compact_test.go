@@ -113,3 +113,30 @@ func TestCompactScales(t *testing.T) {
 		}
 	}
 }
+
+func TestReadWeights(t *testing.T) {
+	n := network(t, 1, 5, wrapCustom)
+	var buf bytes.Buffer
+	if err := WriteWeights(&buf, n); err != nil {
+		t.Fatal(err)
+	}
+	size := int64(buf.Len())
+	a, b := network(t, 2, 5, wrapCustom), network(t, 3, 5, wrapCustom)
+	if err := ReadWeights(bytes.NewReader(buf.Bytes()), size, a); err != nil {
+		t.Fatal(err)
+	}
+	if missing, err := ReadPretrained(bytes.NewReader(buf.Bytes()), size, b, nil); err != nil || missing != nil {
+		t.Fatal(missing, err)
+	}
+	for i, p := range n.Params() {
+		if !slices.Equal(a.Params()[i].Value.Data(), p.Value.Data()) || !slices.Equal(b.Params()[i].Value.Data(), p.Value.Data()) {
+			t.Errorf("%s differs", p.Name)
+		}
+	}
+	if err := ReadWeights(bytes.NewReader(nil), 0, a); !errors.Is(err, ErrFormat) {
+		t.Errorf("empty file: %v", err)
+	}
+	if _, err := ReadPretrained(bytes.NewReader(nil), 0, a, nil); !errors.Is(err, ErrFormat) {
+		t.Errorf("empty file: %v", err)
+	}
+}

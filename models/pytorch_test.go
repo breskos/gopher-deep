@@ -95,6 +95,7 @@ func TestPyTorch(t *testing.T) {
 		"conv_stride":        {nn.Conv(4, 5, nn.Stride(2), nn.Padding(1), nn.NoBias())},
 		"maxpool":            {nn.MaxPool(3, nn.Stride(2), nn.Padding(1))},
 		"avgpool":            {nn.AvgPool(2)},
+		"avgpool_stride":     {nn.AvgPool(3, nn.Stride(2), nn.Padding(1))},
 		"globalavgpool":      {nn.GlobalAvgPool()},
 		"batchnorm":          {nn.BatchNorm()},
 		"batchnorm_predict":  {nn.BatchNorm()},

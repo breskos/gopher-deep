@@ -46,7 +46,7 @@ func run(ctx context.Context, weights, dir, out string, epochs int, photos []str
 		return err
 	}
 	// Reads all photos once; every 1,000 of them need 600 MB of memory.
-	if all, err = data.Load(all); err != nil {
+	if all, err = data.InMemory(all); err != nil {
 		return err
 	}
 	train, val, err := data.Split(all, 0.2, rng)

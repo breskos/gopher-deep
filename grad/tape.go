@@ -134,8 +134,13 @@ type Option func(*Tape)
 func NoGrad() Option { return func(t *Tape) { t.noGrad = true } }
 
 // Training enables operations that behave differently during training, such as
-// Dropout. They draw from rng.
-func Training(rng *rand.Rand) Option { return func(t *Tape) { t.rng = rng } }
+// Dropout. They draw from rng. A nil rng uses a randomly seeded source.
+func Training(rng *rand.Rand) Option {
+	if rng == nil {
+		rng = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	}
+	return func(t *Tape) { t.rng = rng }
+}
 
 // Workers lets large operations use up to n goroutines. The results are the
 // same, bit for bit, for every n. The default is one, which suits servers that

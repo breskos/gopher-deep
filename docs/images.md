@@ -7,13 +7,13 @@ Images are tensors of the shape `[channels, height, width]` with values from 0 t
 ```go
 size := data.ImageSize{Width: 32, Height: 32}
 set, labels, err := data.ImageFolder("pets", size) // pets/cat/*.jpg, pets/dog/*.png
-set, err = data.Load(set)                          // optional: keep the scaled images in memory
+set, err = data.InMemory(set)                          // optional: keep the scaled images in memory
 ```
 
 | Function | Reads |
 | --- | --- |
 | `ImageFolder` | PNG, JPEG and GIF files, one subfolder per class |
-| `LoadMNIST` | IDX files of MNIST, Fashion-MNIST and similar sets, also compressed (`.gz`) |
+| `MNIST` | IDX files of MNIST, Fashion-MNIST and similar sets, also compressed (`.gz`) |
 | `ReadImage`, `FromImage` | One file or `image.Image`, for predictions |
 
 Set `Crop` in `ImageSize` to keep the proportions of photos and cut off the borders instead of squeezing them.
@@ -34,7 +34,7 @@ train = data.Apply(train, rng, data.Flip(), data.Shift(2))
 | Layer | Result for `[c, h, w]` | Purpose |
 | --- | --- | --- |
 | `Conv(filters, size)` | `[filters, h, w]` | Finds the same pattern everywhere. Options: `Stride`, `Padding`, `NoBias` |
-| `MaxPool(n)`, `AvgPool(n)` | `[c, h/n, w/n]` | Makes the image smaller. `MaxPool` also takes `Stride` and `Padding` |
+| `MaxPool(n)`, `AvgPool(n)` | `[c, h/n, w/n]` | Makes the image smaller. Both also take `Stride` and `Padding` |
 | `GlobalAvgPool()` | `[c]` | One value per channel, for the end of deep networks |
 | `Normalize(mean, deviation)` | `[c, h, w]` | Fixed normalization of the colors as part of the network |
 | `BatchNorm()` | `[c, h, w]` | Faster and more stable training of deep networks |

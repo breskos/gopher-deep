@@ -178,6 +178,9 @@ for name, make in {
     for k, t in zip(names, p):
         put(f"train/{name}/{k}", t)
 
+# Added later, so that the values above stay the same.
+case("avgpool_stride", rand(2, 3, 7, 8), {}, lambda x: F.avg_pool2d(x, 3, 2, 1))
+
 path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pytorch.safetensors")
 save_file(out, path, metadata={"torch": torch.__version__})
 print(f"{len(out)} tensors, {os.path.getsize(path)} bytes")

@@ -42,7 +42,7 @@ func BenchmarkFitTokens(b *testing.B) {
 		name   string
 		layers func() []nn.Layer
 	}{
-		{"LanguageModel", func() []nn.Layer { return LanguageModel(30, 48, 4, 2) }},
+		{"LanguageModel", func() []nn.Layer { return LanguageModel(30, TransformerConfig{Width: 48, Heads: 4, Blocks: 2}) }},
 		{"GRU", func() []nn.Layer { return []nn.Layer{nn.Embedding(30, 48), nn.GRU(64), nn.Dense(30)} }},
 	} {
 		b.Run(a.name, func(b *testing.B) {

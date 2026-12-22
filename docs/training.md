@@ -29,7 +29,7 @@ history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{
 })
 ```
 
-The zero value of `FitConfig` works. These fields matter most:
+The zero value of `FitConfig` works: a field that is zero uses its default. Negative numbers are errors. These fields matter most:
 
 | Field | Default | When to change it |
 | --- | --- | --- |

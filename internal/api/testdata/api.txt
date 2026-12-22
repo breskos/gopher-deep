@@ -1,0 +1,293 @@
+tensor: func (t *Tensor) Clone() *Tensor
+tensor: func (t *Tensor) Data() []float32
+tensor: func (t *Tensor) Dim(i int) int
+tensor: func (t *Tensor) Dims() int
+tensor: func (t *Tensor) Len() int
+tensor: func (t *Tensor) Reshape(shape ...int) (*Tensor, error)
+tensor: func (t *Tensor) Row(i int) (*Tensor, error)
+tensor: func (t *Tensor) SameShape(o *Tensor) bool
+tensor: func (t *Tensor) Shape() []int
+tensor: func (t *Tensor) String() string
+tensor: func FromRows(rows [][]float64) (*Tensor, error)
+tensor: func FromSlice(data []float32, shape ...int) (*Tensor, error)
+tensor: func New(shape ...int) (*Tensor, error)
+tensor: func Size(shape []int) (int, error)
+tensor: type: Tensor struct {; // contains filtered or unexported fields; }
+tensor: var: ErrShape = errors.New("tensor: invalid shape")
+grad: func (p *Param) ZeroGrad()
+grad: func (t *Tape) Add(a, b *Var) *Var
+grad: func (t *Tape) Attention(q, k, v *Var, heads int, causal bool) *Var
+grad: func (t *Tape) AvgPool2D(x *Var, size, stride, pad int) *Var
+grad: func (t *Tape) Backward(loss *Var) error
+grad: func (t *Tape) BatchNorm(x, gain, shift *Var, mean, variance *Param, momentum float64) *Var
+grad: func (t *Tape) Const(x *tensor.Tensor) *Var
+grad: func (t *Tape) Conv2D(x, w, b *Var, stride, pad int) *Var
+grad: func (t *Tape) CrossEntropy(x *Var, classes []int) *Var
+grad: func (t *Tape) Div(a, b *Var) *Var
+grad: func (t *Tape) Dropout(x *Var, rate float64) *Var
+grad: func (t *Tape) Embedding(table, x *Var) *Var
+grad: func (t *Tape) Err() error
+grad: func (t *Tape) Exp(x *Var) *Var
+grad: func (t *Tape) Fail(err error) *Var
+grad: func (t *Tape) GELU(x *Var) *Var
+grad: func (t *Tape) GRU(x, wx, wh, bx, bh *Var) *Var
+grad: func (t *Tape) LSTM(x, wx, wh, bx, bh *Var) *Var
+grad: func (t *Tape) LayerNorm(x, gain, shift *Var) *Var
+grad: func (t *Tape) Linear(x, w, b *Var) *Var
+grad: func (t *Tape) Log(x *Var) *Var
+grad: func (t *Tape) LogSoftmax(x *Var) *Var
+grad: func (t *Tape) MSE(x, want *Var) *Var
+grad: func (t *Tape) MatMul(a, b *Var) *Var
+grad: func (t *Tape) MaxPool2D(x *Var, size, stride, pad int) *Var
+grad: func (t *Tape) MaxSteps(x *Var) *Var
+grad: func (t *Tape) Mean(x *Var) *Var
+grad: func (t *Tape) MeanLast(x *Var, n int) *Var
+grad: func (t *Tape) MeanSteps(x *Var) *Var
+grad: func (t *Tape) Mul(a, b *Var) *Var
+grad: func (t *Tape) Normalize(x *Var, mean, deviation []float32) *Var
+grad: func (t *Tape) Param(p *Param) *Var
+grad: func (t *Tape) ReLU(x *Var) *Var
+grad: func (t *Tape) Reset()
+grad: func (t *Tape) Reshape(x *Var, shape ...int) *Var
+grad: func (t *Tape) Scale(x *Var, factor float64) *Var
+grad: func (t *Tape) Sigmoid(x *Var) *Var
+grad: func (t *Tape) Softmax(x *Var) *Var
+grad: func (t *Tape) Sqrt(x *Var) *Var
+grad: func (t *Tape) Step(x *Var, step int) *Var
+grad: func (t *Tape) Sub(a, b *Var) *Var
+grad: func (t *Tape) Sum(x *Var) *Var
+grad: func (t *Tape) Tanh(x *Var) *Var
+grad: func (t *Tape) Training() bool
+grad: func (t *Tape) Windows(x *Var, size, stride, before, after int) *Var
+grad: func (v *Var) Data() []float32
+grad: func (v *Var) Dim(i int) int
+grad: func (v *Var) Dims() int
+grad: func (v *Var) Grad() []float32
+grad: func (v *Var) Item() float64
+grad: func (v *Var) Shape() []int
+grad: func NewParam(name string, value *tensor.Tensor) *Param
+grad: func NewTape(opts ...Option) *Tape
+grad: func NoGrad() Option
+grad: func Training(rng *rand.Rand) Option
+grad: func Workers(n int) Option
+grad: type: Option func(*Tape)
+grad: type: Param struct {; Name string; Value *tensor.Tensor; Grad *tensor.Tensor; Buffer bool; Frozen bool; }
+grad: type: Tape struct {; // contains filtered or unexported fields; }
+grad: type: Var struct {; // contains filtered or unexported fields; }
+grad: var: ErrNoGrad = errors.New("tape does not record gradients")
+grad: var: ErrShape = errors.New("shape mismatch")
+grad: var: ErrValue = errors.New("invalid value")
+grad: var: ErrVar = errors.New("variable does not belong to this tape")
+data: const: Characters Tokenizer = "characters"
+data: const: PadToken = 0
+data: const: UnknownToken = 1
+data: const: Words Tokenizer = "words"
+data: func (m *memory) Batch(indices []int) (Batch, error)
+data: func (m *memory) Len() int
+data: func (n *nextTokens) Batch(indices []int) (Batch, error)
+data: func (n *nextTokens) Len() int
+data: func (s *folder) Batch(indices []int) (Batch, error)
+data: func (s *folder) Len() int
+data: func (s *subset) Batch(indices []int) (Batch, error)
+data: func (s *subset) Len() int
+data: func (s ImageSize) Shape() []int
+data: func (t *transformed) Batch(indices []int) (Batch, error)
+data: func (t *transformed) Len() int
+data: func (v *Vocabulary) Decode(tokens []int) string
+data: func (v *Vocabulary) Encode(text string) []int
+data: func (v *Vocabulary) Input(text string, steps int) (*tensor.Tensor, error)
+data: func (v *Vocabulary) Len() int
+data: func (v *Vocabulary) MarshalJSON() ([]byte, error)
+data: func (v *Vocabulary) Texts(texts []string, classes []int, steps int) (Dataset, error)
+data: func (v *Vocabulary) UnmarshalJSON(b []byte) error
+data: func (w *windows) Batch(indices []int) (Batch, error)
+data: func (w *windows) Len() int
+data: func Apply(set Dataset, rng *rand.Rand, transforms ...Transform) Dataset
+data: func Classes(names []string) (classes []int, labels []string)
+data: func Classification(x *tensor.Tensor, classes []int) (Dataset, error)
+data: func Cut(set Dataset, ratio float64) (first, second Dataset, err error)
+data: func Flip() Transform
+data: func FromImage(img image.Image, size ImageSize) (*tensor.Tensor, error)
+data: func ImageFolder(dir string, size ImageSize) (set Dataset, labels []string, err error)
+data: func InMemory(set Dataset) (Dataset, error)
+data: func MNIST(imageFile, labelFile string) (Dataset, error)
+data: func NewVocabulary(tokenizer Tokenizer, texts []string, max int) (*Vocabulary, error)
+data: func NextTokens(tokens []int, steps, stride int) (Dataset, error)
+data: func Noise(deviation float64) Transform
+data: func Normalize(mean, deviation float64) Transform
+data: func ReadImage(path string, size ImageSize) (*tensor.Tensor, error)
+data: func Regression(x, y *tensor.Tensor) (Dataset, error)
+data: func Shift(n int) Transform
+data: func Split(set Dataset, ratio float64, rng *rand.Rand) (first, second Dataset, err error)
+data: func Subset(set Dataset, indices []int) (Dataset, error)
+data: func Windows(series *tensor.Tensor, steps, ahead int, columns ...int) (Dataset, error)
+data: type: Batch struct {; X *tensor.Tensor; Classes []int; Y *tensor.Tensor; }
+data: type: Dataset interface {; Len() int; Batch(indices []int) (Batch, error); }
+data: type: ImageSize struct {; Width, Height int; Gray bool; Crop bool; }
+data: type: Tokenizer string
+data: type: Transform func(rng *rand.Rand, x *tensor.Tensor)
+data: type: Vocabulary struct {; // contains filtered or unexported fields; }
+data: var: ErrData = errors.New("data: invalid data set")
+nn: const: StopCallback StopReason = "stopped by OnEpoch"
+nn: const: StopDiverged StopReason = "loss diverged (NaN or infinite)"
+nn: const: StopEpochs StopReason = "max epochs reached"
+nn: const: StopPatience StopReason = "validation loss stopped improving"
+nn: func (a *adam) Step(key int, params, grads []float32, lr float64)
+nn: func (a *attention) Build(b *Builder, in []int) ([]int, error)
+nn: func (a *attention) Forward(t *grad.Tape, x *grad.Var) *grad.Var
+nn: func (a activation) Build(_ *Builder, in []int) ([]int, error)
+nn: func (a activation) Forward(t *grad.Tape, x *grad.Var) *grad.Var
+nn: func (b *Builder) Buffer(name string, value float64, shape ...int) *grad.Param
+nn: func (b *Builder) Build(name string, l Layer, in []int) ([]int, error)
+nn: func (b *Builder) Constant(name string, value float64, shape ...int) *grad.Param
+nn: func (b *Builder) Normal(name string, deviation float64, shape ...int) *grad.Param
+nn: func (b *Builder) Weights(name string, in, out int, shape ...int) *grad.Param
+nn: func (c *cached) Batch(indices []int) (data.Batch, error)
+nn: func (c *cached) Len() int
+nn: func (c *conv) Build(b *Builder, in []int) ([]int, error)
+nn: func (c *conv) Forward(t *grad.Tape, x *grad.Var) *grad.Var
+nn: func (c *conv1d) Build(b *Builder, in []int) ([]int, error)
+nn: func (c *conv1d) Forward(t *grad.Tape, x *grad.Var) *grad.Var
+nn: func (d *dense) Build(b *Builder, in []int) ([]int, error)
+nn: func (d *dense) Forward(t *grad.Tape, x *grad.Var) *grad.Var
+nn: func (d dropout) Build(_ *Builder, in []int) ([]int, error)
+nn: func (d dropout) Forward(t *grad.Tape, x *grad.Var) *grad.Var
+nn: func (e *embedding) Build(b *Builder, in []int) ([]int, error)
+nn: func (e *embedding) Forward(t *grad.Tape, x *grad.Var) *grad.Var
+nn: func (flatten) Build(_ *Builder, in []int) ([]int, error)
+nn: func (flatten) Forward(t *grad.Tape, x *grad.Var) *grad.Var
+nn: func (globalAvgPool) Build(_ *Builder, in []int) ([]int, error)
+nn: func (globalAvgPool) Forward(t *grad.Tape, x *grad.Var) *grad.Var
+nn: func (m *momentum) Step(key int, params, grads []float32, lr float64)
+nn: func (n *Network) AddLoRA(rank int, rng *rand.Rand, layers ...string) error
+nn: func (n *Network) Architecture() ([]byte, error)
+nn: func (n *Network) Classify(x *tensor.Tensor) (string, error)
+nn: func (n *Network) Forward(t *grad.Tape, x *grad.Var) *grad.Var
+nn: func (n *Network) Freeze(names ...string) error
+nn: func (n *Network) Input() []int
+nn: func (n *Network) Labels() []string
+nn: func (n *Network) MergeLoRA()
+nn: func (n *Network) NewPredictor() *Predictor
+nn: func (n *Network) NumParams() int
+nn: func (n *Network) Output() []int
+nn: func (n *Network) Params() []*grad.Param
+nn: func (n *Network) Predict(x *tensor.Tensor) ([]float32, error)
+nn: func (n *Network) PredictBatch(x *tensor.Tensor) (*tensor.Tensor, error)
+nn: func (n *Network) Scores(x *tensor.Tensor) (map[string]float32, error)
+nn: func (n *Network) String() string
+nn: func (n *Network) Unfreeze(names ...string) error
+nn: func (n *Network) WriteSummary(w io.Writer) error
+nn: func (n *batchNorm) Build(b *Builder, in []int) ([]int, error)
+nn: func (n *batchNorm) Forward(t *grad.Tape, x *grad.Var) *grad.Var
+nn: func (n *layerNorm) Build(b *Builder, in []int) ([]int, error)
+nn: func (n *layerNorm) Forward(t *grad.Tape, x *grad.Var) *grad.Var
+nn: func (n normalize) Build(_ *Builder, in []int) ([]int, error)
+nn: func (n normalize) Forward(t *grad.Tape, x *grad.Var) *grad.Var
+nn: func (p *Predictor) Classify(x *tensor.Tensor) (string, error)
+nn: func (p *Predictor) Predict(x *tensor.Tensor) ([]float32, error)
+nn: func (p *Predictor) Scores(x *tensor.Tensor) (map[string]float32, error)
+nn: func (p *positions) Build(b *Builder, in []int) ([]int, error)
+nn: func (p *positions) Forward(t *grad.Tape, x *grad.Var) *grad.Var
+nn: func (p pool) Build(_ *Builder, in []int) ([]int, error)
+nn: func (p pool) Forward(t *grad.Tape, x *grad.Var) *grad.Var
+nn: func (r *recurrent) Build(b *Builder, in []int) ([]int, error)
+nn: func (r *recurrent) Forward(t *grad.Tape, x *grad.Var) *grad.Var
+nn: func (r *residual) Build(b *Builder, in []int) ([]int, error)
+nn: func (r *residual) Forward(t *grad.Tape, x *grad.Var) *grad.Var
+nn: func (s *sequential) Build(b *Builder, in []int) ([]int, error)
+nn: func (s *sequential) Forward(t *grad.Tape, x *grad.Var) *grad.Var
+nn: func (s steps) Build(_ *Builder, in []int) ([]int, error)
+nn: func (s steps) Forward(t *grad.Tape, x *grad.Var) *grad.Var
+nn: func (sgd) Step(_ int, params, grads []float32, lr float64)
+nn: func Adam(beta1, beta2, eps float64) Optimizer
+nn: func ArgMax(x []float32) int
+nn: func Attention(heads int, opts ...AttentionOption) Layer
+nn: func AvgPool(size int, opts ...ConvOption) Layer
+nn: func BatchNorm() Layer
+nn: func Causal() AttentionOption
+nn: func Conv(filters, size int, opts ...ConvOption) Layer
+nn: func Conv1D(filters, size int, opts ...ConvOption) Layer
+nn: func CosineDecay(epochs int) Schedule
+nn: func CrossEntropy(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var
+nn: func DefaultAdam() Optimizer
+nn: func Dense(outputs int) Layer
+nn: func Dropout(rate float64) Layer
+nn: func Embedding(entries, size int) Layer
+nn: func Evaluate(ctx context.Context, n *Network, set data.Dataset) (Evaluation, error)
+nn: func Fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig) (*History, error)
+nn: func Flatten() Layer
+nn: func GELU() Layer
+nn: func GRU(hidden int) Layer
+nn: func GlobalAvgPool() Layer
+nn: func LSTM(hidden int) Layer
+nn: func LastStep() Layer
+nn: func LayerNorm() Layer
+nn: func MaxPool(size int, opts ...ConvOption) Layer
+nn: func MaxSteps() Layer
+nn: func MeanSquaredError(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var
+nn: func MeanSteps() Layer
+nn: func Momentum(beta float64) Optimizer
+nn: func New(cfg Config) (*Network, error)
+nn: func NoBias() ConvOption
+nn: func Normalize(mean, deviation []float32) Layer
+nn: func Padding(n int) ConvOption
+nn: func Positions() Layer
+nn: func ReLU() Layer
+nn: func Residual(layers ...Layer) Layer
+nn: func Restore(data []byte, source Source) (*Network, error)
+nn: func SGD() Optimizer
+nn: func Sequential(layers ...Layer) Layer
+nn: func Sigmoid() Layer
+nn: func StepDecay(every int, factor float64) Schedule
+nn: func Stride(n int) ConvOption
+nn: func Tanh() Layer
+nn: type: AttentionOption func(*attention)
+nn: type: Builder struct {; // contains filtered or unexported fields; }
+nn: type: Config struct {; Input []int; Layers []Layer; Labels []string; Rand *rand.Rand; }
+nn: type: ConvOption func(*conv)
+nn: type: EpochStats struct {; Epoch int `json:"epoch"`; LearningRate float64 `json:"learning_rate"`; TrainLoss float64 `json:"train_loss"`; ValLoss float64 `json:"val_loss"`; ValAccuracy float64 `json:"val_accuracy"`; HasVal bool `json:"has_val"`; Skipped int `json:"skipped,omitempty"`; Duration time.Duration `json:"duration"`; }
+nn: type: Evaluation struct {; Samples int `json:"samples"`; Loss float64 `json:"loss"`; Accuracy float64 `json:"accuracy"`; }
+nn: type: FitConfig struct {; Epochs int; BatchSize int; Optimizer Optimizer; LearningRate float64; Schedule Schedule; RateFor func(param string) float64; WarmupSteps int; WeightDecay float64; Loss Loss; Patience int; MinDelta float64; Rand *rand.Rand; ClipNorm float64; Workers int; CacheFrozen bool; OnEpoch func(EpochStats) bool; }
+nn: type: History struct {; Epochs []EpochStats `json:"epochs"`; BestEpoch int `json:"best_epoch"`; Stop StopReason `json:"stop"`; }
+nn: type: Layer interface {; Build(b *Builder, in []int) (out []int, err error); Forward(t *grad.Tape, x *grad.Var) *grad.Var; }
+nn: type: Loss func(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var
+nn: type: Network struct {; // contains filtered or unexported fields; }
+nn: type: Optimizer interface {; Step(key int, params, grads []float32, learningRate float64); }
+nn: type: Predictor struct {; // contains filtered or unexported fields; }
+nn: type: Schedule func(epoch int, base float64) float64
+nn: type: Source func(name string, shape []int) ([]float32, error)
+nn: type: StopReason string
+nn: var: ErrBuilt = errors.New("nn: layer is already part of a network")
+nn: var: ErrCustomLayer = errors.New("nn: custom layers have no saved architecture")
+nn: var: ErrLoRA = errors.New("nn: network has LoRA adapters; call MergeLoRA first")
+nn: var: ErrNoLabels = errors.New("nn: network has no labels")
+nn: var: ErrShape = errors.New("nn: input shape mismatch")
+models: const: ResNet18Head = "22"
+models: func CNN(classes int) []nn.Layer
+models: func GRU(outputs, hidden int) []nn.Layer
+models: func Generate(net *nn.Network, prompt []int, cfg GenerateConfig) ([]int, error)
+models: func LanguageModel(entries int, cfg TransformerConfig) []nn.Layer
+models: func ResNet(classes, blocks, width int) []nn.Layer
+models: func ResNet18(classes int) []nn.Layer
+models: func ResNet18Names(head bool) func(param string) string
+models: func TextCNN(entries, classes int) []nn.Layer
+models: func TextTransformer(entries, classes int, cfg TransformerConfig) []nn.Layer
+models: func TransformerBlock(width, heads int, dropout float64, opts ...nn.AttentionOption) nn.Layer
+models: type: GenerateConfig struct {; Tokens int; Temperature float64; Rand *rand.Rand; OnToken func(token int) bool; }
+models: type: TransformerConfig struct {; Width int; Heads int; Blocks int; Dropout float64; }
+persist: func LoadNetwork(path string) (*nn.Network, error)
+persist: func LoadPretrained(path string, n *nn.Network, names func(param string) string) (missing []string, err error)
+persist: func LoadWeights(path string, n *nn.Network) error
+persist: func ReadNetwork(r io.ReaderAt, size int64) (*nn.Network, error)
+persist: func ReadPretrained(r io.ReaderAt, size int64, n *nn.Network, names func(param string) string) (missing []string, err error)
+persist: func ReadWeights(r io.ReaderAt, size int64, n *nn.Network) error
+persist: func SaveCompact(path string, n *nn.Network) error
+persist: func SaveNetwork(path string, n *nn.Network) error
+persist: func SaveWeights(path string, n *nn.Network) error
+persist: func Tensors(path string) ([]Tensor, error)
+persist: func WriteCompact(w io.Writer, n *nn.Network) error
+persist: func WriteNetwork(w io.Writer, n *nn.Network) error
+persist: func WriteWeights(w io.Writer, n *nn.Network) error
+persist: type: Tensor struct {; Name string; DType string; Shape []int; }
+persist: var: ErrFormat = errors.New("persist: invalid model file")
+persist: var: ErrMismatch = errors.New("persist: weights do not fit the network")

@@ -120,3 +120,15 @@ func ExampleClasses() {
 	fmt.Println(classes, labels)
 	// Output: [2 1 2 0] [bird cat dog]
 }
+
+func TestNoDataset(t *testing.T) {
+	_, err1 := Subset(nil, nil)
+	_, _, err2 := Split(nil, 0.5, nil)
+	_, _, err3 := Cut(nil, 0.5)
+	_, err4 := InMemory(nil)
+	for i, err := range []error{err1, err2, err3, err4} {
+		if !errors.Is(err, ErrData) {
+			t.Errorf("%d: %v", i, err)
+		}
+	}
+}

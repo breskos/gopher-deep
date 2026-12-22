@@ -32,6 +32,16 @@ make bench   # benchmarks
 
 Quality tests train real networks and take longer; `go test -short ./...` skips them.
 
+## The public API
+
+Since programs rely on it, a test fails if an exported name is added, changed or removed. If you add something on purpose, accept it with
+
+```
+go test ./internal/api -update
+```
+
+A new type of layer or a new layer option also needs a model file: add a network to `TestOldFiles` under a new name and run `go test ./persist -run OldFiles -add`. Never replace existing files in `persist/testdata`. See [compatibility](docs/compatibility.md).
+
 ## CI
 
 Every pull request runs vet, the short tests with the race detector and all tests with coverage on Go 1.24 and the latest Go, every fuzz target for 15 seconds, the short tests on 32-bit x86, emulated ARM and RISC-V and as WebAssembly, all tests with `GOEXPERIMENT=simd`, a benchmark comparison with the base branch that fails on slowdowns, and golangci-lint.

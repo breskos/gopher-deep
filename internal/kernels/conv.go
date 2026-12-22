@@ -184,7 +184,7 @@ func MaxPoolGrad[T Float](gx, gy []T, from []int32) {
 	}
 }
 
-// AvgPool computes the mean of every window. Stride must be Size, without Pad.
+// AvgPool computes the mean of every window. The border counts as zeros.
 func AvgPool[T Float](p Pool, y, x []T) {
 	clear(y)
 	p.windows(func(o, i int) { y[o] += x[i] })
@@ -200,12 +200,22 @@ func AvgPoolGrad[T Float](p Pool, gx, gy []T) {
 	p.windows(func(o, i int) { gx[i] += gy[o] * scale })
 }
 
-// windows calls f with the output and input index of every value in a window.
+// windows calls f with the output and input index of every value in a window,
+// without the border.
 func (p Pool) windows(f func(o, i int)) {
+	o := 0
 	for n := range p.N {
-		for y := range p.OutH() * p.Size {
-			for x := range p.OutW() * p.Size {
-				f((n*p.OutH()+y/p.Size)*p.OutW()+x/p.Size, (n*p.H+y)*p.W+x)
+		plane := n * p.H * p.W
+		for oy := range p.OutH() {
+			top := oy*p.Stride - p.Pad
+			for ox := range p.OutW() {
+				left := ox*p.Stride - p.Pad
+				for y := max(top, 0); y < min(top+p.Size, p.H); y++ {
+					for x := max(left, 0); x < min(left+p.Size, p.W); x++ {
+						f(o, plane+y*p.W+x)
+					}
+				}
+				o++
 			}
 		}
 	}

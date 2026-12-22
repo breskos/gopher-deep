@@ -29,7 +29,7 @@ func TestLanguageModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n, err := nn.New(nn.Config{Input: []int{steps}, Layers: LanguageModel(v.Len(), 48, 4, 2), Rand: synth.Rand(1)})
+	n, err := nn.New(nn.Config{Input: []int{steps}, Layers: LanguageModel(v.Len(), TransformerConfig{Width: 48, Heads: 4, Blocks: 2}), Rand: synth.Rand(1)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestLanguageModel(t *testing.T) {
 
 // A causal network must not see later tokens; otherwise training is worthless.
 func TestLanguageModelDoesNotLookAhead(t *testing.T) {
-	n, err := nn.New(nn.Config{Input: []int{5}, Layers: LanguageModel(6, 8, 2, 2), Rand: synth.Rand(1)})
+	n, err := nn.New(nn.Config{Input: []int{5}, Layers: LanguageModel(6, TransformerConfig{Width: 8, Heads: 2, Blocks: 2}), Rand: synth.Rand(1)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestLanguageModelDoesNotLookAhead(t *testing.T) {
 }
 
 func TestGenerate(t *testing.T) {
-	n, err := nn.New(nn.Config{Input: []int{4}, Layers: LanguageModel(5, 8, 2, 1), Rand: synth.Rand(1)})
+	n, err := nn.New(nn.Config{Input: []int{4}, Layers: LanguageModel(5, TransformerConfig{Width: 8, Heads: 2, Blocks: 1}), Rand: synth.Rand(1)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,11 +109,27 @@ func TestGenerate(t *testing.T) {
 	if _, err := Generate(n, []int{9}, GenerateConfig{}); err == nil {
 		t.Error("an unknown token was accepted")
 	}
-	c, err := nn.New(nn.Config{Input: []int{4}, Layers: TextTransformer(5, 2, 8, 2, 1)})
+	c, err := nn.New(nn.Config{Input: []int{4}, Layers: TextTransformer(5, 2, TransformerConfig{Width: 8, Heads: 2, Blocks: 1})})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Generate(c, []int{2}, GenerateConfig{}); err == nil {
 		t.Error("a classifier was accepted as language model")
+	}
+}
+
+func TestTransformerConfig(t *testing.T) {
+	size := func(cfg TransformerConfig) int {
+		n, err := nn.New(nn.Config{Input: []int{4}, Layers: LanguageModel(5, cfg)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n.NumParams()
+	}
+	if a, b := size(TransformerConfig{}), size(TransformerConfig{Width: 64, Heads: 4, Blocks: 2, Dropout: -1}); a != b {
+		t.Errorf("%d parameters by default, want %d", a, b)
+	}
+	if _, err := Generate(nil, []int{2}, GenerateConfig{}); err == nil {
+		t.Error("Generate without a network: no error")
 	}
 }

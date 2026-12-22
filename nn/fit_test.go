@@ -3,8 +3,10 @@ package nn
 import (
 	"context"
 	"errors"
+	"maps"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/breskos/gopher-deep/data"
@@ -222,5 +224,54 @@ func TestCustomLoss(t *testing.T) {
 	}
 	if calls != 4 {
 		t.Errorf("loss was called %d times, want 4", calls)
+	}
+}
+
+func TestInvalidArguments(t *testing.T) {
+	set := xor(t)
+	for name, cfg := range map[string]FitConfig{
+		"Epochs": {Epochs: -1}, "BatchSize": {BatchSize: -1}, "LearningRate": {LearningRate: -0.1},
+		"WarmupSteps": {WarmupSteps: -1}, "WeightDecay": {WeightDecay: math.NaN()}, "Patience": {Patience: -1},
+		"MinDelta": {MinDelta: -1}, "ClipNorm": {ClipNorm: math.Inf(1)}, "Workers": {Workers: -1},
+	} {
+		if _, err := Fit(context.Background(), xorNet(t), set, nil, cfg); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := Fit(context.Background(), nil, set, nil, FitConfig{}); err == nil {
+		t.Error("Fit without a network: no error")
+	}
+	if _, err := Evaluate(context.Background(), nil, set); err == nil {
+		t.Error("Evaluate without a network: no error")
+	}
+	if _, err := New(Config{Input: []int{2}, Layers: []Layer{Dense(3)}, Labels: []string{"a", "b", "a"}}); err == nil {
+		t.Error("a label was accepted twice")
+	}
+}
+
+func TestPredictorScores(t *testing.T) {
+	n, err := New(Config{Input: []int{2}, Layers: []Layer{Dense(2)}, Labels: []string{"a", "b"}, Rand: seeded(1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := random(t, seeded(2), 2)
+	want, err := n.Scores(x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := n.NewPredictor().Scores(x)
+	if err != nil || !maps.Equal(got, want) || math.Abs(float64(got["a"]+got["b"])-1) > 1e-6 {
+		t.Errorf("%v %v, want %v", got, err, want)
+	}
+	if _, err := xorNet(t).NewPredictor().Scores(random(t, seeded(2), 3)); err == nil {
+		t.Error("wrong shape: no error")
+	}
+}
+
+// Files of newer versions may contain settings that this one does not know.
+func TestRestoreUnknownSetting(t *testing.T) {
+	_, err := Restore([]byte(`{"input":[2],"layers":[{"type":"relu","slope":0.1}]}`), nil)
+	if err == nil || !strings.Contains(err.Error(), "slope") {
+		t.Errorf("got %v", err)
 	}
 }

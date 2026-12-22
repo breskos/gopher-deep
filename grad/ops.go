@@ -53,16 +53,17 @@ func (t *Tape) Div(a, b *Var) *Var {
 }
 
 // Scale returns x multiplied by a constant.
-func (t *Tape) Scale(x *Var, factor float32) *Var {
+func (t *Tape) Scale(x *Var, factor float64) *Var {
 	if !t.ready("Scale", x) {
 		return t.failed()
 	}
+	f := float32(factor)
 	y := t.result(x.shape, x)
-	kernels.Axpy(factor, x.data, y.data)
+	kernels.Axpy(f, x.data, y.data)
 	if y.grad == nil {
 		return y
 	}
-	return t.record(y, func() { kernels.Axpy(factor, y.grad, x.grad) })
+	return t.record(y, func() { kernels.Axpy(f, y.grad, x.grad) })
 }
 
 // MatMul returns the matrix product of a [..., m, k] and b. If b is a matrix

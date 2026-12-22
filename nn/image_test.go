@@ -2,6 +2,7 @@ package nn
 
 import (
 	"context"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -88,6 +89,8 @@ func TestImageLayerErrors(t *testing.T) {
 		"deviation":       {image, []Layer{Normalize([]float32{1}, []float32{0})}, "positive"},
 		"pool padding":    {image, []Layer{MaxPool(3, Padding(2))}, "invalid window"},
 		"pool size":       {image, []Layer{AvgPool(7)}, "invalid window"},
+		"pool bias":       {image, []Layer{MaxPool(2, NoBias())}, "no bias"},
+		"normalize mean":  {image, []Layer{Normalize([]float32{float32(math.NaN())}, []float32{1})}, "invalid mean"},
 		"global on a row": {row, []Layer{GlobalAvgPool()}, "[channels, height, width]"},
 		"residual shape":  {image, []Layer{Residual(Flatten())}, "cannot be added"},
 		"residual body":   {image, []Layer{Residual()}, "no layers"},

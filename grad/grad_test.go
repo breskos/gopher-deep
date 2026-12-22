@@ -106,7 +106,8 @@ func TestOperations(t *testing.T) {
 	checkOp(t, "Conv2D", func(tp *Tape, v vars) *Var { return tp.Conv2D(v[0], v[1], v[2], 1, 1) }, p(2, 2, 4, 5), p(3, 2, 3, 3), p(3))
 	checkOp(t, "Conv2D without bias", func(tp *Tape, v vars) *Var { return tp.Conv2D(v[0], v[1], nil, 2, 0) }, p(2, 1, 5, 5), p(2, 1, 3, 3))
 	checkOp(t, "Normalize", func(tp *Tape, v vars) *Var { return tp.Normalize(v[0], []float32{1, -2}, []float32{2, 0.5}) }, p(2, 2, 3))
-	checkOp(t, "AvgPool2D", func(tp *Tape, v vars) *Var { return tp.AvgPool2D(v[0], 2) }, p(2, 1, 4, 5))
+	checkOp(t, "AvgPool2D", func(tp *Tape, v vars) *Var { return tp.AvgPool2D(v[0], 2, 2, 0) }, p(2, 1, 4, 5))
+	checkOp(t, "AvgPool2D with border", func(tp *Tape, v vars) *Var { return tp.AvgPool2D(v[0], 3, 2, 1) }, p(2, 1, 4, 5))
 	checkOp(t, "MeanLast", func(tp *Tape, v vars) *Var { return tp.MeanLast(v[0], 2) }, p(2, 2, 2, 3))
 	mean, variance := pos(2), pos(2)
 	checkOp(t, "BatchNorm", func(tp *Tape, v vars) *Var { return tp.BatchNorm(v[0], v[1], v[2], mean, variance, 0.1) }, p(3, 2, 2), p(2), p(2))
@@ -256,7 +257,7 @@ func TestErrors(t *testing.T) {
 		{"Normalize", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.Normalize(a, []float32{1}, []float32{1}) }},
 		{"MaxPool2D", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.MaxPool2D(a, 2, 2, 0) }},
 		{"MaxPool2D", ErrValue, func(tp *Tape, a, _ *Var) *Var { return tp.MaxPool2D(tp.Reshape(a, 1, 4, 3), 3, 2, 2) }},
-		{"AvgPool2D", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.AvgPool2D(tp.Reshape(a, 1, 4, 3), 4) }},
+		{"AvgPool2D", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.AvgPool2D(tp.Reshape(a, 1, 4, 3), 4, 4, 0) }},
 		{"MeanLast", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.MeanLast(a, 2) }},
 		{"BatchNorm", ErrShape, func(tp *Tape, a, b *Var) *Var {
 			return tp.BatchNorm(a, b, b, NewParam("", tensorOf(2)), NewParam("", tensorOf(2)), 0.1)
@@ -288,7 +289,7 @@ func TestErrors(t *testing.T) {
 		y := tp.Reshape(tp.Scale(tp.Linear(tp.MatMul(bad, tp.Param(b)), bad, nil), 2), 3)
 		y = tp.Dropout(tp.Softmax(tp.Tanh(tp.Add(y, tp.Param(nil)))), 0.5)
 		l := tp.Add(tp.Add(tp.CrossEntropy(y, nil), tp.MSE(y, y)), tp.Add(tp.Mean(y), tp.Sum(tp.Const(nil))))
-		tp.MaxPool2D(tp.AvgPool2D(tp.MeanLast(tp.Conv2D(y, y, y, 1, 0), 1), 1), 1, 1, 0)
+		tp.MaxPool2D(tp.AvgPool2D(tp.MeanLast(tp.Conv2D(y, y, y, 1, 0), 1), 1, 1, 0), 1, 1, 0)
 		tp.BatchNorm(y, y, y, nil, nil, 0.1)
 		y = tp.Windows(tp.GRU(tp.Embedding(y, y), y, y, y, y), 1, 1, 0, 0)
 		y = tp.LayerNorm(tp.Attention(y, y, y, 1, false), y, y)

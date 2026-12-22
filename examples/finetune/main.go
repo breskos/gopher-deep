@@ -122,7 +122,7 @@ func pale(n int, seed uint64) (data.Dataset, error) {
 	if err != nil {
 		return nil, err
 	}
-	return data.Load(data.Apply(set, nil, func(_ *rand.Rand, x *tensor.Tensor) {
+	return data.InMemory(data.Apply(set, nil, func(_ *rand.Rand, x *tensor.Tensor) {
 		for i, v := range x.Data() {
 			x.Data()[i] = 0.3 + 0.4*v
 		}

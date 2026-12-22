@@ -1,6 +1,7 @@
 package nn
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -98,14 +99,16 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 			} else {
 				out[i] = Conv(s.Size, s.Kernel, opts...)
 			}
-		case "maxpool":
+		case "maxpool", "avgpool":
 			opts := []ConvOption{Padding(s.Pad)}
 			if s.Stride != 0 {
 				opts = append(opts, Stride(s.Stride))
 			}
-			out[i] = MaxPool(s.Size, opts...)
-		case "avgpool":
-			out[i] = AvgPool(s.Size)
+			if s.Type == "maxpool" {
+				out[i] = MaxPool(s.Size, opts...)
+			} else {
+				out[i] = AvgPool(s.Size, opts...)
+			}
 		case "globalavgpool":
 			out[i] = GlobalAvgPool()
 		case "normalize":
@@ -148,11 +151,9 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 }
 
 type architecture struct {
-	Input     []int     `json:"input"`
-	Mean      []float32 `json:"mean,omitempty"`
-	Deviation []float32 `json:"deviation,omitempty"`
-	Layers    []spec    `json:"layers"`
-	Labels    []string  `json:"labels,omitempty"`
+	Input  []int    `json:"input"`
+	Layers []spec   `json:"layers"`
+	Labels []string `json:"labels,omitempty"`
 }
 
 // Architecture returns the layers, input shape and labels as JSON, without the
@@ -178,7 +179,10 @@ type Source func(name string, shape []int) ([]float32, error)
 // so a damaged file cannot make it allocate more than the file contains.
 func Restore(data []byte, source Source) (*Network, error) {
 	var a architecture
-	if err := json.Unmarshal(data, &a); err != nil {
+	// Ignoring settings of newer versions would give wrong predictions.
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&a); err != nil {
 		return nil, fmt.Errorf("nn: architecture: %w", err)
 	}
 	if _, err := tensor.Size(a.Input); err != nil || len(a.Input) == 0 {

@@ -9,7 +9,7 @@ For short texts and little data, `models.TextCNN` and GRU are usually as good an
 ```go
 net, err := nn.New(nn.Config{
 	Input:  []int{20}, // tokens per text
-	Layers: models.TextTransformer(v.Len(), len(labels), 64, 4, 2), // width 64, 4 heads, 2 blocks
+	Layers: models.TextTransformer(v.Len(), len(labels), models.TransformerConfig{Width: 64, Heads: 4, Blocks: 2}),
 	Labels: labels,
 })
 history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{WarmupSteps: 200, ClipNorm: 1, WeightDecay: 0.01})
@@ -17,13 +17,15 @@ history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{WarmupSteps: 200, Clip
 
 The padding in front of short texts takes part in the attention. The network learns to ignore it.
 
+`TransformerConfig` sets the size and the dropout. Its zero value stands for the numbers above.
+
 ## Write texts
 
 ```go
 v, err := data.NewVocabulary(data.Characters, []string{text}, 100)
 set, err := data.NextTokens(v.Encode(text), 64, 64) // predict every next character
 
-net, err := nn.New(nn.Config{Input: []int{64}, Layers: models.LanguageModel(v.Len(), 64, 4, 2)})
+net, err := nn.New(nn.Config{Input: []int{64}, Layers: models.LanguageModel(v.Len(), models.TransformerConfig{})})
 // ... train ...
 tokens, err := models.Generate(net, v.Encode("The "), models.GenerateConfig{Temperature: 0.6})
 fmt.Println(v.Decode(tokens))

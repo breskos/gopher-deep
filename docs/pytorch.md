@@ -9,7 +9,7 @@ gopher-deep computes the same as PyTorch, up to the rounding of float32. Weights
 | `nn.Linear(in, out)` | `nn.Dense(out)`; the input size is inferred |
 | `nn.Conv2d(in, out, 3, padding="same")` | `nn.Conv(out, 3)` |
 | `nn.Conv2d(in, out, 3)` | `nn.Conv(out, 3, nn.Padding(0))` |
-| `nn.MaxPool2d(2)`, `nn.AdaptiveAvgPool2d(1)` | `nn.MaxPool(2)`, `nn.GlobalAvgPool()` |
+| `nn.MaxPool2d(2)`, `nn.AvgPool2d(2)`, `nn.AdaptiveAvgPool2d(1)` | `nn.MaxPool(2)`, `nn.AvgPool(2)`, `nn.GlobalAvgPool()` |
 | `nn.BatchNorm2d(n)`, `nn.LayerNorm(n)` | `nn.BatchNorm()`, `nn.LayerNorm()` |
 | `nn.GRU(in, hidden, batch_first=True)` | `nn.GRU(hidden)` |
 | `nn.TransformerEncoderLayer(..., norm_first=True)` | `models.TransformerBlock(width, heads, dropout)` |

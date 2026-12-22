@@ -55,7 +55,8 @@ func CosineDecay(epochs int) Schedule {
 	}
 }
 
-// FitConfig configures Fit. The zero value is usable: Adam with learning rate
+// FitConfig configures Fit. The zero value of every field selects its default;
+// negative values are errors. The defaults are Adam with learning rate
 // 0.001, mini-batches of 32 and at most 100 epochs.
 type FitConfig struct {
 	// Epochs is the maximum number of passes over the training data. Default 100.
@@ -158,6 +159,22 @@ type History struct {
 // has diverged.
 const maxSkipped = 10
 
+var errNoNetwork = errors.New("nn: the network is nil")
+
+// check finds values that make no sense, such as a negative learning rate.
+func (c FitConfig) check() error {
+	for name, v := range map[string]float64{
+		"Epochs": float64(c.Epochs), "BatchSize": float64(c.BatchSize), "LearningRate": c.LearningRate,
+		"WarmupSteps": float64(c.WarmupSteps), "WeightDecay": c.WeightDecay, "Patience": float64(c.Patience),
+		"MinDelta": c.MinDelta, "ClipNorm": c.ClipNorm, "Workers": float64(c.Workers),
+	} {
+		if !(v >= 0) || !finite(v) {
+			return fmt.Errorf("nn: FitConfig.%s must not be negative or infinite, got %v", name, v)
+		}
+	}
+	return nil
+}
+
 // Fit trains the network and returns the course of the training. If val is not
 // nil, the validation loss is computed after every epoch and the network keeps
 // the weights of the best epoch.
@@ -169,6 +186,12 @@ const maxSkipped = 10
 // The same data, configuration and seeds give the same network, bit for bit,
 // on the same machine and for every number of Workers.
 func Fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig) (*History, error) {
+	if n == nil {
+		return nil, errNoNetwork
+	}
+	if err := cfg.check(); err != nil {
+		return nil, err
+	}
 	if train == nil || train.Len() == 0 {
 		return nil, errors.New("nn: no training data")
 	}
@@ -178,13 +201,13 @@ func Fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig
 	if cfg.Patience > 0 && val == nil {
 		return nil, errors.New("nn: early stopping needs validation data")
 	}
-	if cfg.Epochs <= 0 {
+	if cfg.Epochs == 0 {
 		cfg.Epochs = 100
 	}
-	if cfg.BatchSize <= 0 {
+	if cfg.BatchSize == 0 {
 		cfg.BatchSize = 32
 	}
-	if cfg.LearningRate <= 0 {
+	if cfg.LearningRate == 0 {
 		cfg.LearningRate = 0.001
 	}
 	if cfg.Optimizer == nil {
@@ -193,7 +216,7 @@ func Fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig
 	if cfg.Loss == nil {
 		cfg.Loss = defaultLoss
 	}
-	if cfg.Workers <= 0 {
+	if cfg.Workers == 0 {
 		cfg.Workers = runtime.GOMAXPROCS(0)
 	}
 	if cfg.Rand == nil {
@@ -399,6 +422,9 @@ type Evaluation struct {
 // Evaluate computes the loss and, for classification, the accuracy on a data
 // set, for example on test data that was not used for training.
 func Evaluate(ctx context.Context, n *Network, set data.Dataset) (Evaluation, error) {
+	if n == nil {
+		return Evaluation{}, errNoNetwork
+	}
 	if set == nil || set.Len() == 0 {
 		return Evaluation{}, errors.New("nn: no data to evaluate")
 	}

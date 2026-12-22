@@ -152,9 +152,10 @@ func (t *Tape) MaxPool2D(x *Var, size, stride, pad int) *Var {
 }
 
 // AvgPool2D returns the mean of every window of size×size values of the last
-// two dimensions. The windows do not overlap.
-func (t *Tape) AvgPool2D(x *Var, size int) *Var {
-	p, ok := t.pool("AvgPool2D", x, size, size, 0)
+// two dimensions. The windows are stride values apart. pad is the width of a
+// border of zeros around the input, at most half the size.
+func (t *Tape) AvgPool2D(x *Var, size, stride, pad int) *Var {
+	p, ok := t.pool("AvgPool2D", x, size, stride, pad)
 	if !ok {
 		return t.failed()
 	}

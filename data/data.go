@@ -111,8 +111,13 @@ type subset struct {
 	indices []int
 }
 
+var errNoSet = fmt.Errorf("%w: nil", ErrData)
+
 // Subset returns the samples of a data set with the given indices.
 func Subset(set Dataset, indices []int) (Dataset, error) {
+	if set == nil {
+		return nil, errNoSet
+	}
 	for _, i := range indices {
 		if i < 0 || i >= set.Len() {
 			return nil, fmt.Errorf("%w: no sample %d of %d", ErrData, i, set.Len())
@@ -138,6 +143,9 @@ func (s *subset) Batch(indices []int) (Batch, error) {
 // and validation. ratio is the share of the second part; both parts get at
 // least one sample. A nil rng uses a randomly seeded source.
 func Split(set Dataset, ratio float64, rng *rand.Rand) (first, second Dataset, err error) {
+	if set == nil {
+		return nil, nil, errNoSet
+	}
 	n := set.Len()
 	if n < 2 || !(ratio > 0 && ratio < 1) {
 		return nil, nil, fmt.Errorf("%w: cannot split %d samples with ratio %v", ErrData, n, ratio)

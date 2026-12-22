@@ -73,6 +73,9 @@ func (w *windows) Batch(indices []int) (Batch, error) {
 // than the training data. ratio is the share of the second part; both parts
 // get at least one sample.
 func Cut(set Dataset, ratio float64) (first, second Dataset, err error) {
+	if set == nil {
+		return nil, nil, errNoSet
+	}
 	n := set.Len()
 	if n < 2 || !(ratio > 0 && ratio < 1) {
 		return nil, nil, fmt.Errorf("%w: cannot cut %d samples with ratio %v", ErrData, n, ratio)

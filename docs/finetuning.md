@@ -49,7 +49,7 @@ Measured on an Apple M4, plain Go and with `GOEXPERIMENT=simd`:
 
 With `CacheFrozen`, only the first pass over the photos takes time: ten epochs with 244 photos took 12 seconds instead of more than two minutes, with exactly the same result. It works if the samples are the same in every epoch, so not together with random changes from `data.Apply`.
 
-`data.Load` keeps 0.6 MB per image in memory and saves reading the files again.
+`data.InMemory` keeps 0.6 MB per image in memory and saves reading the files again.
 
 ### Accuracy on real photos
 

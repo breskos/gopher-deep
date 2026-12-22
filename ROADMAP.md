@@ -17,7 +17,7 @@ Until v1.0.0 minor versions may change the API; every breaking change is listed 
 | v0.5.0 | Attention and transformers | implemented |
 | v0.6.0 | Fine-tuning | implemented |
 | v0.7.0 | Small devices | implemented |
-| v1.0.0 | Stable API | planned |
+| v1.0.0 | Stable API | implemented |
 
 ## Design decisions
 
@@ -95,8 +95,10 @@ Details and work packages: [design of v0.1.0](docs/design/v0.1.md).
 
 ## v1.0.0 — Stable API
 
-- API freeze with semantic-versioning guarantees
+- Review of the whole API; names, arguments and errors are consistent
+- Guarantees for programs and model files, checked by tests; see [compatibility](docs/compatibility.md)
 - Complete documentation and guides
+- First release: a public repository and the tag v1.0.0 — open
 
 ## Quality
 

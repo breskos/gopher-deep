@@ -1,6 +1,36 @@
 # Change Log
 All notable changes to this project will be documented in this file.
 
+## [1.0.0] unreleased
+
+A stable API. See [docs/compatibility.md](docs/compatibility.md) for what is guaranteed.
+
+### Changed
+These changes break programs written for the development versions:
+
+| Before | Now |
+| --- | --- |
+| `data.Load(set)` | `data.InMemory(set)` |
+| `data.LoadMNIST(images, labels)` | `data.MNIST(images, labels)` |
+| `models.LanguageModel(entries, 64, 4, 2)` | `models.LanguageModel(entries, models.TransformerConfig{Width: 64, Heads: 4, Blocks: 2})` |
+| `models.TextTransformer(entries, classes, 64, 4, 2)` | `models.TextTransformer(entries, classes, models.TransformerConfig{...})` |
+| `tape.AvgPool2D(x, size)` | `tape.AvgPool2D(x, size, stride, pad)`, like `MaxPool2D` |
+| `tape.Scale(x, factor)` and `data.Normalize` with `float32` | `float64`, like all other single numbers |
+
+Mistakes that were ignored are now errors:
+- negative, infinite or NaN numbers in `nn.FitConfig`
+- the same label twice in `nn.Config`; `Scores` lost one of them
+- `NoBias` for pooling layers, and `Normalize` with invalid numbers
+- settings in a model file that this version does not know
+
+`Fit`, `Evaluate`, `Generate`, `Split`, `Cut` and `Subset` return an error for a missing network or data set instead of a panic. `grad.Training(nil)` uses a random seed; before, it turned training off.
+
+### Added
+- **`models`:** `TransformerConfig` with defaults and a setting for dropout.
+- **`nn`:** `AvgPool` takes `Stride` and `Padding`; `Predictor.Scores`.
+- **`persist`:** `WriteWeights`, `ReadWeights` and `ReadPretrained` for storage other than files.
+- Tests that guard the exported names and load model files with every type of layer.
+
 ## [0.7.0] unreleased
 
 Small devices. See [docs/small-devices.md](docs/small-devices.md).

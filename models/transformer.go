@@ -1,6 +1,7 @@
 package models
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -21,26 +22,43 @@ func TransformerBlock(width, heads int, dropout float64, opts ...nn.AttentionOpt
 	)
 }
 
-// TextTransformer returns a small transformer encoder that classifies texts of
-// token numbers. entries is the size of the vocabulary; width must be a
-// multiple of heads. Without pretrained weights it needs more data than TextCNN.
-func TextTransformer(entries, classes, width, heads, blocks int) []nn.Layer {
-	layers := []nn.Layer{nn.Embedding(entries, width), nn.Positions()}
-	for range blocks {
-		layers = append(layers, TransformerBlock(width, heads, 0.1))
+// TransformerConfig sets the size of a transformer. The zero value of every
+// field selects its default.
+type TransformerConfig struct {
+	// Width is the number of values per step, a multiple of Heads. Default 64.
+	Width int
+	// Heads is the number of independent parts of the attention. Default 4.
+	Heads int
+	// Blocks is the number of transformer blocks. Default 2.
+	Blocks int
+	// Dropout is the share of values that is dropped in training. Default 0.1;
+	// a negative value turns it off.
+	Dropout float64
+}
+
+// layers returns an embedding, positions and the blocks.
+func (c TransformerConfig) layers(entries int, opts ...nn.AttentionOption) []nn.Layer {
+	c.Width, c.Heads, c.Blocks = cmp.Or(c.Width, 64), cmp.Or(c.Heads, 4), cmp.Or(c.Blocks, 2)
+	c.Dropout = max(cmp.Or(c.Dropout, 0.1), 0)
+	layers := []nn.Layer{nn.Embedding(entries, c.Width), nn.Positions()}
+	for range c.Blocks {
+		layers = append(layers, TransformerBlock(c.Width, c.Heads, c.Dropout, opts...))
 	}
-	return append(layers, nn.LayerNorm(), nn.MeanSteps(), nn.Dense(classes))
+	return append(layers, nn.LayerNorm())
+}
+
+// TextTransformer returns a small transformer encoder that classifies texts of
+// token numbers. entries is the size of the vocabulary. Without pretrained
+// weights it needs more data than TextCNN.
+func TextTransformer(entries, classes int, cfg TransformerConfig) []nn.Layer {
+	return append(cfg.layers(entries), nn.MeanSteps(), nn.Dense(classes))
 }
 
 // LanguageModel returns a small transformer that predicts the next token after
 // every step. Train it with data.NextTokens and write texts with Generate.
-// width must be a multiple of heads.
-func LanguageModel(entries, width, heads, blocks int) []nn.Layer {
-	layers := []nn.Layer{nn.Embedding(entries, width), nn.Positions()}
-	for range blocks {
-		layers = append(layers, TransformerBlock(width, heads, 0.1, nn.Causal()))
-	}
-	return append(layers, nn.LayerNorm(), nn.Dense(entries))
+// entries is the size of the vocabulary.
+func LanguageModel(entries int, cfg TransformerConfig) []nn.Layer {
+	return append(cfg.layers(entries, nn.Causal()), nn.Dense(entries))
 }
 
 // GenerateConfig controls Generate.
@@ -61,6 +79,9 @@ type GenerateConfig struct {
 // LanguageModel and returns only the new tokens. Tokens 0 and 1, which stand
 // for padding and unknown tokens in a data.Vocabulary, are never generated.
 func Generate(net *nn.Network, prompt []int, cfg GenerateConfig) ([]int, error) {
+	if net == nil {
+		return nil, errors.New("models: Generate needs a network, not nil")
+	}
 	in, out := net.Input(), net.Output()
 	if len(in) != 1 || len(out) != 2 || out[0] != in[0] || out[1] < 3 {
 		return nil, fmt.Errorf("models: Generate needs a language model, not a network from %v to %v", in, out)

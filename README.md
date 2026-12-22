@@ -4,7 +4,7 @@
 
 Train and fine-tune small deep learning models in pure Go: no cgo, no GPU, no dependencies outside the standard library, embeddable in any Go service.
 
-> **Status: in development.** Images, time series, texts and small transformers work and are tested. There is no release yet, and the API can still change. See the [roadmap](ROADMAP.md).
+> **Status: in development.** Images, time series, texts and small transformers work and are tested. The API is meant to stay as it is, but there is no release yet. See the [roadmap](ROADMAP.md) and what v1 [guarantees](docs/compatibility.md).
 
 - **Easy to use:** describe the layers, call `Fit`, call `Classify`. Input sizes are inferred, and shape mistakes are reported when the network is created, not in the middle of training.
 - **Open for your own architectures:** automatic differentiation is a public package, so custom blocks need only a forward pass.
@@ -76,7 +76,7 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 | Run on small devices | `persist.SaveCompact`, `persist.ReadNetwork` | [Small devices](docs/small-devices.md) | [embedded](examples/embedded) |
 | Build something new | `nn.Layer`, `grad` | [Layers](docs/layers.md), [gradients](docs/grad.md) | [custom-layer](examples/custom-layer) |
 
-More guides: [saving and loading](docs/persist.md), [performance](docs/performance.md), [comparison with PyTorch](docs/pytorch.md).
+More guides: [saving and loading](docs/persist.md), [performance](docs/performance.md), [comparison with PyTorch](docs/pytorch.md), [compatibility](docs/compatibility.md).
 
 ## Packages
 

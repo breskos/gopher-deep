@@ -1,13 +1,14 @@
 package nn
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/breskos/gopher-deep/grad"
 )
 
-// ConvOption changes the defaults of Conv, Conv1D and MaxPool.
+// ConvOption changes the defaults of Conv, Conv1D, MaxPool and AvgPool.
 type ConvOption func(*conv)
 
 // Stride moves the filters or windows by n pixels, which divides width and
@@ -17,7 +18,7 @@ func Stride(n int) ConvOption { return func(c *conv) { c.stride = n } }
 
 // Padding sets the width of the border around the image. The default for
 // filters is (size-1)/2, so that those of odd size keep width and height, and
-// zero for MaxPool.
+// zero for pooling.
 func Padding(n int) ConvOption { return func(c *conv) { c.pad = n } }
 
 // NoBias leaves out the bias, which is redundant before BatchNorm.
@@ -92,6 +93,7 @@ func errImage(in []int) error {
 type pool struct {
 	size, stride, pad int
 	max               bool
+	noBias            bool // reported by Build, because pooling has no bias
 }
 
 // MaxPool returns a layer that keeps the largest of every size×size values,
@@ -102,16 +104,24 @@ func MaxPool(size int, opts ...ConvOption) Layer {
 	for _, o := range opts {
 		o(&c)
 	}
-	return pool{size, c.stride, c.pad, true}
+	return pool{size, c.stride, c.pad, true, c.noBias}
 }
 
 // AvgPool returns a layer that computes the mean of every size×size values,
-// which divides width and height by size.
-func AvgPool(size int) Layer { return pool{size, size, 0, false} }
+// which divides width and height by size. It takes the options of MaxPool;
+// Padding adds a border of zeros.
+func AvgPool(size int, opts ...ConvOption) Layer {
+	p := MaxPool(size, opts...).(pool)
+	p.max = false
+	return p
+}
 
 func (p pool) Build(_ *Builder, in []int) ([]int, error) {
 	if len(in) != 3 {
 		return nil, errImage(in)
+	}
+	if p.noBias {
+		return nil, errors.New("NoBias is an option for convolutions, pooling has no bias")
 	}
 	if p.size < 1 || p.stride < 1 || p.pad < 0 || p.pad > p.size/2 || min(in[1], in[2])+2*p.pad < p.size {
 		return nil, fmt.Errorf("invalid window size %d with stride %d and padding %d", p.size, p.stride, p.pad)
@@ -123,14 +133,14 @@ func (p pool) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 	if p.max {
 		return t.MaxPool2D(x, p.size, p.stride, p.pad)
 	}
-	return t.AvgPool2D(x, p.size)
+	return t.AvgPool2D(x, p.size, p.stride, p.pad)
 }
 
 func (p pool) spec() spec {
-	if !p.max {
-		return spec{Type: "avgpool", Size: p.size}
+	s := spec{Type: "avgpool", Size: p.size, Pad: p.pad}
+	if p.max {
+		s.Type = "maxpool"
 	}
-	s := spec{Type: "maxpool", Size: p.size, Pad: p.pad}
 	if p.stride != p.size {
 		s.Stride = p.stride
 	}
@@ -168,8 +178,13 @@ func (n normalize) Build(_ *Builder, in []int) ([]int, error) {
 		return nil, fmt.Errorf("%d mean values and %d deviations for %d channels", len(n.mean), len(n.deviation), in[0])
 	}
 	for _, d := range n.deviation {
-		if !(d > 0) {
+		if !(d > 0) || !finite(float64(d)) {
 			return nil, fmt.Errorf("deviations must be positive, got %v", d)
+		}
+	}
+	for _, m := range n.mean {
+		if !finite(float64(m)) {
+			return nil, fmt.Errorf("invalid mean %v", m)
 		}
 	}
 	return in, nil
