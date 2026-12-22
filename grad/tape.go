@@ -240,11 +240,11 @@ func (t *Tape) ready(op string, inputs ...*Var) bool {
 // failed is the result of operations on a failed tape.
 func (t *Tape) failed() *Var { return &Var{tape: t, run: t.run} }
 
-// record adds the gradient step of an operation if y needs a gradient.
+// record adds the gradient step of an operation with the result y. Operations
+// return before they create the step if y needs no gradient, so predictions do
+// not allocate.
 func (t *Tape) record(y *Var, back func()) *Var {
-	if y.grad != nil {
-		t.back = append(t.back, back)
-	}
+	t.back = append(t.back, back)
 	return y
 }
 

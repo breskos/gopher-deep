@@ -24,6 +24,9 @@ func (t *Tape) binary(op string, a, b *Var, forward func(y, a, b []float32), bac
 	}
 	y := t.result(a.shape, a, b)
 	forward(y.data, a.data, b.data)
+	if y.grad == nil {
+		return y
+	}
 	return t.record(y, func() { back(a.grad, b.grad, y.grad, a.data, b.data, y.data) })
 }
 
@@ -56,6 +59,9 @@ func (t *Tape) Scale(x *Var, factor float32) *Var {
 	}
 	y := t.result(x.shape, x)
 	kernels.Axpy(factor, x.data, y.data)
+	if y.grad == nil {
+		return y
+	}
 	return t.record(y, func() { kernels.Axpy(factor, y.grad, x.grad) })
 }
 
@@ -80,6 +86,9 @@ func (t *Tape) MatMul(a, b *Var) *Var {
 	y := t.result(append(slices.Clone(a.shape[:da-1]), n), a, b)
 	for i := range batch {
 		kernels.MatMul(part(y.data, i, m*n), part(a.data, i, m*k), part(b.data, i, k*n), m, k, n)
+	}
+	if y.grad == nil {
+		return y
 	}
 	return t.record(y, func() {
 		for i := range batch {
@@ -216,6 +225,9 @@ func (t *Tape) reduce(op string, x *Var, factor float64) *Var {
 	}
 	y := t.result(nil, x)
 	y.data[0] = float32(kernels.Sum(x.data) * factor)
+	if y.grad == nil {
+		return y
+	}
 	return t.record(y, func() {
 		g := float32(float64(y.grad[0]) * factor)
 		for i := range x.grad {

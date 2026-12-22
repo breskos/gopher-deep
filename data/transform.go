@@ -1,0 +1,125 @@
+package data
+
+import (
+	"fmt"
+	"math/rand/v2"
+
+	"github.com/breskos/gopher-deep/tensor"
+)
+
+// Transform changes one sample in place. rng is the source of random changes.
+type Transform func(rng *rand.Rand, x *tensor.Tensor)
+
+type transformed struct {
+	set Dataset
+	rng *rand.Rand
+	f   []Transform
+}
+
+// Apply returns a data set whose samples go through the transforms every time
+// they are read. Random changes of the training images, called augmentation,
+// give the network new variants in every epoch and reduce overfitting. Do not
+// use random changes for validation data. A nil rng uses a randomly seeded
+// source.
+func Apply(set Dataset, rng *rand.Rand, transforms ...Transform) Dataset {
+	if rng == nil {
+		rng = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	}
+	return &transformed{set: set, rng: rng, f: transforms}
+}
+
+func (t *transformed) Len() int { return t.set.Len() }
+
+func (t *transformed) Batch(indices []int) (Batch, error) {
+	b, err := t.set.Batch(indices)
+	if err != nil {
+		return b, err
+	}
+	b.X = b.X.Clone()
+	for i := range b.X.Dim(0) {
+		x, err := b.X.Row(i)
+		if err != nil {
+			return b, err
+		}
+		for _, f := range t.f {
+			f(t.rng, x)
+		}
+	}
+	return b, nil
+}
+
+// Normalize subtracts mean from every value and divides it by deviation.
+func Normalize(mean, deviation float32) Transform {
+	return func(_ *rand.Rand, x *tensor.Tensor) {
+		for i, v := range x.Data() {
+			x.Data()[i] = (v - mean) / deviation
+		}
+	}
+}
+
+// Flip mirrors half of the images from left to right. Do not use it if the
+// direction matters, for example for digits.
+func Flip() Transform {
+	return func(rng *rand.Rand, x *tensor.Tensor) {
+		w := x.Dim(-1)
+		if w == 0 || rng.IntN(2) == 0 {
+			return
+		}
+		for o := 0; o < x.Len(); o += w {
+			row := x.Data()[o : o+w]
+			for i, j := 0, w-1; i < j; i, j = i+1, j-1 {
+				row[i], row[j] = row[j], row[i]
+			}
+		}
+	}
+}
+
+// Shift moves every image by up to n pixels in each direction and fills the
+// border with zeros.
+func Shift(n int) Transform {
+	return func(rng *rand.Rand, x *tensor.Tensor) {
+		h, w := x.Dim(-2), x.Dim(-1)
+		if n <= 0 || h == 0 {
+			return
+		}
+		dy, dx := rng.IntN(2*n+1)-n, rng.IntN(2*n+1)-n
+		plane := make([]float32, h*w)
+		for o := 0; o < x.Len(); o += h * w {
+			dst := x.Data()[o : o+h*w]
+			copy(plane, dst)
+			clear(dst)
+			for y := max(0, dy); y < min(h, h+dy); y++ {
+				for i := max(0, dx); i < min(w, w+dx); i++ {
+					dst[y*w+i] = plane[(y-dy)*w+i-dx]
+				}
+			}
+		}
+	}
+}
+
+// Noise adds random values from a normal distribution.
+func Noise(deviation float64) Transform {
+	return func(rng *rand.Rand, x *tensor.Tensor) {
+		for i := range x.Data() {
+			x.Data()[i] += float32(rng.NormFloat64() * deviation)
+		}
+	}
+}
+
+// Load reads all samples of a data set into memory. It speeds up training on
+// data that is read from disk. Call it before Apply, or random changes happen
+// only once.
+func Load(set Dataset) (Dataset, error) {
+	all := make([]int, set.Len())
+	for i := range all {
+		all[i] = i
+	}
+	b, err := set.Batch(all)
+	if err != nil {
+		return nil, fmt.Errorf("data: load: %w", err)
+	}
+	if b.Y != nil {
+		return Regression(b.X, b.Y)
+	}
+	return Classification(b.X, b.Classes)
+}

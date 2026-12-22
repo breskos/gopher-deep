@@ -11,7 +11,7 @@ Until v1.0.0 minor versions may change the API; every breaking change is listed 
 | Version | Theme | Status |
 | --- | --- | --- |
 | v0.1.0 | Foundation | implemented |
-| v0.2.0 | Images | planned |
+| v0.2.0 | Images | implemented |
 | v0.3.0 | Performance | planned |
 | v0.4.0 | Sequences | planned |
 | v0.5.0 | Attention and transformers | planned |
@@ -56,7 +56,7 @@ Details and work packages: [design of v0.1.0](docs/design/v0.1.md).
 - 2D convolution, max and average pooling, batch normalization, residual blocks
 - `data`: image folders, the MNIST file format, shuffled batches, flips, crops and normalization
 - `models`: a small CNN and a small ResNet
-- Example: handwritten digits from download to prediction
+- Example: digits, generated or from MNIST
 
 ## v0.3.0 — Performance
 

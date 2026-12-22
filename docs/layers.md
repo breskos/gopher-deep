@@ -13,6 +13,8 @@ nn: layer 2 (dense): input [128]: outputs must be positive, got 0
 | `Dropout(rate)` | Drops random values during training to reduce overfitting |
 | `Flatten()` | Turns every sample into one row, for example between image layers and `Dense` |
 | `Sequential(layers...)` | Several layers as one |
+| `Conv`, `MaxPool`, `AvgPool`, `GlobalAvgPool` | For images, see [images](images.md) |
+| `BatchNorm()`, `Residual(layers...)` | For deep networks, see [images](images.md) |
 
 The last layer returns raw values. Do not add a softmax: the loss and `Scores` take care of it.
 

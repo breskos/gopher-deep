@@ -1,6 +1,18 @@
 # Change Log
 All notable changes to this project will be documented in this file.
 
+## [0.2.0] unreleased
+
+Images. See [docs/images.md](docs/images.md).
+
+### Added
+- **`nn`:** `Conv`, `MaxPool`, `AvgPool`, `GlobalAvgPool`, `BatchNorm` and `Residual` layers.
+- **`models`:** `CNN` and `ResNet`.
+- **`data`:** `ImageFolder`, `LoadMNIST`, `ReadImage` and `FromImage`; `Apply` with `Flip`, `Shift`, `Noise` and `Normalize`; `Load` keeps a data set in memory.
+- **`grad`:** `Conv2D`, `MaxPool2D`, `AvgPool2D`, `MeanLast` and `BatchNorm`.
+- Quality tests on generated digits: 98.9 % with the CNN, 99.8 % with the ResNet.
+- Example: digits.
+
 ## [0.1.0] unreleased
 
 Foundation: define, train, save, load and run dense networks. See [docs/training.md](docs/training.md).

@@ -16,6 +16,9 @@ func (t *Tape) softmax(op string, x *Var, forward func(y, x []float32, n int), b
 	}
 	y := t.result(x.shape, x)
 	forward(y.data, x.data, n)
+	if y.grad == nil {
+		return y
+	}
 	return t.record(y, func() { back(x.grad, y.grad, y.data, n) })
 }
 
@@ -47,6 +50,9 @@ func (t *Tape) CrossEntropy(x *Var, classes []int) *Var {
 	}
 	y := t.result(nil, x)
 	y.data[0] = float32(kernels.CrossEntropy(x.data, classes, n))
+	if y.grad == nil {
+		return y
+	}
 	return t.record(y, func() { kernels.CrossEntropyGrad(x.grad, y.grad[0], x.data, classes, n) })
 }
 
@@ -61,5 +67,8 @@ func (t *Tape) MSE(x, want *Var) *Var {
 	}
 	y := t.result(nil, x, want)
 	y.data[0] = float32(kernels.MSE(x.data, want.data))
+	if y.grad == nil {
+		return y
+	}
 	return t.record(y, func() { kernels.MSEGrad(x.grad, want.grad, y.grad[0], x.data, want.data) })
 }

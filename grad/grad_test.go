@@ -103,7 +103,71 @@ func TestOperations(t *testing.T) {
 	checkOp(t, "LogSoftmax", func(tp *Tape, v vars) *Var { return tp.LogSoftmax(v[0]) }, p(2, 3))
 	checkOp(t, "CrossEntropy", func(tp *Tape, v vars) *Var { return tp.CrossEntropy(v[0], []int{2, -1, 0}) }, p(3, 4))
 	checkOp(t, "MSE", func(tp *Tape, v vars) *Var { return tp.MSE(v[0], v[1]) }, p(2, 3), p(2, 3))
+	checkOp(t, "Conv2D", func(tp *Tape, v vars) *Var { return tp.Conv2D(v[0], v[1], v[2], 1, 1) }, p(2, 2, 4, 5), p(3, 2, 3, 3), p(3))
+	checkOp(t, "Conv2D without bias", func(tp *Tape, v vars) *Var { return tp.Conv2D(v[0], v[1], nil, 2, 0) }, p(2, 1, 5, 5), p(2, 1, 3, 3))
+	checkOp(t, "AvgPool2D", func(tp *Tape, v vars) *Var { return tp.AvgPool2D(v[0], 2) }, p(2, 1, 4, 5))
+	checkOp(t, "MeanLast", func(tp *Tape, v vars) *Var { return tp.MeanLast(v[0], 2) }, p(2, 2, 2, 3))
+	mean, variance := pos(2), pos(2)
+	checkOp(t, "BatchNorm", func(tp *Tape, v vars) *Var { return tp.BatchNorm(v[0], v[1], v[2], mean, variance, 0.1) }, p(3, 2, 2), p(2), p(2))
 	checkOp(t, "value used twice", func(tp *Tape, v vars) *Var { return tp.Mul(tp.Tanh(v[0]), v[0]) }, p(5))
+}
+
+func tensorOf(shape ...int) *tensor.Tensor {
+	x, err := tensor.New(shape...)
+	if err != nil {
+		panic(err)
+	}
+	return x
+}
+
+func TestMaxPool2D(t *testing.T) {
+	x := tensorOf(1, 1, 2, 5)
+	copy(x.Data(), []float32{1, 5, 2, 0, 9, 3, 4, 7, 6, 9})
+	p := NewParam("x", x)
+	tp := NewTape()
+	y := tp.MaxPool2D(tp.Param(p), 2)
+	if err := tp.Backward(tp.Sum(y)); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(y.Data(), []float32{5, 7}) || !slices.Equal(p.Grad.Data(), []float32{0, 1, 0, 0, 0, 0, 0, 1, 0, 0}) {
+		t.Errorf("%v %v", y.Data(), p.Grad.Data())
+	}
+}
+
+func TestBatchNormTraining(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 8))
+	x, gain, shift := param(t, rng, 8, 2, 3), NewParam("g", tensorOf(2)), NewParam("s", tensorOf(2))
+	gain.Value.Data()[0], gain.Value.Data()[1] = 1, 1
+	mean, variance := NewParam("m", tensorOf(2)), NewParam("v", tensorOf(2))
+	run := func(x *Param) []float32 {
+		tp := NewTape(Training(rng))
+		y := tp.BatchNorm(tp.Param(x), tp.Param(gain), tp.Param(shift), mean, variance, 0.5)
+		if err := tp.Backward(tp.Mean(tp.Mul(y, y))); err != nil {
+			t.Fatal(err)
+		}
+		return y.Data()
+	}
+	var sum, squares float64
+	for _, v := range run(x) {
+		sum += float64(v)
+		squares += float64(v) * float64(v)
+	}
+	if math.Abs(sum) > 1e-4 || math.Abs(squares/48-1) > 1e-3 {
+		t.Errorf("mean %g, variance %g", sum/48, squares/48)
+	}
+	before := slices.Clone(variance.Value.Data())
+	if before[0] == 0 {
+		t.Error("the running variance was not updated")
+	}
+	x.Value.Data()[0] = float32(math.NaN())
+	run(x)
+	if !slices.Equal(before, variance.Value.Data()) {
+		t.Errorf("a NaN changed the running variance: %v", variance.Value.Data())
+	}
+	run(param(t, rng, 1, 2)) // a single value per channel has no variance
+	if !slices.Equal(before, variance.Value.Data()) {
+		t.Errorf("a single value changed the running variance: %v", variance.Value.Data())
+	}
 }
 
 func TestErrors(t *testing.T) {
@@ -130,6 +194,17 @@ func TestErrors(t *testing.T) {
 		{"CrossEntropy", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.CrossEntropy(a, []int{1}) }},
 		{"CrossEntropy", ErrValue, func(tp *Tape, a, _ *Var) *Var { return tp.CrossEntropy(a, []int{0, 1, 2, 3}) }},
 		{"MSE", ErrShape, func(tp *Tape, a, b *Var) *Var { return tp.MSE(a, b) }},
+		{"Conv2D", ErrShape, func(tp *Tape, a, b *Var) *Var { return tp.Conv2D(a, b, nil, 1, 0) }},
+		{"Conv2D", ErrValue, func(tp *Tape, a, b *Var) *Var { return tp.Conv2D(a, b, nil, 0, 0) }},
+		{"Conv2D", ErrShape, func(tp *Tape, a, b *Var) *Var {
+			return tp.Conv2D(tp.Reshape(a, 1, 1, 4, 3), tp.Reshape(b, 10, 1, 1, 1), a, 1, 0)
+		}},
+		{"MaxPool2D", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.MaxPool2D(a, 2) }},
+		{"AvgPool2D", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.AvgPool2D(tp.Reshape(a, 1, 4, 3), 4) }},
+		{"MeanLast", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.MeanLast(a, 2) }},
+		{"BatchNorm", ErrShape, func(tp *Tape, a, b *Var) *Var {
+			return tp.BatchNorm(a, b, b, NewParam("", tensorOf(2)), NewParam("", tensorOf(2)), 0.1)
+		}},
 		{"Const", ErrValue, func(tp *Tape, _, _ *Var) *Var { return tp.Const(nil) }},
 		{"Param", ErrValue, func(tp *Tape, _, _ *Var) *Var { return tp.Param(nil) }},
 		{"Add", ErrVar, func(tp *Tape, a, _ *Var) *Var { return tp.Add(a, nil) }},
@@ -145,6 +220,8 @@ func TestErrors(t *testing.T) {
 		y := tp.Reshape(tp.Scale(tp.Linear(tp.MatMul(bad, tp.Param(b)), bad, nil), 2), 3)
 		y = tp.Dropout(tp.Softmax(tp.Tanh(tp.Add(y, tp.Param(nil)))), 0.5)
 		l := tp.Add(tp.Add(tp.CrossEntropy(y, nil), tp.MSE(y, y)), tp.Add(tp.Mean(y), tp.Sum(tp.Const(nil))))
+		tp.MaxPool2D(tp.AvgPool2D(tp.MeanLast(tp.Conv2D(y, y, y, 1, 0), 1), 1), 1)
+		tp.BatchNorm(y, y, y, nil, nil, 0.1)
 		err := tp.Backward(l)
 		if !errors.Is(err, c.want) || !strings.HasPrefix(err.Error(), "grad: "+c.name+": ") {
 			t.Errorf("%s: got %v, want %v", c.name, err, c.want)

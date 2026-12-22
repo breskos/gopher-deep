@@ -19,6 +19,10 @@ type spec struct {
 	Type   string  `json:"type"`
 	Size   int     `json:"size,omitempty"`
 	Rate   float64 `json:"rate,omitempty"`
+	Kernel int     `json:"kernel,omitempty"`
+	Stride int     `json:"stride,omitempty"`
+	Pad    int     `json:"pad,omitempty"`
+	NoBias bool    `json:"no_bias,omitempty"`
 	Layers []spec  `json:"layers,omitempty"`
 }
 
@@ -79,6 +83,22 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 			out[i] = Dropout(s.Rate)
 		case "flatten":
 			out[i] = Flatten()
+		case "conv":
+			opts := []ConvOption{Stride(s.Stride), Padding(s.Pad)}
+			if s.NoBias {
+				opts = append(opts, NoBias())
+			}
+			out[i] = Conv(s.Size, s.Kernel, opts...)
+		case "maxpool":
+			out[i] = MaxPool(s.Size)
+		case "avgpool":
+			out[i] = AvgPool(s.Size)
+		case "globalavgpool":
+			out[i] = GlobalAvgPool()
+		case "batchnorm":
+			out[i] = BatchNorm()
+		case "residual":
+			out[i] = Residual(inner...)
 		case "sequential":
 			out[i] = Sequential(inner...)
 		default:
