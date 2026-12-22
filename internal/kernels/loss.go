@@ -19,9 +19,20 @@ func logSumExp[T Float](row []T) (top, rest float64) {
 // Softmax turns every row of n values into probabilities.
 func Softmax[T Float](y, x []T, n int) {
 	for o := 0; o < len(x); o += n {
-		top, rest := logSumExp(x[o : o+n])
-		for i, v := range x[o : o+n] {
-			y[o+i] = T(math.Exp(float64(v) - top - rest))
+		in, out := x[o:o+n], y[o:o+n]
+		top := in[0]
+		for _, v := range in[1:] {
+			top = max(top, v)
+		}
+		var s float64
+		for i, v := range in {
+			e := math.Exp(float64(v) - float64(top))
+			s += e
+			out[i] = T(e)
+		}
+		inv := T(1 / s)
+		for i := range out {
+			out[i] *= inv
 		}
 	}
 }

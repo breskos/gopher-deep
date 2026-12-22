@@ -5,13 +5,21 @@ package kernels
 //	MatMulT: c += a·bᵀ, dot products of long rows
 //	MatMul:  c += a·b,  many short sums side by side
 //
-// MatMul also has a vector version for float32, which is used in builds with
-// GOEXPERIMENT=simd. For MatMulT it would hardly be faster: package simd has no
-// instruction to add up the lanes of a vector yet.
+// Both have a vector version for float32, which is used in builds with
+// GOEXPERIMENT=simd.
 //
 // In both, a value depends only on its own row of a, not on the other rows.
 // Splitting the rows of a among several goroutines, or adding samples to a
 // batch, therefore does not change a single bit of the result.
+
+// blockK is the number of steps along k that are added up before the sum goes
+// to c. The part of b that a tile needs then stays in the fastest cache.
+const blockK = 256
+
+// worthPacking reports whether it pays to copy the columns of b that a tile
+// needs into one piece of memory: b does not fit in the fastest cache, and
+// enough rows of a use the copy.
+func worthPacking(m, k, n int) bool { return m >= 16 && min(k, blockK)*n > 1<<16 }
 
 // asFloat32 returns the slices as []float32 if that is their type.
 func asFloat32[T Float](c, a, b []T) (c32, a32, b32 []float32, ok bool) {
@@ -24,6 +32,11 @@ func asFloat32[T Float](c, a, b []T) (c32, a32, b32 []float32, ok bool) {
 
 // MatMulT computes c += a·bᵀ, where a is m×k, b is n×k and c is m×n.
 func MatMulT[T Float](c, a, b []T, m, n, k int) {
+	if SIMD {
+		if c, a, b, ok := asFloat32(c, a, b); ok && matMulT32(c, a, b, m, n, k) {
+			return
+		}
+	}
 	a, b, c = a[:m*k], b[:n*k], c[:m*n]
 	i := 0
 	for ; i+4 <= m; i += 4 {
@@ -142,32 +155,40 @@ func MatMul[T Float](c, a, b []T, m, k, n int) {
 		}
 	}
 	a, b, c = a[:m*k], b[:k*n], c[:m*n]
-	i := 0
-	for ; i+4 <= m; i += 4 {
-		a0, a1, a2, a3 := a[i*k:(i+1)*k], a[(i+1)*k:(i+2)*k], a[(i+2)*k:(i+3)*k], a[(i+3)*k:(i+4)*k]
-		c0, c1, c2, c3 := c[i*n:(i+1)*n], c[(i+1)*n:(i+2)*n], c[(i+2)*n:(i+3)*n], c[(i+3)*n:(i+4)*n]
-		for j := 0; j < n; j += 4 {
-			w := min(4, n-j)
-			if w == 4 {
-				panel4x4(c0[j:j+4], c1[j:j+4], c2[j:j+4], c3[j:j+4], a0, a1, a2, a3, b[j:], n)
-				continue
+	for p := 0; p < k; p += blockK {
+		matMulBlock(c, a, b[p*n:], m, k, n, p, min(p+blockK, k))
+	}
+}
+
+// matMulBlock adds the products of the columns from to to of a. b starts with
+// row from.
+func matMulBlock[T Float](c, a, b []T, m, k, n, from, to int) {
+	var packed []T
+	pack := worthPacking(m, k, n)
+	if pack {
+		packed = make([]T, 4*blockK) // stays on the stack
+	}
+	j := 0
+	for ; j+4 <= n; j += 4 {
+		cols, stride := b[j:], n
+		if pack {
+			for p := range to - from {
+				*(*[4]T)(packed[4*p:]) = [4]T(b[p*n+j:])
 			}
-			for ; j < n; j++ {
-				c0[j] += column(a0, b[j:], n)
-				c1[j] += column(a1, b[j:], n)
-				c2[j] += column(a2, b[j:], n)
-				c3[j] += column(a3, b[j:], n)
-			}
+			cols, stride = packed[:4*(to-from)], 4
+		}
+		i := 0
+		for ; i+4 <= m; i += 4 {
+			panel4x4(c[i*n+j:][:4], c[(i+1)*n+j:][:4], c[(i+2)*n+j:][:4], c[(i+3)*n+j:][:4],
+				a[i*k+from:i*k+to], a[(i+1)*k+from:(i+1)*k+to], a[(i+2)*k+from:(i+2)*k+to], a[(i+3)*k+from:(i+3)*k+to], cols, stride)
+		}
+		for ; i < m; i++ {
+			panel1x4(c[i*n+j:][:4], a[i*k+from:i*k+to], cols, stride)
 		}
 	}
-	for ; i < m; i++ {
-		ai, ci := a[i*k:(i+1)*k], c[i*n:(i+1)*n]
-		j := 0
-		for ; j+4 <= n; j += 4 {
-			panel1x4(ci[j:j+4], ai, b[j:], n)
-		}
-		for ; j < n; j++ {
-			ci[j] += column(ai, b[j:], n)
+	for ; j < n; j++ {
+		for i := range m {
+			c[i*n+j] += column(a[i*k+from:i*k+to], b[j:], n)
 		}
 	}
 }

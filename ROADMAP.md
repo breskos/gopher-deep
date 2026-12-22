@@ -98,6 +98,7 @@ Details and work packages: [design of v0.1.0](docs/design/v0.1.md).
 - Review of the whole API; names, arguments and errors are consistent
 - Guarantees for programs and model files, checked by tests; see [compatibility](docs/compatibility.md)
 - Complete documentation and guides
+- Use cases on real data in [gopher-deep-data](https://github.com/breskos/gopher-deep-data)
 - First release: a public repository and the tag v1.0.0 — open
 
 ## Quality

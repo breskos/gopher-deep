@@ -6,3 +6,5 @@ package kernels
 const SIMD = false
 
 func matMul32(_, _, _ []float32, _, _, _ int) {}
+
+func matMulT32(_, _, _ []float32, _, _, _ int) bool { return false }

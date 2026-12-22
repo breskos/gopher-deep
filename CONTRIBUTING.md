@@ -32,6 +32,12 @@ make bench   # benchmarks
 
 Quality tests train real networks and take longer; `go test -short ./...` skips them.
 
+The use cases need the data of [gopher-deep-data](https://github.com/breskos/gopher-deep-data) and take about two minutes. Run them after changes to layers, training or kernels:
+
+```
+GOPHER_DEEP_DATA=$PWD/../gopher-deep-data go test -v ./internal/usecases
+```
+
 ## The public API
 
 Since programs rely on it, a test fails if an exported name is added, changed or removed. If you add something on purpose, accept it with

@@ -29,6 +29,8 @@ Mistakes that were ignored are now errors:
 - **`models`:** `TransformerConfig` with defaults and a setting for dropout.
 - **`nn`:** `AvgPool` takes `Stride` and `Padding`; `Predictor.Scores`.
 - **`persist`:** `WriteWeights`, `ReadWeights` and `ReadPretrained` for storage other than files.
+- Seven use cases on real and generated data, compared with simple methods, in [gopher-deep-data](https://github.com/breskos/gopher-deep-data).
+- Large images are computed faster, and builds with SIMD are 3 to 10 % faster everywhere.
 - Tests that guard the exported names and load model files with every type of layer.
 
 ## [0.7.0] unreleased

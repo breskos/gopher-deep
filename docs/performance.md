@@ -15,12 +15,17 @@ One epoch over 60,000 images, the size of MNIST, takes about 6 seconds with the 
 go test -run='^$' -bench=. ./models ./internal/kernels
 ```
 
+## Compared with PyTorch
+
+On the same computer, small networks for images, time series, sensors and short texts train as fast as in PyTorch 2.8 on the CPU or up to 1.6 times faster. Large matrices are slower: a small transformer takes 3 times as long to train, and ResNet-18 takes 146 ms per photo on one core, 96 ms with SIMD, against 11 ms. All numbers are in [gopher-deep-data](https://github.com/breskos/gopher-deep-data#speed).
+
 ## What makes it fast
 
 - **Matrix kernels** compute tiles of 4×4 results. All multiply-add units of the CPU stay busy, and every loaded value is used four times: about 30 GFLOPS on one core in plain Go.
 - **Convolution as matrix multiplication:** the pixels under all filter positions are copied row by row into one matrix.
 - **All cores:** large operations are divided among goroutines in small portions, so slower cores do not hold up faster ones. Small networks gain little, because starting goroutines costs more than it saves.
 - **Reused memory:** a tape keeps its memory between batches. Predictions with a `Predictor` allocate nothing after the first call.
+- **Packed columns:** when a matrix does not fit in the fastest cache, as for photos, the values that a tile needs are copied into one piece of memory first.
 
 ## SIMD
 
