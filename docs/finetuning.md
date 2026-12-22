@@ -46,6 +46,23 @@ Measured on an Apple M4, plain Go and with `GOEXPERIMENT=simd`:
 
 An epoch with 1,000 photos takes about a minute for the last layer. `data.Load` keeps 0.6 MB per image in memory and saves reading the files again.
 
+### Accuracy on real photos
+
+Ants or bees? Measured on 153 test photos of the [data set of a PyTorch tutorial](https://docs.pytorch.org/tutorials/beginner/transfer_learning_tutorial.html), which has 244 training photos. Always guessing the more frequent class gives 54 %.
+
+| Network | Training photos | Accuracy (mean) | Range |
+| --- | ---: | ---: | --- |
+| ResNet-18, last layer trained | 5 per class | 80 % | 68–88 % |
+| | 10 per class | 85 % | 82–88 % |
+| | 20 per class | 90 % | 88–91 % |
+| | 50 per class | 93 % | 90–95 % |
+| | all 244 | 94 % | 93–96 % |
+| ResNet-18, all layers, 3 epochs | all 244 | 92 % | one run |
+| New `models.ResNet(2, 1, 16)`, 64×64 pixels | all 244 | 74 % | 72–75 % |
+| New `models.CNN(2)`, 64×64 pixels | all 244 | 71 % | 68–75 % |
+
+Five seeds for the last layer, three for the new networks. With few photos, the result depends a lot on which ones you choose. ImageNet contains ants and bees, so other subjects can be harder.
+
 The complete program is in [examples/photos](../examples/photos).
 
 ## Choose what to train

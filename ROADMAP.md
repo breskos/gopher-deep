@@ -83,7 +83,8 @@ Details and work packages: [design of v0.1.0](docs/design/v0.1.md).
 - Freeze layers, a learning rate per parameter, LoRA — implemented
 - Example: adapt a pretrained network to a small data set — implemented
 - `models.ResNet18` with public ImageNet weights — implemented
-- Comparison of its outputs with PyTorch, accuracy on a real data set — open
+- Accuracy on a real data set — measured, see [docs/finetuning.md](docs/finetuning.md)
+- Comparison of its outputs with PyTorch — open
 
 ## v0.7.0 — Small devices
 
