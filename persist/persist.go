@@ -10,7 +10,7 @@
 //
 // Loading validates everything it reads. A damaged or malicious file gives an
 // error; it neither crashes the program nor makes it allocate much more memory
-// than the size of the file.
+// than the size of the file, or four times that for int8 weights.
 package persist
 
 import (
@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/breskos/gopher-deep/internal/safetensors"
 	"github.com/breskos/gopher-deep/nn"
@@ -60,13 +61,18 @@ func SaveWeights(path string, n *nn.Network) error {
 	return save(path, func(w io.Writer) error { return write(w, n, map[string]string{}) })
 }
 
-func write(w io.Writer, n *nn.Network, metadata map[string]string) error {
+// header adds the entries that every file has.
+func header(metadata map[string]string) map[string]string {
 	metadata["format"], metadata["version"] = "gopher-deep", formatVersion
+	return metadata
+}
+
+func write(w io.Writer, n *nn.Network, metadata map[string]string) error {
 	var entries []safetensors.Entry
 	for _, p := range n.Params() {
 		entries = append(entries, safetensors.Entry{Name: p.Name, Shape: p.Value.Shape(), Data: p.Value.Data()})
 	}
-	return safetensors.Write(w, metadata, entries)
+	return safetensors.Write(w, header(metadata), entries)
 }
 
 // save writes a file under a temporary name and renames it at the end.
@@ -139,10 +145,25 @@ func restore(f *safetensors.File) (*nn.Network, error) {
 	if err != nil {
 		return nil, formatError(err)
 	}
-	if used != len(f.Tensors()) {
-		return nil, fmt.Errorf("%w: %d tensors, the network has %d", ErrFormat, len(f.Tensors()), used)
+	if have := count(f); used != have {
+		return nil, fmt.Errorf("%w: %d tensors, the network has %d", ErrFormat, have, used)
 	}
 	return n, nil
+}
+
+// count returns the number of parameters in a file, without the scales of int8
+// tensors.
+func count(f *safetensors.File) int {
+	n := 0
+	for _, t := range f.Tensors() {
+		if owner, ok := strings.CutSuffix(t.Name, scaleSuffix); ok {
+			if o, ok := f.Tensor(owner); ok && o.DType == "I8" {
+				continue
+			}
+		}
+		n++
+	}
+	return n
 }
 
 // values reads a tensor after checking its shape.
@@ -157,6 +178,11 @@ func values(f *safetensors.File, name string, shape []int) ([]float32, error) {
 	v, _, err := f.Float32(name)
 	if err != nil {
 		return nil, err
+	}
+	if t.DType == "I8" {
+		if err := scaled(f, t, v); err != nil {
+			return nil, err
+		}
 	}
 	for _, x := range v {
 		if math.IsNaN(float64(x)) || math.IsInf(float64(x), 0) {
@@ -176,8 +202,8 @@ func LoadWeights(path string, n *nn.Network) error {
 	}
 	defer f.Close()
 	params := n.Params()
-	if len(params) != len(f.Tensors()) {
-		return fmt.Errorf("%w: the file has %d tensors, the network %d", ErrMismatch, len(f.Tensors()), len(params))
+	if have := count(f); len(params) != have {
+		return fmt.Errorf("%w: the file has %d tensors, the network %d", ErrMismatch, have, len(params))
 	}
 	loaded := make([][]float32, len(params))
 	for i, p := range params {

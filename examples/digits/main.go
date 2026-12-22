@@ -24,11 +24,12 @@ func main() {
 	dir := flag.String("data", "", "folder with the four MNIST files (*.gz); empty uses generated digits")
 	out := flag.String("out", "digits.safetensors", "where to store the trained network")
 	epochs := flag.Int("epochs", 5, "passes over the training data")
+	compact := flag.Bool("compact", false, "store the weights as int8 for a smaller file")
 	flag.Parse()
 	// Ctrl-C ends the training cleanly.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	if err := run(ctx, *dir, *out, *epochs); err != nil {
+	if err := run(ctx, *dir, *out, *epochs, *compact); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -49,7 +50,7 @@ func load(dir string) (train, test data.Dataset, err error) {
 	return train, test, err
 }
 
-func run(ctx context.Context, dir, out string, epochs int) error {
+func run(ctx context.Context, dir, out string, epochs int, compact bool) error {
 	rng := rand.New(rand.NewPCG(1, 2))
 	all, test, err := load(dir)
 	if err != nil {
@@ -91,7 +92,11 @@ func run(ctx context.Context, dir, out string, epochs int) error {
 		return err
 	}
 	fmt.Printf("test accuracy %.2f %% on %d images\n", 100*e.Accuracy, e.Samples)
-	if err := persist.SaveNetwork(out, net); err != nil {
+	save := persist.SaveNetwork
+	if compact {
+		save = persist.SaveCompact
+	}
+	if err := save(out, net); err != nil {
 		return err
 	}
 

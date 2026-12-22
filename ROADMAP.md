@@ -16,7 +16,7 @@ Until v1.0.0 minor versions may change the API; every breaking change is listed 
 | v0.4.0 | Sequences | implemented |
 | v0.5.0 | Attention and transformers | implemented |
 | v0.6.0 | Fine-tuning | in progress |
-| v0.7.0 | Small devices | planned |
+| v0.7.0 | Small devices | implemented |
 | v1.0.0 | Stable API | planned |
 
 ## Design decisions
@@ -88,8 +88,10 @@ Details and work packages: [design of v0.1.0](docs/design/v0.1.md).
 
 ## v0.7.0 — Small devices
 
-- int8 quantization and a compact binary format
-- Inference on ARM, RISC-V and WebAssembly, tested in CI
+- Compact model files with int8 weights, almost four times smaller
+- Tests on ARM, RISC-V and WebAssembly in CI
+- Example: a program with an embedded network
+- Not planned for now: computing with int8. A prototype in plain Go was slower than float32; see [small devices](docs/small-devices.md).
 
 ## v1.0.0 — Stable API
 

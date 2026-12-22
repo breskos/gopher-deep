@@ -14,9 +14,18 @@ type Entry struct {
 	Name  string
 	Shape []int
 	Data  []float32
+	Int8  []int8 // written as I8 if Data is nil
 }
 
-// Write writes the tensors as F32, in the given order. The output depends only
+// size returns the number of values and the bytes that each of them needs.
+func (e Entry) size() (n, bytes int, dtype string) {
+	if e.Data == nil && e.Int8 != nil {
+		return len(e.Int8), 1, "I8"
+	}
+	return len(e.Data), 4, "F32"
+}
+
+// Write writes the tensors as F32 or I8, in the given order. The output depends only
 // on the arguments, so equal models give equal files.
 func Write(w io.Writer, metadata map[string]string, entries []Entry) error {
 	type info struct {
@@ -37,15 +46,16 @@ func Write(w io.Writer, metadata map[string]string, entries []Entry) error {
 		for _, d := range e.Shape {
 			n *= d
 		}
-		if n != len(e.Data) {
-			return fmt.Errorf("safetensors: tensor %q: shape %v and %d values", e.Name, e.Shape, len(e.Data))
+		values, bytes, dtype := e.size()
+		if n != values {
+			return fmt.Errorf("safetensors: tensor %q: shape %v and %d values", e.Name, e.Shape, values)
 		}
 		shape := e.Shape
 		if shape == nil {
 			shape = []int{}
 		}
-		head[e.Name] = info{"F32", shape, [2]int{offset, offset + 4*n}}
-		offset += 4 * n
+		head[e.Name] = info{dtype, shape, [2]int{offset, offset + bytes*n}}
+		offset += bytes * n
 	}
 	b, err := json.Marshal(head)
 	if err != nil {
@@ -64,6 +74,11 @@ func Write(w io.Writer, metadata map[string]string, entries []Entry) error {
 		for _, v := range e.Data {
 			binary.LittleEndian.PutUint32(buf[:4], math.Float32bits(v))
 			_, _ = bw.Write(buf[:4])
+		}
+		if e.Data == nil {
+			for _, v := range e.Int8 {
+				_ = bw.WriteByte(byte(v))
+			}
 		}
 	}
 	return bw.Flush()

@@ -70,6 +70,7 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 | Generate text | `models.LanguageModel`, `models.Generate` | [Transformers](docs/transformers.md) | [textgen](examples/textgen) |
 | Adapt a trained network | `persist.LoadPretrained`, `AddLoRA` | [Fine-tuning](docs/finetuning.md) | [finetune](examples/finetune) |
 | Predict from numbers | `nn.Dense` | [Training](docs/training.md) | [spirals](examples/spirals) |
+| Run on small devices | `persist.SaveCompact`, `persist.ReadNetwork` | [Small devices](docs/small-devices.md) | [embedded](examples/embedded) |
 | Build something new | `nn.Layer`, `grad` | [Layers](docs/layers.md), [gradients](docs/grad.md) | [custom-layer](examples/custom-layer) |
 
 More guides: [saving and loading](docs/persist.md), [performance](docs/performance.md).

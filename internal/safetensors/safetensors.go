@@ -178,8 +178,8 @@ func (f *File) Tensor(name string) (Tensor, bool) {
 	return t, ok
 }
 
-// Float32 reads a floating-point tensor and converts it to float32. F32, F16
-// and BF16 are converted exactly; F64 is rounded.
+// Float32 reads a floating-point or I8 tensor and converts it to float32. All
+// types but F64 are converted exactly; F64 is rounded.
 func (f *File) Float32(name string) ([]float32, []int, error) {
 	t, ok := f.tensors[name]
 	if !ok {
@@ -207,6 +207,10 @@ func (f *File) Float32(name string) ([]float32, []int, error) {
 	case "F64":
 		for i := range out {
 			out[i] = float32(math.Float64frombits(binary.LittleEndian.Uint64(raw[8*i:])))
+		}
+	case "I8":
+		for i := range out {
+			out[i] = float32(int8(raw[i]))
 		}
 	default:
 		return nil, nil, fmt.Errorf("%w: tensor %q has dtype %s, not a float", ErrUnsupported, name, t.DType)

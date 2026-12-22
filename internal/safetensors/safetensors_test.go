@@ -21,7 +21,10 @@ func read(b []byte) (*File, error) { return Read(bytes.NewReader(b), int64(len(b
 
 func TestRoundTrip(t *testing.T) {
 	var buf bytes.Buffer
-	entries := []Entry{{"b", []int{2, 2}, []float32{1, 2, 3, float32(math.Inf(1))}}, {"a", nil, []float32{-5}}}
+	entries := []Entry{
+		{Name: "b", Shape: []int{2, 2}, Data: []float32{1, 2, 3, float32(math.Inf(1))}},
+		{Name: "a", Data: []float32{-5}},
+	}
 	if err := Write(&buf, map[string]string{"k": "v"}, entries); err != nil {
 		t.Fatal(err)
 	}
@@ -51,12 +54,30 @@ func TestRoundTrip(t *testing.T) {
 	}
 }
 
+func TestInt8(t *testing.T) {
+	var buf bytes.Buffer
+	if err := Write(&buf, nil, []Entry{{Name: "x", Shape: []int{3}, Int8: []int8{-128, 0, 127}}, {Name: "y", Data: []float32{2}}}); err != nil {
+		t.Fatal(err)
+	}
+	f, err := read(buf.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, _, err := f.Float32("x")
+	if d, _ := f.Tensor("x"); err != nil || d.DType != "I8" || !slices.Equal(x, []float32{-128, 0, 127}) {
+		t.Errorf("%v %v %v", d, x, err)
+	}
+	if y, _, err := f.Float32("y"); err != nil || y[0] != 2 {
+		t.Errorf("%v %v", y, err)
+	}
+}
+
 func TestWriteErrors(t *testing.T) {
 	one := []float32{1}
 	for name, entries := range map[string][]Entry{
-		"twice":    {{"a", nil, one}, {"a", nil, one}},
-		"reserved": {{"__metadata__", nil, one}},
-		"length":   {{"a", []int{2}, one}},
+		"twice":    {{Name: "a", Data: one}, {Name: "a", Data: one}},
+		"reserved": {{Name: "__metadata__", Data: one}},
+		"length":   {{Name: "a", Shape: []int{2}, Data: one}},
 	} {
 		if err := Write(&bytes.Buffer{}, nil, entries); err == nil {
 			t.Errorf("%s: no error", name)
@@ -133,7 +154,7 @@ func TestCorrupt(t *testing.T) {
 
 func FuzzRead(f *testing.F) {
 	var buf bytes.Buffer
-	if err := Write(&buf, map[string]string{"k": "v"}, []Entry{{"a", []int{2}, []float32{1, 2}}}); err != nil {
+	if err := Write(&buf, map[string]string{"k": "v"}, []Entry{{Name: "a", Shape: []int{2}, Data: []float32{1, 2}}}); err != nil {
 		f.Fatal(err)
 	}
 	f.Add(buf.Bytes())

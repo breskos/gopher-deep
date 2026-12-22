@@ -16,6 +16,8 @@ var model []byte
 net, err := persist.ReadNetwork(bytes.NewReader(model), int64(len(model)))
 ```
 
+`SaveCompact` stores the weights as int8 for files that are almost four times smaller, see [small devices](small-devices.md).
+
 ## Networks with your own layers
 
 The file cannot describe layers that are not part of gopher-deep. Save only the weights and create the network in code:
@@ -35,7 +37,7 @@ Names and shapes must match exactly. If they do not, `LoadWeights` returns an er
 
 ## Format
 
-Models are [safetensors](https://github.com/huggingface/safetensors) files with float32 values. The metadata holds `format` (`gopher-deep`), `version` and `architecture` (JSON). Other tools can read the parameters by name, for example in Python:
+Models are [safetensors](https://github.com/huggingface/safetensors) files with float32 values. In compact files, an int8 tensor `x` comes with a float32 tensor `x.int8_scale` that holds one factor per row. The metadata holds `format` (`gopher-deep`), `version` and `architecture` (JSON). Other tools can read the parameters by name, for example in Python:
 
 ```python
 from safetensors.numpy import load_file

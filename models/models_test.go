@@ -1,11 +1,14 @@
 package models
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/breskos/gopher-deep/internal/synth"
 	"github.com/breskos/gopher-deep/nn"
+	"github.com/breskos/gopher-deep/persist"
 )
 
 func TestDigits(t *testing.T) {
@@ -46,6 +49,24 @@ func TestDigits(t *testing.T) {
 			t.Logf("%v: accuracy %.4f, last epoch %v", n, e.Accuracy, h.Epochs[len(h.Epochs)-1].Duration)
 			if e.Accuracy < c.want {
 				t.Errorf("accuracy %.4f, want at least %.2f", e.Accuracy, c.want)
+			}
+
+			// Weights as int8 make the file smaller and hardly change the result.
+			var full, small bytes.Buffer
+			if err := errors.Join(persist.WriteNetwork(&full, n), persist.WriteCompact(&small, n)); err != nil {
+				t.Fatal(err)
+			}
+			m, err := persist.ReadNetwork(bytes.NewReader(small.Bytes()), int64(small.Len()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			compact, err := nn.Evaluate(context.Background(), m, test)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("int8: accuracy %.4f, %d instead of %d bytes", compact.Accuracy, small.Len(), full.Len())
+			if compact.Accuracy < e.Accuracy-0.005 {
+				t.Errorf("accuracy %.4f with int8 weights, %.4f without", compact.Accuracy, e.Accuracy)
 			}
 		})
 	}

@@ -163,6 +163,11 @@ func FuzzReadNetwork(f *testing.F) {
 	if err := WriteNetwork(&buf, network(f, 1, 2, nil)); err != nil {
 		f.Fatal(err)
 	}
+	f.Add(bytes.Clone(buf.Bytes()))
+	buf.Reset()
+	if err := WriteCompact(&buf, network(f, 1, 9, nil)); err != nil {
+		f.Fatal(err)
+	}
 	f.Add(buf.Bytes())
 	f.Fuzz(func(t *testing.T, b []byte) {
 		n, err := ReadNetwork(bytes.NewReader(b), int64(len(b)))

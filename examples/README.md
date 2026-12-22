@@ -64,6 +64,14 @@ Teaches a pretrained ResNet-18 to tell your own classes of photos apart. It need
 go run ./examples/photos -weights model.safetensors -data pets unknown.jpg
 ```
 
+## Embedded
+
+One program that contains a trained network of 54 KB. It also runs on ARM boards or as WebAssembly. See [docs/small-devices.md](../docs/small-devices.md).
+
+```
+go run ./examples/embedded
+```
+
 ## Custom layer
 
 Shows how to write a layer of your own: a gated block that combines two dense layers with a parameter of its own. Gradients are computed automatically. See [docs/layers.md](../docs/layers.md).
