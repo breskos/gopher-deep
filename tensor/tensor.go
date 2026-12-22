@@ -128,4 +128,9 @@ func (t *Tensor) Row(i int) (*Tensor, error) {
 }
 
 // String describes the tensor by its shape, for example "tensor[32 784]".
-func (t *Tensor) String() string { return fmt.Sprintf("tensor%v", t.shape) }
+func (t *Tensor) String() string {
+	if t == nil {
+		return "nil tensor"
+	}
+	return fmt.Sprintf("tensor%v", t.shape)
+}

@@ -1,0 +1,128 @@
+package nn
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/breskos/gopher-deep/tensor"
+)
+
+// ErrCustomLayer is returned by Architecture for networks with layers that are
+// not part of this package.
+var ErrCustomLayer = errors.New("nn: custom layers have no saved architecture")
+
+// spec describes a built-in layer in saved files. Only the fields that a layer
+// uses are written.
+type spec struct {
+	Type   string  `json:"type"`
+	Size   int     `json:"size,omitempty"`
+	Rate   float64 `json:"rate,omitempty"`
+	Layers []spec  `json:"layers,omitempty"`
+}
+
+// specifier is implemented by all built-in layers.
+type specifier interface{ spec() spec }
+
+// layerName returns the name of a layer for messages.
+func layerName(l Layer) string {
+	if s, ok := l.(specifier); ok {
+		return s.spec().Type
+	}
+	return strings.TrimPrefix(fmt.Sprintf("%T", l), "*")
+}
+
+func specsOf(layers []Layer) []spec {
+	out := make([]spec, len(layers))
+	for i, l := range layers {
+		if s, ok := l.(specifier); ok {
+			out[i] = s.spec()
+		}
+	}
+	return out
+}
+
+// complete reports whether every layer is a built-in one.
+func complete(specs []spec) bool {
+	for _, s := range specs {
+		if s.Type == "" || !complete(s.Layers) {
+			return false
+		}
+	}
+	return true
+}
+
+// maxDepth limits nested blocks in saved files.
+const maxDepth = 32
+
+func layersFrom(specs []spec, depth int) ([]Layer, error) {
+	if depth > maxDepth {
+		return nil, errors.New("nn: layers are nested too deeply")
+	}
+	out := make([]Layer, len(specs))
+	for i, s := range specs {
+		inner, err := layersFrom(s.Layers, depth+1)
+		if err != nil {
+			return nil, err
+		}
+		switch s.Type {
+		case "dense":
+			out[i] = Dense(s.Size)
+		case "relu":
+			out[i] = ReLU()
+		case "sigmoid":
+			out[i] = Sigmoid()
+		case "tanh":
+			out[i] = Tanh()
+		case "dropout":
+			out[i] = Dropout(s.Rate)
+		case "flatten":
+			out[i] = Flatten()
+		case "sequential":
+			out[i] = Sequential(inner...)
+		default:
+			return nil, fmt.Errorf("nn: unknown layer type %q", s.Type)
+		}
+	}
+	return out, nil
+}
+
+type architecture struct {
+	Input  []int    `json:"input"`
+	Layers []spec   `json:"layers"`
+	Labels []string `json:"labels,omitempty"`
+}
+
+// Architecture returns the layers, input shape and labels as JSON, without the
+// parameters. It fails with ErrCustomLayer if the network contains layers that
+// are not part of this package.
+func (n *Network) Architecture() ([]byte, error) {
+	specs := specsOf(n.body.layers)
+	if !complete(specs) {
+		return nil, ErrCustomLayer
+	}
+	return json.Marshal(architecture{Input: n.input, Layers: specs, Labels: n.labels})
+}
+
+// Source returns the saved values of a parameter with the given name and
+// shape. The network takes over the slice.
+type Source func(name string, shape []int) ([]float32, error)
+
+// Restore creates a network from the JSON written by Architecture. It asks
+// source for the values of every parameter before it reserves memory for them,
+// so a damaged file cannot make it allocate more than the file contains.
+func Restore(data []byte, source Source) (*Network, error) {
+	var a architecture
+	if err := json.Unmarshal(data, &a); err != nil {
+		return nil, fmt.Errorf("nn: architecture: %w", err)
+	}
+	if _, err := tensor.Size(a.Input); err != nil || len(a.Input) == 0 {
+		return nil, fmt.Errorf("nn: invalid input shape %v", a.Input)
+	}
+	layers, err := layersFrom(a.Layers, 0)
+	if err != nil {
+		return nil, err
+	}
+	return build(Config{Input: a.Input, Layers: layers, Labels: a.Labels}, &Builder{source: source})
+}
