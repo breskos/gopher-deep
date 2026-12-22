@@ -111,3 +111,24 @@ func LinearGrad[T Float](gx, gw, gb, gy, x, w []T, m, in, out int) {
 		}
 	}
 }
+
+// MatMul computes y = a·b, where a is m×k, b is k×n and y is m×n.
+func MatMul[T Float](y, a, b []T, m, k, n int) {
+	clear(y)
+	bt := make([]T, k*n)
+	Transpose(bt, b, k, n)
+	MatMulT(y, a, bt, m, n, k)
+}
+
+// MatMulGrad adds the gradients of MatMul to ga and gb. Both may be nil.
+func MatMulGrad[T Float](ga, gb, gy, a, b []T, m, k, n int) {
+	if ga != nil { // ga += gy·bᵀ
+		MatMulT(ga, gy, b, m, k, n)
+	}
+	if gb != nil { // gb += aᵀ·gy
+		at, gyt := make([]T, m*k), make([]T, m*n)
+		Transpose(at, a, m, k)
+		Transpose(gyt, gy, m, n)
+		MatMulT(gb, at, gyt, k, n, m)
+	}
+}

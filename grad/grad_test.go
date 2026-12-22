@@ -1,0 +1,259 @@
+package grad
+
+import (
+	"errors"
+	"math"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/breskos/gopher-deep/tensor"
+)
+
+func param(t *testing.T, rng *rand.Rand, shape ...int) *Param {
+	t.Helper()
+	x, err := tensor.New(shape...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range x.Data() {
+		x.Data()[i] = float32(rng.NormFloat64())
+	}
+	return NewParam("p", x)
+}
+
+// checkOp compares the gradients of an operation with numerical derivatives.
+// The kernels are checked precisely in float64; this test finds mistakes in
+// how the tape uses them, so the float32 tolerance is enough.
+func checkOp(t *testing.T, name string, op func(tp *Tape, v []*Var) *Var, params ...*Param) {
+	t.Helper()
+	rng := rand.New(rand.NewPCG(9, 9))
+	var weights *Param
+	loss := func(tp *Tape) *Var {
+		vars := make([]*Var, len(params))
+		for i, p := range params {
+			vars[i] = tp.Param(p)
+		}
+		y := op(tp, vars)
+		if tp.Err() != nil {
+			return y
+		}
+		if weights == nil {
+			weights = param(t, rng, y.Shape()...)
+		}
+		return tp.Sum(tp.Mul(y, tp.Const(weights.Value)))
+	}
+	for _, p := range params {
+		p.ZeroGrad()
+	}
+	tp := NewTape()
+	if err := tp.Backward(loss(tp)); err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	value := func() float64 { return loss(NewTape(NoGrad())).Item() }
+	const step = 1e-2
+	for k, p := range params {
+		x, g := p.Value.Data(), p.Grad.Data()
+		for i, v := range x {
+			x[i] = v + step
+			up := value()
+			x[i] = v - step
+			down := value()
+			x[i] = v
+			num := (up - down) / (2 * step)
+			if err := math.Abs(num-float64(g[i])) / max(1, math.Abs(num)); !(err < 5e-3) {
+				t.Errorf("%s: input %d, value %d: gradient %g, numerically %g", name, k, i, g[i], num)
+				return
+			}
+		}
+	}
+}
+
+func TestOperations(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 1))
+	p := func(shape ...int) *Param { return param(t, rng, shape...) }
+	pos := func(shape ...int) *Param {
+		q := p(shape...)
+		for i, v := range q.Value.Data() {
+			q.Value.Data()[i] = 1 + v*v
+		}
+		return q
+	}
+	type vars = []*Var
+	checkOp(t, "Add", func(tp *Tape, v vars) *Var { return tp.Add(v[0], v[1]) }, p(2, 3), p(3))
+	checkOp(t, "Sub", func(tp *Tape, v vars) *Var { return tp.Sub(v[0], v[1]) }, p(2, 3), p(1))
+	checkOp(t, "Mul", func(tp *Tape, v vars) *Var { return tp.Mul(v[0], v[1]) }, p(2, 3), p(2, 3))
+	checkOp(t, "Div", func(tp *Tape, v vars) *Var { return tp.Div(v[0], v[1]) }, p(2, 3), pos(3))
+	checkOp(t, "Scale", func(tp *Tape, v vars) *Var { return tp.Scale(v[0], -3) }, p(4))
+	checkOp(t, "MatMul", func(tp *Tape, v vars) *Var { return tp.MatMul(v[0], v[1]) }, p(2, 3), p(3, 4))
+	checkOp(t, "MatMul, one matrix for all", func(tp *Tape, v vars) *Var { return tp.MatMul(v[0], v[1]) }, p(2, 2, 3), p(3, 2))
+	checkOp(t, "MatMul, pairwise", func(tp *Tape, v vars) *Var { return tp.MatMul(v[0], v[1]) }, p(2, 2, 3), p(2, 3, 2))
+	checkOp(t, "Linear", func(tp *Tape, v vars) *Var { return tp.Linear(v[0], v[1], v[2]) }, p(2, 3, 4), p(5, 4), p(5))
+	checkOp(t, "Linear without bias", func(tp *Tape, v vars) *Var { return tp.Linear(v[0], v[1], nil) }, p(4), p(5, 4))
+	checkOp(t, "Sigmoid", func(tp *Tape, v vars) *Var { return tp.Sigmoid(v[0]) }, p(6))
+	checkOp(t, "Tanh", func(tp *Tape, v vars) *Var { return tp.Tanh(v[0]) }, p(6))
+	checkOp(t, "Exp", func(tp *Tape, v vars) *Var { return tp.Exp(v[0]) }, p(6))
+	checkOp(t, "Log", func(tp *Tape, v vars) *Var { return tp.Log(v[0]) }, pos(6))
+	checkOp(t, "Sqrt", func(tp *Tape, v vars) *Var { return tp.Sqrt(v[0]) }, pos(6))
+	checkOp(t, "ReLU", func(tp *Tape, v vars) *Var { return tp.ReLU(tp.Sub(v[0], v[1])) }, pos(6), p(1))
+	checkOp(t, "Reshape", func(tp *Tape, v vars) *Var { return tp.Tanh(tp.Reshape(v[0], 3, -1)) }, p(2, 6))
+	checkOp(t, "Mean", func(tp *Tape, v vars) *Var { return tp.Mean(tp.Mul(v[0], v[0])) }, p(2, 3))
+	checkOp(t, "Softmax", func(tp *Tape, v vars) *Var { return tp.Softmax(v[0]) }, p(2, 3))
+	checkOp(t, "LogSoftmax", func(tp *Tape, v vars) *Var { return tp.LogSoftmax(v[0]) }, p(2, 3))
+	checkOp(t, "CrossEntropy", func(tp *Tape, v vars) *Var { return tp.CrossEntropy(v[0], []int{2, -1, 0}) }, p(3, 4))
+	checkOp(t, "MSE", func(tp *Tape, v vars) *Var { return tp.MSE(v[0], v[1]) }, p(2, 3), p(2, 3))
+	checkOp(t, "value used twice", func(tp *Tape, v vars) *Var { return tp.Mul(tp.Tanh(v[0]), v[0]) }, p(5))
+}
+
+func TestErrors(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	a, b := param(t, rng, 4, 3), param(t, rng, 5, 2)
+	other := NewTape()
+	foreign := other.Param(a)
+	cases := []struct {
+		name string
+		want error
+		op   func(tp *Tape, a, b *Var) *Var
+	}{
+		{"Add", ErrShape, func(tp *Tape, a, b *Var) *Var { return tp.Add(a, b) }},
+		{"MatMul", ErrShape, func(tp *Tape, a, b *Var) *Var { return tp.MatMul(a, b) }},
+		{"Linear", ErrShape, func(tp *Tape, a, b *Var) *Var { return tp.Linear(a, b, nil) }},
+		{"Linear", ErrShape, func(tp *Tape, a, b *Var) *Var { return tp.Linear(a, a, b) }},
+		{"Linear", ErrShape, func(tp *Tape, a, b *Var) *Var { return tp.Linear(tp.Reshape(a, 4, 3), tp.Reshape(a, 4, 3), b) }},
+		{"Reshape", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.Reshape(a, 5, -1) }},
+		{"Reshape", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.Reshape(a, -1, -1) }},
+		{"Reshape", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.Reshape(a, math.MaxInt, 2) }},
+		{"Reshape", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.Reshape(a, 6) }},
+		{"Dropout", ErrValue, func(tp *Tape, a, _ *Var) *Var { return tp.Dropout(a, 1) }},
+		{"Softmax", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.Softmax(tp.Sum(a)) }},
+		{"CrossEntropy", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.CrossEntropy(a, []int{1}) }},
+		{"CrossEntropy", ErrValue, func(tp *Tape, a, _ *Var) *Var { return tp.CrossEntropy(a, []int{0, 1, 2, 3}) }},
+		{"MSE", ErrShape, func(tp *Tape, a, b *Var) *Var { return tp.MSE(a, b) }},
+		{"Const", ErrValue, func(tp *Tape, _, _ *Var) *Var { return tp.Const(nil) }},
+		{"Param", ErrValue, func(tp *Tape, _, _ *Var) *Var { return tp.Param(nil) }},
+		{"Add", ErrVar, func(tp *Tape, a, _ *Var) *Var { return tp.Add(a, nil) }},
+		{"Mul", ErrVar, func(tp *Tape, a, _ *Var) *Var { return tp.Mul(a, foreign) }},
+	}
+	for _, c := range cases {
+		tp := NewTape()
+		bad := c.op(tp, tp.Param(a), tp.Param(b))
+		if len(bad.Data()) != 0 || !math.IsNaN(bad.Item()) || bad.Dim(0) != 0 {
+			t.Errorf("%s: a failed operation must not return values", c.name)
+		}
+		// Everything after the error must be harmless and keep it.
+		y := tp.Reshape(tp.Scale(tp.Linear(tp.MatMul(bad, tp.Param(b)), bad, nil), 2), 3)
+		y = tp.Dropout(tp.Softmax(tp.Tanh(tp.Add(y, tp.Param(nil)))), 0.5)
+		l := tp.Add(tp.Add(tp.CrossEntropy(y, nil), tp.MSE(y, y)), tp.Add(tp.Mean(y), tp.Sum(tp.Const(nil))))
+		err := tp.Backward(l)
+		if !errors.Is(err, c.want) || !strings.HasPrefix(err.Error(), "grad: "+c.name+": ") {
+			t.Errorf("%s: got %v, want %v", c.name, err, c.want)
+		}
+		tp.Reset()
+		if tp.Err() != nil {
+			t.Errorf("%s: Reset must clear the error", c.name)
+		}
+	}
+	tp := NewTape()
+	tp.MatMul(tp.Param(a), tp.Param(b))
+	if got, want := tp.Err().Error(), "grad: MatMul: shape mismatch: [4 3] and [5 2]"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestBackwardErrors(t *testing.T) {
+	p := param(t, rand.New(rand.NewPCG(1, 3)), 3)
+	tp := NewTape()
+	if err := tp.Backward(tp.Param(p)); !errors.Is(err, ErrShape) {
+		t.Errorf("loss with three values: %v", err)
+	}
+	if err := tp.Backward(tp.Sum(tp.Const(p.Value))); err != nil {
+		t.Errorf("loss without parameters: %v", err)
+	}
+	tp = NewTape(NoGrad())
+	if err := tp.Backward(tp.Sum(tp.Param(p))); !errors.Is(err, ErrNoGrad) {
+		t.Errorf("NoGrad: %v", err)
+	}
+}
+
+func TestResetReusesMemory(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 4))
+	w, b, x := param(t, rng, 8, 16), param(t, rng, 8), param(t, rng, 4, 16)
+	tp := NewTape(NoGrad())
+	pass := func() []float32 {
+		tp.Reset()
+		return tp.Tanh(tp.Linear(tp.Const(x.Value), tp.Param(w), tp.Param(b))).Data()
+	}
+	first := slices.Clone(pass())
+	if n := testing.AllocsPerRun(20, func() { pass() }); n != 0 {
+		t.Errorf("a repeated pass allocates %v times", n)
+	}
+	if !slices.Equal(first, pass()) {
+		t.Error("a repeated pass gives another result")
+	}
+	old := tp.Param(w)
+	tp.Reset()
+	tp.Tanh(old)
+	if !errors.Is(tp.Err(), ErrVar) {
+		t.Errorf("Var from before Reset: %v", tp.Err())
+	}
+}
+
+func TestGradientsAccumulate(t *testing.T) {
+	p := param(t, rand.New(rand.NewPCG(1, 5)), 3)
+	p.ZeroGrad() // harmless without a gradient
+	tp := NewTape()
+	for range 2 {
+		tp.Reset()
+		if err := tp.Backward(tp.Sum(tp.Param(p))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(p.Grad.Data(), []float32{2, 2, 2}) {
+		t.Errorf("two passes: %v", p.Grad.Data())
+	}
+	p.ZeroGrad()
+	if !slices.Equal(p.Grad.Data(), []float32{0, 0, 0}) {
+		t.Errorf("after ZeroGrad: %v", p.Grad.Data())
+	}
+	buffer := param(t, rand.New(rand.NewPCG(1, 6)), 3)
+	buffer.Buffer = true
+	tp.Reset()
+	if v := tp.Param(buffer); v.Grad() != nil || !slices.Equal(v.Shape(), []int{3}) || v.Dims() != 1 {
+		t.Error("a buffer must not get a gradient")
+	}
+}
+
+func TestDropout(t *testing.T) {
+	x, _ := tensor.New(10000)
+	for i := range x.Data() {
+		x.Data()[i] = 1
+	}
+	p := NewParam("x", x)
+	tp := NewTape(Training(rand.New(rand.NewPCG(1, 7))))
+	if !tp.Training() {
+		t.Error("Training must report true")
+	}
+	y := tp.Dropout(tp.Param(p), 0.25)
+	mean := tp.Mean(y)
+	if err := tp.Backward(mean); err != nil {
+		t.Fatal(err)
+	}
+	zeros := 0
+	for i, v := range y.Data() {
+		if v == 0 {
+			zeros++
+		}
+		if (v == 0) != (p.Grad.Data()[i] == 0) {
+			t.Fatal("dropped values must not get a gradient")
+		}
+	}
+	if zeros < 2300 || zeros > 2700 || math.Abs(mean.Item()-1) > 0.05 {
+		t.Errorf("%d of 10000 dropped, mean %g", zeros, mean.Item())
+	}
+	tp = NewTape()
+	v := tp.Param(p)
+	if tp.Dropout(v, 0.25) != v {
+		t.Error("without training Dropout must return its input")
+	}
+}

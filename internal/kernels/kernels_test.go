@@ -67,6 +67,28 @@ func TestLinear(t *testing.T) {
 	}
 }
 
+func TestMatMul(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 3))
+	const m, k, n = 3, 5, 4
+	a, b := random(rng, m*k), random(rng, k*n)
+	y := make([]float64, m*n)
+	MatMul(y, a, b, m, k, n)
+	var want float64
+	for p := range k {
+		want += a[2*k+p] * b[p*n+1]
+	}
+	if math.Abs(y[2*n+1]-want) > 1e-12 {
+		t.Errorf("y[2,1] = %g, want %g", y[2*n+1], want)
+	}
+	check(t, "MatMul", m*n, [][]float64{a, b},
+		func(y []float64) { MatMul(y, a, b, m, k, n) },
+		func(gy, _ []float64) [][]float64 {
+			ga, gb := zeros(a), zeros(b)
+			MatMulGrad(ga, gb, gy, a, b, m, k, n)
+			return [][]float64{ga, gb}
+		})
+}
+
 func TestTranspose(t *testing.T) {
 	const m, n = 37, 21
 	a := random(rand.New(rand.NewPCG(1, 2)), m*n)
