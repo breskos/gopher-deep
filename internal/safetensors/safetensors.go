@@ -186,7 +186,7 @@ func (f *File) Float32(name string) ([]float32, []int, error) {
 		return nil, nil, fmt.Errorf("safetensors: no tensor %q", name)
 	}
 	raw := make([]byte, t.end-t.begin)
-	if _, err := f.r.ReadAt(raw, t.begin); err != nil && !(errors.Is(err, io.EOF) && len(raw) == 0) {
+	if _, err := f.r.ReadAt(raw, t.begin); err != nil && (!errors.Is(err, io.EOF) || len(raw) > 0) {
 		return nil, nil, fmt.Errorf("%w: reading %q: %v", ErrCorrupt, name, err)
 	}
 	n := t.NumElements()
@@ -223,10 +223,10 @@ func Float16ToFloat32(h uint16) float32 {
 	sign := uint32(h>>15) << 31
 	exp := uint32(h>>10) & 0x1F
 	frac := uint32(h) & 0x3FF
-	switch {
-	case exp == 0x1F: // Inf or NaN
+	switch exp {
+	case 0x1F: // Inf or NaN
 		return math.Float32frombits(sign | 0xFF<<23 | frac<<13)
-	case exp == 0:
+	case 0:
 		if frac == 0 {
 			return math.Float32frombits(sign)
 		}

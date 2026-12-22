@@ -130,10 +130,8 @@ func Conv2DGrad[T Float](c Conv, gx, gw, gb, gy, x, w, scratch []T) {
 		MatMul(cols, wT, gy, patch, c.OutC, positions)
 		scatter(c, gx, cols)
 	}
-	if gb != nil {
-		for o := range gb {
-			gb[o] += T(Sum(gy[o*positions : (o+1)*positions]))
-		}
+	for o := range gb { // gb is nil without a bias
+		gb[o] += T(Sum(gy[o*positions : (o+1)*positions]))
 	}
 }
 

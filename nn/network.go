@@ -135,13 +135,14 @@ func (n *Network) Forward(t *grad.Tape, x *grad.Var) *grad.Var { return n.body.F
 // WriteSummary writes a table with the output shape and the number of trained
 // values of every layer.
 func (n *Network) WriteSummary(w io.Writer) error {
+	// The table is written by Flush, which returns the errors.
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintf(tw, "layer\toutput\tparameters\n")
-	fmt.Fprintf(tw, "input\t%v\t\n", n.input)
+	_, _ = fmt.Fprintf(tw, "layer\toutput\tparameters\n")
+	_, _ = fmt.Fprintf(tw, "input\t%v\t\n", n.input)
 	for i, l := range n.body.layers {
-		fmt.Fprintf(tw, "%d %s\t%v\t%d\n", i, layerName(l), n.body.shapes[i], n.body.counts[i])
+		_, _ = fmt.Fprintf(tw, "%d %s\t%v\t%d\n", i, layerName(l), n.body.shapes[i], n.body.counts[i])
 	}
-	fmt.Fprintf(tw, "total\t\t%d\n", n.NumParams())
+	_, _ = fmt.Fprintf(tw, "total\t\t%d\n", n.NumParams())
 	return tw.Flush()
 }
 

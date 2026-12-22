@@ -102,7 +102,7 @@ func TestFitIsReproducible(t *testing.T) {
 
 func TestFitKeepsBestWeights(t *testing.T) {
 	n := xorNet(t)
-	var best float64 = math.Inf(1)
+	best := math.Inf(1)
 	h, err := Fit(context.Background(), n, xor(t), xor(t), FitConfig{
 		Epochs: 200, LearningRate: 0.5, Patience: 15, Rand: seeded(2), // too fast on purpose
 		OnEpoch: func(s EpochStats) bool { best = min(best, s.ValLoss); return true },

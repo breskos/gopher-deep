@@ -22,7 +22,7 @@ func Tensors(path string) ([]Tensor, error) {
 	if err != nil {
 		return nil, formatError(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	var out []Tensor
 	for _, t := range f.Tensors() {
 		out = append(out, Tensor{Name: t.Name, DType: t.DType, Shape: slices.Clone(t.Shape)})
@@ -45,7 +45,7 @@ func LoadPretrained(path string, n *nn.Network, names func(param string) string)
 	if err != nil {
 		return nil, formatError(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	params := n.Params()
 	loaded := make([][]float32, len(params))
 	for i, p := range params {

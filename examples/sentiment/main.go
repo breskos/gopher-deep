@@ -31,7 +31,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(dir)
+	defer func() { _ = os.RemoveAll(dir) }()
 	model, vocabulary := filepath.Join(dir, "model.safetensors"), filepath.Join(dir, "vocabulary.json")
 	if err := train(model, vocabulary); err != nil {
 		return err

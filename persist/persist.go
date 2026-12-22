@@ -105,7 +105,7 @@ func LoadNetwork(path string) (*nn.Network, error) {
 	if err != nil {
 		return nil, formatError(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	return restore(f)
 }
 
@@ -200,7 +200,7 @@ func LoadWeights(path string, n *nn.Network) error {
 	if err != nil {
 		return formatError(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	params := n.Params()
 	if have := count(f); len(params) != have {
 		return fmt.Errorf("%w: the file has %d tensors, the network %d", ErrMismatch, have, len(params))

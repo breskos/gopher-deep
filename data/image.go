@@ -93,7 +93,7 @@ func ReadImage(path string, size ImageSize) (*tensor.Tensor, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	cfg, _, err := image.DecodeConfig(bufio.NewReader(f))
 	if err != nil {
 		return nil, fmt.Errorf("data: %s: %w", path, err)
@@ -214,7 +214,7 @@ func readIDXFile(path string, dims int) ([]byte, []int, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	var r io.Reader = bufio.NewReader(f)
 	if strings.HasSuffix(path, ".gz") {
 		if r, err = gzip.NewReader(r); err != nil {
