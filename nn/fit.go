@@ -96,6 +96,13 @@ type FitConfig struct {
 	// one trains on the calling goroutine only. The result does not depend on
 	// it.
 	Workers int
+	// CacheFrozen computes the frozen layers at the start of the network only
+	// once per sample instead of in every epoch, which makes fine-tuning many
+	// times faster. The result is the same, bit for bit. The data must return
+	// the same samples every time, so do not use it with random changes from
+	// data.Apply. The results are kept in memory, and a Loss of your own sees
+	// them as Batch.X. See Network.Freeze.
+	CacheFrozen bool
 	// OnEpoch is called after every epoch. Returning false stops training.
 	OnEpoch func(EpochStats) bool
 }
@@ -181,6 +188,23 @@ func Fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig
 	}
 	if cfg.Rand == nil {
 		cfg.Rand = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	}
+
+	if cfg.CacheFrozen {
+		layers := n.frozenLayers()
+		if layers == 0 {
+			return nil, errors.New("nn: CacheFrozen needs frozen layers without dropout at the start of the network")
+		}
+		var err error
+		if train, err = cacheLayers(ctx, n, layers, train, cfg.Workers); err != nil {
+			return nil, err
+		}
+		if val != nil {
+			if val, err = cacheLayers(ctx, n, layers, val, cfg.Workers); err != nil {
+				return nil, err
+			}
+		}
+		n = n.from(layers)
 	}
 
 	tr := &trainer{n: n, cfg: cfg, tape: grad.NewTape(grad.Training(cfg.Rand), grad.Workers(cfg.Workers))}

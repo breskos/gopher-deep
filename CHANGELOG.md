@@ -10,6 +10,7 @@ Fine-tuning. See [docs/finetuning.md](docs/finetuning.md).
 - **`nn`:** `Freeze` and `Unfreeze`, `AddLoRA` and `MergeLoRA`, and `FitConfig.RateFor` for a learning rate per parameter.
 - Quality test: with 60 images of another camera, an adapted network is at least 10 percentage points better than a new one.
 - **`models`:** `ResNet18` and `ResNet18Names` for the public ImageNet weights of torchvision and timm.
+- **`nn`:** `FitConfig.CacheFrozen` computes frozen layers only once per sample. Training the last layer of ResNet-18 for ten epochs is about 12 times faster.
 - **`nn`:** `Normalize` layer; `MaxPool` with `Stride` and `Padding` for overlapping windows.
 - **`data`:** `ImageSize.Crop` keeps the proportions of images.
 - Examples: fine-tuning and photos.

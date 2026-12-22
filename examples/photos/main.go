@@ -73,6 +73,7 @@ func run(ctx context.Context, weights, dir, out string, epochs int, photos []str
 		Epochs:       epochs,
 		BatchSize:    8, // many small steps, for folders with few photos
 		LearningRate: 0.002,
+		CacheFrozen:  true, // compute the frozen layers only once
 		Rand:         rng,
 		OnEpoch: func(s nn.EpochStats) bool {
 			fmt.Printf("epoch %d  loss %.4f  validation %.1f %%  %v\n", s.Epoch, s.TrainLoss, 100*s.ValAccuracy, s.Duration.Round(time.Second/10))

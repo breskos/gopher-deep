@@ -30,7 +30,10 @@ net, err := nn.New(nn.Config{Input: size.Shape(), Layers: models.ResNet18(len(la
 _, err = persist.LoadPretrained("model.safetensors", net, models.ResNet18Names(false)) // without the old last layer
 err = net.Freeze()
 err = net.Unfreeze(models.ResNet18Head)
-history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{Epochs: 10, BatchSize: 8, LearningRate: 0.002})
+history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{
+	Epochs: 10, BatchSize: 8, LearningRate: 0.002,
+	CacheFrozen: true, // compute the frozen layers only once per photo
+})
 ```
 
 For the 1,000 classes of ImageNet, use `ResNet18(1000)` and `ResNet18Names(true)`.
@@ -44,7 +47,9 @@ Measured on an Apple M4, plain Go and with `GOEXPERIMENT=simd`:
 | Train the last layer, per image | 60 ms | 39 ms |
 | Train all layers, per image | 140 ms | 106 ms |
 
-An epoch with 1,000 photos takes about a minute for the last layer. `data.Load` keeps 0.6 MB per image in memory and saves reading the files again.
+With `CacheFrozen`, only the first pass over the photos takes time: ten epochs with 244 photos took 12 seconds instead of more than two minutes, with exactly the same result. It works if the samples are the same in every epoch, so not together with random changes from `data.Apply`.
+
+`data.Load` keeps 0.6 MB per image in memory and saves reading the files again.
 
 ### Accuracy on real photos
 
@@ -74,7 +79,7 @@ The complete program is in [examples/photos](../examples/photos).
 | Different rates | `FitConfig.RateFor` | The new layers should learn faster than the old ones |
 | LoRA | `net.AddLoRA(8, rng)` | You have little data and dense or attention layers |
 
-Names select a layer (`"0"`, `"2.body"`) or a parameter (`"0.weight"`); `net.Params()` lists them. A frozen `BatchNorm` keeps its running averages.
+Names select a layer (`"0"`, `"2.body"`) or a parameter (`"0.weight"`); `net.Params()` lists them. A frozen `BatchNorm` keeps its running averages. If the first layers are frozen, `FitConfig.CacheFrozen` makes training many times faster.
 
 ## LoRA
 

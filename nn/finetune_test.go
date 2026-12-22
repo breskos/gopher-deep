@@ -156,3 +156,104 @@ func TestLoRA(t *testing.T) {
 		t.Error("a network without dense layers got adapters")
 	}
 }
+
+// counting counts how often samples are read.
+type counting struct {
+	data.Dataset
+	read int
+}
+
+func (c *counting) Batch(indices []int) (data.Batch, error) {
+	c.read += len(indices)
+	return c.Dataset.Batch(indices)
+}
+
+func TestCacheFrozen(t *testing.T) {
+	x := random(t, seeded(2), 30, 2, 9, 8)
+	classes, err := data.Classification(x, slices.Repeat([]int{0, 1, 2}, 10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	values, err := data.Regression(x, random(t, seeded(4), 30, 3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, set := range map[string]data.Dataset{"classes": classes, "values": values} {
+		var want map[string][]float32
+		var history *History
+		for _, cache := range []bool{false, true} {
+			n := imageNet(t)
+			if err := n.Freeze("0", "1", "4", "5"); err != nil { // up to the average pooling
+				t.Fatal(err)
+			}
+			if got := n.frozenLayers(); got != 7 {
+				t.Fatalf("%d frozen layers", got)
+			}
+			c := &counting{Dataset: set}
+			h, err := Fit(context.Background(), n, c, set, FitConfig{Epochs: 4, BatchSize: 7, Rand: seeded(3), CacheFrozen: cache})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !cache {
+				want, history = weights(n), h
+				continue
+			}
+			if got := changed(n, want); got != nil {
+				t.Errorf("%s: other parameters with cache: %v", name, got)
+			}
+			for i, e := range h.Epochs {
+				if w := history.Epochs[i]; e.TrainLoss != w.TrainLoss || e.ValLoss != w.ValLoss || e.ValAccuracy != w.ValAccuracy {
+					t.Errorf("%s, epoch %d: %+v, want %+v", name, i, e, w)
+				}
+			}
+			if c.read != 30 {
+				t.Errorf("%s: %d samples were read, want every one once", name, c.read)
+			}
+		}
+	}
+}
+
+func TestCacheFrozenErrors(t *testing.T) {
+	set, err := data.Classification(random(t, seeded(2), 4, 3), []int{0, 1, 0, 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fit := func(ctx context.Context, set data.Dataset, freeze bool, layers ...Layer) error {
+		n, err := New(Config{Input: []int{3}, Layers: layers})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if freeze {
+			if err := n.Freeze("0"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, err = Fit(ctx, n, set, nil, FitConfig{Epochs: 1, CacheFrozen: true})
+		return err
+	}
+	ctx := context.Background()
+	if err := fit(ctx, set, true, Dense(3), Dense(2)); err != nil {
+		t.Error(err)
+	}
+	if err := fit(ctx, set, false, Dense(3), Dense(2)); err == nil {
+		t.Error("no frozen layer: no error")
+	}
+	if err := fit(ctx, set, true, Sequential(Dense(3), Dropout(0.5)), Dense(2)); err == nil {
+		t.Error("frozen layer with dropout: no error")
+	}
+	if err := fit(ctx, set, true, Dense(2)); err == nil {
+		t.Error("only one layer: no error")
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := fit(cancelled, set, true, Dense(3), Dense(2)); !errors.Is(err, context.Canceled) {
+		t.Errorf("cancelled: %v", err)
+	}
+	if err := fit(ctx, brokenData{set}, true, Dense(3), Dense(2)); err == nil {
+		t.Error("broken data: no error")
+	}
+}
+
+type brokenData struct{ data.Dataset }
+
+func (brokenData) Batch([]int) (data.Batch, error) { return data.Batch{}, errors.New("disk error") }
