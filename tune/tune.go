@@ -93,7 +93,7 @@ type Config struct {
 	// Patient is the number of epochs before Trial.OnEpoch may stop a trial.
 	// Default 3.
 	Patient int
-	// OnTrial is called after every trial, for example to write it to a Log. It
+	// OnTrial is called after every trial, for example to write it to a file with Append. It
 	// is never called twice at the same time.
 	OnTrial func(Trial)
 }

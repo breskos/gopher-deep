@@ -32,6 +32,7 @@ Mistakes that were ignored are now errors:
 - Seven use cases on real and generated data, compared with simple methods, in [gopher-deep-data](https://github.com/breskos/gopher-deep-data).
 - Large images are computed faster, and builds with SIMD are 3 to 10 % faster everywhere.
 - Tests that guard the exported names and load model files with every type of layer.
+- Runnable examples for every package, [SECURITY.md](SECURITY.md) and [RELEASING.md](RELEASING.md).
 
 ## [0.12.0] unreleased
 

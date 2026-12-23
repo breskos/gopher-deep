@@ -27,10 +27,14 @@ log loss  0.714
 | `Precision(label)` | If the network says "cat", how often is it one? |
 | `Recall(label)` | How many of the cats does it find? |
 | `F1(label)` | Precision and recall in one number |
+| `Specificity(label)` | How many of the samples without this label does it recognize as such? |
 | `AUC(label)` | How well do the probabilities separate this label from the others? 0.5 is guessing. |
 | `TopK(k)` | Is the right class among the k most likely ones? |
+| `LogLoss` | How good are the probabilities? Being sure and wrong costs most. |
 
 A value that is not defined, such as the precision of a label that was never predicted, is NaN.
+
+For outputs of another program, use `NewClassification`, `NewRegression` and `NewMultiLabel`. They take the predictions and the right answers instead of a network.
 
 `e.Worst(20)` returns the samples with the highest loss and `e.Mistakes(10)` the labels that are confused most often. **Look at the worst samples before you change the network.** They show wrong labels, bad inputs and cases that the training data lacks.
 
@@ -53,7 +57,7 @@ history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{Loss: nn.BinaryCrossEn
 e, err := evaluation.Tag(ctx, net, test, 0.5) // predict a label from 50 % on
 ```
 
-`Classify` and `Scores` of a network assume exactly one label, so use `Predict` here: an output above 0 means a probability above 50 %.
+`Classify` and `Scores` of a network assume exactly one label, so use `Predict` here: an output above 0 means a probability above 50 %. `e.MicroF1()` and `e.MacroF1()` sum up all labels; `e.ExactMatch()` is the share of samples with every label right.
 
 ## During the training
 

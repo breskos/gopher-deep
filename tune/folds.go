@@ -16,6 +16,7 @@ import (
 
 // Fold is one of the parts of Folds.
 type Fold struct {
+	// Train is for training, Test for measuring.
 	Train, Test data.Dataset
 	// Indices holds the numbers of the samples of Test in the whole data set.
 	Indices []int

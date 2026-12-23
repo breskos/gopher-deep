@@ -17,6 +17,15 @@ curl -d '{"input": [0.5, 0.2]}' http://localhost:8080/predict
 
 Requests that arrive at the same time are computed together. If too many wait, the answer is 503 instead of an ever longer queue. Bad input gets an error and does not disturb other requests.
 
+| `serve.Config` | Default | Meaning |
+| --- | --- | --- |
+| `BatchSize` | 32 | Most samples computed together |
+| `Wait` | 0 | How long the first request waits for others |
+| `Queue` | 1024 | Most requests that wait; further ones get 503 |
+| `Workers` | 1 | Goroutines for one batch |
+| `MaxBody` | by input size | Largest request in bytes |
+| `Drift` | none | Watches the inputs, see below |
+
 Without HTTP, `serve.NewBatcher` does the same for the goroutines of your program. It helps for larger networks: for a ResNet with images of 64×64, 64 goroutines got 338 predictions per second with `Workers: 8` and 104 with one goroutine and `Predict`. For small networks, call `Predict` directly. It is safe for concurrent use.
 
 ## Has the world changed?
@@ -34,7 +43,7 @@ for _, c := range drift.Changes() {
 }
 ```
 
-Below 0.1 is normal, above 0.25 is a clear change. `/metrics` contains the largest value. Images are compared by the mean brightness of their channels, so changes of the content stay unnoticed.
+Below 0.1 is normal, above 0.25 is a clear change. `/metrics` contains the largest value. Without the handler, pass the inputs to `drift.Observe`. Images are compared by the mean brightness of their channels, so changes of the content stay unnoticed.
 
 ## Where does the time go?
 

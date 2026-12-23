@@ -118,34 +118,7 @@ data: func (c *CSVFile) Close() error
 data: func (c *CSVFile) Columns() []string
 data: func (c *CSVFile) Labels() []string
 data: func (c *CSVFile) Len() int
-data: func (c *candidates) Pop() any
-data: func (c *candidates) Push(x any)
-data: func (c candidates) Len() int
-data: func (c candidates) Less(i, j int) bool
-data: func (c candidates) Swap(i, j int)
-data: func (f function) Batch(indices []int) (Batch, error)
-data: func (f function) Len() int
-data: func (j joined) Batch(indices []int) (Batch, error)
-data: func (j joined) Len() int
-data: func (m *maskedTokens) Batch(indices []int) (Batch, error)
-data: func (m *maskedTokens) Len() int
-data: func (m *memory) Batch(indices []int) (Batch, error)
-data: func (m *memory) Len() int
-data: func (m *mixed) Batch(indices []int) (Batch, error)
-data: func (m *mixed) Len() int
-data: func (n *nextTokens) Batch(indices []int) (Batch, error)
-data: func (n *nextTokens) Len() int
-data: func (p *pairs) Batch(indices []int) (Batch, error)
-data: func (p *pairs) Len() int
-data: func (p parallel) Batch(indices []int) (Batch, error)
-data: func (r reconstruction) Batch(indices []int) (Batch, error)
-data: func (s *folder) Batch(indices []int) (Batch, error)
-data: func (s *folder) Len() int
-data: func (s *subset) Batch(indices []int) (Batch, error)
-data: func (s *subset) Len() int
 data: func (s ImageSize) Shape() []int
-data: func (t *transformed) Batch(indices []int) (Batch, error)
-data: func (t *transformed) Len() int
 data: func (v *Vocabulary) Decode(tokens []int) string
 data: func (v *Vocabulary) Encode(text string) []int
 data: func (v *Vocabulary) Input(text string, steps int) (*tensor.Tensor, error)
@@ -156,8 +129,6 @@ data: func (v *Vocabulary) Texts(texts []string, classes []int, steps int) (Data
 data: func (v *Vocabulary) Token(token string) (number int, ok bool)
 data: func (v *Vocabulary) UnmarshalJSON(b []byte) error
 data: func (v *Vocabulary) WithSpecial(names ...string) (*Vocabulary, error)
-data: func (w *windows) Batch(indices []int) (Batch, error)
-data: func (w *windows) Len() int
 data: func Analyze(set Dataset) (*Analysis, error)
 data: func Apply(set Dataset, rng *rand.Rand, transforms ...Transform) Dataset
 data: func Balance(set Dataset, rng *rand.Rand) (Dataset, error)
@@ -212,42 +183,11 @@ nn: const: StopCallback StopReason = "stopped by a callback"
 nn: const: StopDiverged StopReason = "loss diverged (NaN or infinite)"
 nn: const: StopEpochs StopReason = "max epochs reached"
 nn: const: StopPatience StopReason = "validation stopped improving"
-nn: func (a *adagrad) Step(key int, params, grads []float32, lr float64)
-nn: func (a *adam) Step(key int, params, grads []float32, lr float64)
-nn: func (a *attention) Build(b *Builder, in []int) ([]int, error)
-nn: func (a *attention) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (a activation) Build(_ *Builder, in []int) ([]int, error)
-nn: func (a activation) Forward(t *grad.Tape, x *grad.Var) *grad.Var
 nn: func (b *Builder) Buffer(name string, value float64, shape ...int) *grad.Param
 nn: func (b *Builder) Build(name string, l Layer, in []int) ([]int, error)
 nn: func (b *Builder) Constant(name string, value float64, shape ...int) *grad.Param
 nn: func (b *Builder) Normal(name string, deviation float64, shape ...int) *grad.Param
 nn: func (b *Builder) Weights(name string, in, out int, shape ...int) *grad.Param
-nn: func (c *cached) Batch(indices []int) (data.Batch, error)
-nn: func (c *cached) Len() int
-nn: func (c *conv) Build(b *Builder, in []int) ([]int, error)
-nn: func (c *conv) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (c *conv1d) Build(b *Builder, in []int) ([]int, error)
-nn: func (c *conv1d) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (c *convTranspose) Build(b *Builder, in []int) ([]int, error)
-nn: func (c *convTranspose) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (channelsLast) Build(_ *Builder, in []int) ([]int, error)
-nn: func (channelsLast) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (d *dense) Build(b *Builder, in []int) ([]int, error)
-nn: func (d *dense) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (d dropout) Build(_ *Builder, in []int) ([]int, error)
-nn: func (d dropout) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (e *embedding) Build(b *Builder, in []int) ([]int, error)
-nn: func (e *embedding) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (flatten) Build(_ *Builder, in []int) ([]int, error)
-nn: func (flatten) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (globalAvgPool) Build(_ *Builder, in []int) ([]int, error)
-nn: func (globalAvgPool) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (l *inputs) Build(b *Builder, in []int) ([]int, error)
-nn: func (l *inputs) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (l leaky) Build(_ *Builder, in []int) ([]int, error)
-nn: func (l leaky) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (m *momentum) Step(key int, params, grads []float32, lr float64)
 nn: func (n *Network) AddLoRA(rank int, rng *rand.Rand, layers ...string) error
 nn: func (n *Network) Architecture() ([]byte, error)
 nn: func (n *Network) Classify(x *tensor.Tensor) (string, error)
@@ -272,50 +212,12 @@ nn: func (n *Network) Temperature() float64
 nn: func (n *Network) Trace(t *grad.Tape, x *grad.Var, visit func(layer int, y *grad.Var)) *grad.Var
 nn: func (n *Network) Unfreeze(names ...string) error
 nn: func (n *Network) WriteSummary(w io.Writer) error
-nn: func (n *batchNorm) Build(b *Builder, in []int) ([]int, error)
-nn: func (n *batchNorm) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (n *groupNorm) Build(b *Builder, in []int) ([]int, error)
-nn: func (n *groupNorm) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (n *layerNorm) Build(b *Builder, in []int) ([]int, error)
-nn: func (n *layerNorm) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (n normalize) Build(_ *Builder, in []int) ([]int, error)
-nn: func (n normalize) Forward(t *grad.Tape, x *grad.Var) *grad.Var
 nn: func (p *Predictor) Classify(x *tensor.Tensor) (string, error)
 nn: func (p *Predictor) Predict(x *tensor.Tensor) ([]float32, error)
 nn: func (p *Predictor) Scores(x *tensor.Tensor) (map[string]float32, error)
-nn: func (p *parallel) Build(b *Builder, in []int) ([]int, error)
-nn: func (p *parallel) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (p *part) Build(b *Builder, in []int) ([]int, error)
-nn: func (p *part) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (p *positions) Build(b *Builder, in []int) ([]int, error)
-nn: func (p *positions) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (p pool) Build(_ *Builder, in []int) ([]int, error)
-nn: func (p pool) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (r *recurrent) Build(b *Builder, in []int) ([]int, error)
-nn: func (r *recurrent) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (r *residual) Build(b *Builder, in []int) ([]int, error)
-nn: func (r *residual) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (r *rmsprop) Step(key int, params, grads []float32, lr float64)
-nn: func (r reshape) Build(_ *Builder, in []int) ([]int, error)
-nn: func (r reshape) Forward(t *grad.Tape, x *grad.Var) *grad.Var
 nn: func (s *Stepper) Len() int
 nn: func (s *Stepper) Reset()
 nn: func (s *Stepper) Step(values ...float32) ([]float32, error)
-nn: func (s *sequential) Build(b *Builder, in []int) ([]int, error)
-nn: func (s *sequential) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (s *skip) Build(b *Builder, in []int) ([]int, error)
-nn: func (s *skip) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (s selectSteps) Build(_ *Builder, in []int) ([]int, error)
-nn: func (s selectSteps) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (s slots) SetState(state map[string][]float32) error
-nn: func (s slots) State() map[string][]float32
-nn: func (s steps) Build(_ *Builder, in []int) ([]int, error)
-nn: func (s steps) Forward(t *grad.Tape, x *grad.Var) *grad.Var
-nn: func (sgd) SetState(state map[string][]float32) error
-nn: func (sgd) State() map[string][]float32
-nn: func (sgd) Step(_ int, params, grads []float32, lr float64)
-nn: func (u upsample) Build(_ *Builder, in []int) ([]int, error)
-nn: func (u upsample) Forward(t *grad.Tape, x *grad.Var) *grad.Var
 nn: func Adagrad() Optimizer
 nn: func Adam(beta1, beta2, eps float64) Optimizer
 nn: func ArgMax(x []float32) int
@@ -454,8 +356,6 @@ models: func Translator(entries, source, target int, cfg TransformerConfig) []nn
 models: func UNet(classes, width, levels int) []nn.Layer
 models: type: GenerateConfig struct {; Tokens int; Temperature float64; TopK int; TopP float64; Stop []int; Never []int; Rand *rand.Rand; OnToken func(token int) bool; }
 models: type: TransformerConfig struct {; Width int; Heads int; Blocks int; Dropout float64; Rotary bool; Padding int; }
-persist: func (c checkpoint) Load() (*nn.TrainingState, error)
-persist: func (c checkpoint) Save(s *nn.TrainingState) error
 persist: func Checkpoint(path string) nn.Checkpoint
 persist: func LoadNetwork(path string) (*nn.Network, error)
 persist: func LoadPretrained(path string, n *nn.Network, names func(param string) string) (missing []string, err error)
@@ -536,8 +436,6 @@ diagnose: const: Note Severity = "note"
 diagnose: const: Problem Severity = "problem"
 diagnose: const: Warning Severity = "warning"
 diagnose: func (c *Costs) Write(w io.Writer) error
-diagnose: func (c chart) Legend() []struct {; Name string; Color template.CSS; }
-diagnose: func (c chart) SVG() template.HTML
 diagnose: func (f Finding) String() string
 diagnose: func (m *Monitor) Err() error
 diagnose: func (m *Monitor) Inspections() []*Inspection
@@ -559,8 +457,6 @@ diagnose: type: LayerProfile struct {; nn.LayerInfo; Time time.Duration `json:"t
 diagnose: type: Monitor struct {; Loss nn.Loss; // contains filtered or unexported fields; }
 diagnose: type: Report struct {; Title string; History *nn.History; Inspections []*Inspection; Findings []Finding; Classification *evaluation.Classification; Regression *evaluation.Regression; }
 diagnose: type: Severity string
-explain: func (f fixed) Batch(indices []int) (data.Batch, error)
-explain: func (f fixed) Len() int
 explain: func (i *Index) Search(row []float32, n int) ([]Match, error)
 explain: func Attention(n *nn.Network, x *tensor.Tensor) ([]*tensor.Tensor, error)
 explain: func Features(ctx context.Context, n *nn.Network, set data.Dataset, layer string) (*tensor.Tensor, error)

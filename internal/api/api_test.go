@@ -72,6 +72,9 @@ func declarations(t *testing.T, pkg string) []string {
 		for _, d := range f.Decls {
 			switch d := d.(type) {
 			case *ast.FuncDecl:
+				if d.Recv != nil && !exportedReceiver(d.Recv.List[0].Type) {
+					continue
+				}
 				d.Body = nil
 				out = append(out, line(t, fset, pkg, d))
 			case *ast.GenDecl:
@@ -85,6 +88,19 @@ func declarations(t *testing.T, pkg string) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// exportedReceiver tells if programs can name the type of a method.
+func exportedReceiver(e ast.Expr) bool {
+	switch e := e.(type) {
+	case *ast.StarExpr:
+		return exportedReceiver(e.X)
+	case *ast.IndexExpr:
+		return exportedReceiver(e.X)
+	case *ast.Ident:
+		return e.IsExported()
+	}
+	return true
 }
 
 func line(t *testing.T, fset *token.FileSet, prefix string, node any) string {

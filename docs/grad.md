@@ -21,13 +21,25 @@ A `Tape` records operations while they run. `Backward` walks the record in rever
 | Arithmetic | `Add`, `Sub`, `Mul`, `Div`, `Scale`, `MatMul`, `Linear` |
 | Functions | `Exp`, `Log`, `Sqrt`, `Pow`, `Abs`, `Clamp`, `ReLU`, `LeakyReLU`, `GELU`, `SiLU`, `Sigmoid`, `Tanh`, `Softmax`, `LogSoftmax` |
 | Reduce | `Sum`, `Mean`, `MeanLast`, `MaxLast` |
-| Shape | `Reshape`, `Concat`, `Slice`, `Transpose` |
+| Shape | `Reshape`, `Concat`, `Slice`, `Transpose`, `ReverseSteps` |
 | Losses | `CrossEntropy`, `SoftCrossEntropy`, `BinaryCrossEntropy`, `MSE`, `Huber` |
-| Images | `Conv2D`, `MaxPool2D`, `AvgPool2D` |
-| Sequences | `Embedding`, `GRU`, `LSTM`, `Windows`, `Step`, `MeanSteps`, `MaxSteps`, `Attention` |
-| Normalization, training | `BatchNorm`, `LayerNorm`, `Normalize`, `Dropout` |
+| Images | `Conv2D`, `GroupedConv2D`, `ConvTranspose2D`, `Upsample2D`, `MaxPool2D`, `AvgPool2D` |
+| Sequences | `Embedding`, `GRU`, `LSTM`, `Windows`, `Step`, `MeanSteps`, `MaxSteps`, `Attention`, `AttentionWith`, `Rotary` |
+| Normalization, training | `BatchNorm`, `GroupNorm`, `LayerNorm`, `Normalize`, `Dropout` |
 
-Read results with `Var.Data`, or `Var.Item` for a single value.
+Read results with `Var.Data`, or `Var.Item` for a single value. A `Param` comes from `net.Params()` or, without a network, from `grad.NewParam(name, value)`.
+
+## More control
+
+| Function | Purpose |
+| --- | --- |
+| `t.Track(x)` | Compute the gradient of an input too, see `x.Grad()` after `Backward` |
+| `grad.FixedParams()` | Leave out the gradients of all parameters, which saves time if only `Track` matters |
+| `grad.ActiveDropout(rng)` | Keep `Dropout` on for predictions, to see how sure a network is |
+| `grad.WatchAttention(f)` | Read the weights of every attention |
+| `t.SetPadding`, `t.Padding` | Tell later layers which steps are only padding |
+| `t.Fail(err)` | Report a problem from the forward pass of your own layer |
+| `t.Work()` | Count the multiply-adds so far |
 
 ## A training loop of your own
 

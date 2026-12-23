@@ -1,5 +1,7 @@
 # gopher-deep
 
+[![Go Reference](https://pkg.go.dev/badge/github.com/breskos/gopher-deep.svg)](https://pkg.go.dev/github.com/breskos/gopher-deep)
+[![CI](https://github.com/breskos/gopher-deep/actions/workflows/ci.yml/badge.svg)](https://github.com/breskos/gopher-deep/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
 Train and fine-tune small deep learning models in pure Go: no cgo, no GPU, no dependencies outside the standard library, embeddable in any Go service.
@@ -9,12 +11,19 @@ Train and fine-tune small deep learning models in pure Go: no cgo, no GPU, no de
 - **Easy to use:** describe the layers, call `Fit`, call `Classify`. Input sizes are inferred, and shape mistakes are reported when the network is created, not in the middle of training.
 - **Open for your own architectures:** automatic differentiation is a public package, so custom blocks need only a forward pass.
 - **Made for CPUs:** convolutional networks, GRU, LSTM and small transformers, trained on all cores.
+- **More than training:** find out why a network does not learn, explain its predictions, search for good settings, answer requests over HTTP and export to ONNX.
 - **Reproducible:** the same seed gives the same network, bit for bit, for any number of cores on the same machine and build.
 - **Robust:** errors instead of panics, validated loaders, and gradients checked numerically for every operation.
 
 ## Quick start
 
-Go 1.24 or newer is required.
+Go 1.24 or newer is required. Add the library to your module:
+
+```
+go get github.com/breskos/gopher-deep
+```
+
+Or try an example first:
 
 ```
 git clone https://github.com/breskos/gopher-deep
@@ -114,6 +123,10 @@ More guides: [data](docs/data.md), [explanations](docs/explain.md), [experiments
 | **gopher-deep** | Training your own networks on images, time series and short texts |
 
 For large models or GPU training, use [GoMLX](https://github.com/gomlx/gomlx) or PyTorch.
+
+## Contributing
+
+Bug reports, documentation and code are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

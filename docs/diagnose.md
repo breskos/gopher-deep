@@ -42,6 +42,8 @@ from 0.31 to 0.48 while the training loss fell. What helps: more or augmented da
 
 The rules are rough. A finding is a hint where to look, and no finding is no proof that all is well.
 
+`report.WriteHTML` writes the page to any `io.Writer`, and `diagnose.Explain(history, nil)` returns findings from the learning curves alone, without a monitor.
+
 ## One look inside
 
 `Inspect` measures every layer for a few samples without training. It also finds the layer in which a NaN appears first:
@@ -59,5 +61,11 @@ layer    output  mean   deviation  zeros  dead units  weights  gradients
 ```
 
 What healthy numbers look like: deviations between about 0.1 and 10, gradients of all layers within a factor of 100, and few dead units.
+
+## Time and memory
+
+`diagnose.Profile` measures how long every layer takes, see [production](production.md#where-does-the-time-go).
+
+## Your own questions
 
 For questions of your own, `Network.Trace` calls a function with the output of every layer, and `FitConfig.OnStep` is called after every step, while the gradients are still in `Network.Params`.

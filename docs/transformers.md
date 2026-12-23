@@ -49,7 +49,8 @@ fmt.Println(v.Decode(tokens))
 
 - **Tokens:** `data.Subwords` turns frequent words into one token and rare ones into several. For small texts, use `data.Characters`.
 - **Temperature:** low values give safe, repetitive texts, high values more variety and more mistakes.
-- **Limits:** `TopK` and `TopP` leave out unlikely tokens, `Stop` ends the text at a certain token.
+- **Limits:** `TopK` and `TopP` leave out unlikely tokens, `Stop` ends the text at a certain token, `Never` rules tokens out.
+- **Live output:** `OnToken` is called with every new token, for example to print it at once.
 - **Context:** the network sees at most as many tokens as its input has steps. When it is full, it forgets the oldest quarter.
 - **Speed:** the network remembers what it computed for earlier tokens. The default size writes about 20,000 tokens per second on an Apple M4.
 - **Expectations:** a model of this size learns to spell and picks up the form of its texts, not their meaning.

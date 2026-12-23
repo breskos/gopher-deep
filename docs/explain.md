@@ -59,7 +59,7 @@ points, err := explain.TSNE(ctx, features, explain.TSNEConfig{Rand: rng}) // or 
 err = explain.WriteMap(file, points, classes, net.Labels())              // an SVG image
 ```
 
-`PCA` is fast and keeps distances; `TSNE` shows groups better, but the distances between groups mean little. It suits up to about 2,000 samples.
+`PCA` is fast and keeps distances; `TSNE` shows groups better, but the distances between groups mean little. It suits up to about 2,000 samples. If the groups fall apart or everything is one cloud, change `Perplexity`, which is about the number of neighbors that belong together (default 30).
 
 The same features find similar samples, for example similar photos with a pretrained ResNet:
 

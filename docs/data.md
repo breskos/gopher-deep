@@ -18,7 +18,7 @@ defer file.Close()
 train, test, err := data.Split(file, 0.2, rng)
 ```
 
-For classification, set `Class: "kind"` instead of `Targets` and use `file.Labels()` for the network. The file is checked completely at the start; a missing value or text in a column of numbers is an error with its line.
+For classification, set `Class: "kind"` instead of `Targets` and use `file.Labels()` for the network. The file is checked completely at the start; a missing value or text in a column of numbers is an error with its line. For files with semicolons, set `Comma: ';'`.
 
 Only the positions of the rows stay in memory, so the file can be much larger. If it fits, `data.InMemory(file)` is faster.
 
@@ -88,6 +88,10 @@ loss := nn.Heads(nn.Head{Outputs: 3, Classes: true}, nn.Head{Outputs: 1})
 history, err := nn.Fit(ctx, net, set, nil, nn.FitConfig{Loss: loss})
 y, err := net.Predict(x) // y[:3] are class scores, y[3] is the length
 ```
+
+## A part of the data
+
+`data.Subset(set, indices)` returns some of the samples, for example the ones of one customer. `data.SampleClasses(set)` returns the class of every sample, to choose them by class.
 
 ## Rare classes
 

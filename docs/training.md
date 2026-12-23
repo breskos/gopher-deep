@@ -36,7 +36,7 @@ The zero value of `FitConfig` works: a field that is zero uses its default. Nega
 | `LearningRate` | 0.001 | The loss barely moves: try 0.003. It jumps or grows: try 0.0003. |
 | `Epochs` | 100 | Use a high number together with `Patience`. |
 | `BatchSize` | 32 | Larger batches train faster per epoch, but often need a higher learning rate. |
-| `Patience` | off | Stops when the validation loss has not improved for this many epochs. |
+| `Patience` | off | Stops when the validation loss has not improved for this many epochs. `MinDelta` sets the smallest change that counts. |
 | `WeightDecay` | 0 | The training loss is much lower than the validation loss: try 1e-4 to 1e-2. |
 | `ClipNorm` | off | The loss jumps from time to time: try 1. |
 | `WarmupSteps` | 0 | Raises the learning rate slowly at the start; use 100 to 500 for transformers. |

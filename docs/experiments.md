@@ -31,6 +31,8 @@ fmt.Println(result.Best().Settings)
 
 - `t.OnEpoch` stops trials that are worse than half of the others, which saves much of the time.
 - Without `Trials`, `Search` tries all combinations of `Choice`.
+- The smallest result wins. For accuracy or F1, set `Higher: true`.
+- `Seed` makes the search repeatable, `Patient` is the number of epochs before a trial may be stopped, and `OnTrial` is called after every trial.
 - `Workers` runs several trials at the same time. Set `FitConfig.Workers` to 1 then.
 - `nn.FindLearningRate` finds a learning rate in a single short run.
 
@@ -51,6 +53,8 @@ fmt.Printf("%.3f ± %.3f\n", score.Mean, score.Deviation)
 ```
 
 If the difference between two networks is smaller than the deviation, it means little.
+
+`tune.Folds` returns only the parts, for a loop of your own.
 
 `CrossPredict` predicts every sample with a network that has not seen it. Together with `Suspects`, it finds [wrong labels](evaluation.md#wrong-labels) in the whole data set.
 

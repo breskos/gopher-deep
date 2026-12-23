@@ -1,0 +1,13 @@
+# Security
+
+## Report a problem
+
+Please do not open a public issue. Use **Report a vulnerability** on the [Security page](https://github.com/breskos/gopher-deep/security) of the repository. Describe how to reproduce the problem and which version you use.
+
+Only the latest release gets fixes.
+
+## What to expect
+
+- **Model files, tokenizers and data files** may come from strangers. The readers check them, reserve memory only for data that exists, and are fuzz-tested. A file that causes a panic or uses far more memory than its size suggests is a security problem.
+- **A trained network** from a stranger can still give wrong answers on purpose. No check can find that.
+- **`serve`** limits the size and number of requests, but has no login and no encryption. Put a server in front that has both.

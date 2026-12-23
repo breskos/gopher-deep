@@ -37,6 +37,10 @@ Names and shapes must match exactly. If they do not, `LoadWeights` returns an er
 
 `LoadPretrained` reads only the parameters that match, see [fine-tuning](finetuning.md).
 
+## Your own storage
+
+To keep networks in a format of your own, combine `net.Architecture()`, which returns the layers, input and labels as JSON, with the values of `net.Params()`. `nn.Restore(architecture, source)` creates the network again and asks `source` for every parameter.
+
 ## Format
 
 Models are [safetensors](https://github.com/huggingface/safetensors) files with float32 values. In compact files, an int8 tensor `x` comes with a float32 tensor `x.int8_scale` that holds one factor per row. The metadata holds `format` (`gopher-deep`), `version` and `architecture` (JSON). Other tools can read the parameters by name, for example in Python:
