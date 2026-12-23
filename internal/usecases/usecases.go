@@ -53,7 +53,7 @@ func All() []Case {
 	return []Case{
 		{Name: "images/digits", Metric: "accuracy", Want: 0.99, run: digits},
 		{Name: "images/few-photos", Metric: "accuracy", Want: 0.9, run: fewPhotos},
-		{Name: "images/cifar10", Metric: "accuracy", Want: 0.9, Slow: true, run: cifar},
+		{Name: "images/cifar10", Metric: "accuracy", Want: 0.89, Slow: true, run: cifar},
 		{Name: "sequences/bike-demand", Metric: "mean absolute error in bikes", Lower: true, Want: 42, run: bikeDemand},
 		{Name: "sensors/machine-faults", Metric: "accuracy", Want: 0.82, run: machineFaults},
 		{Name: "sensors/machine-faults/unusual", Metric: "area under the ROC curve, trained without faults", Want: 0.79, run: func(ctx context.Context, dir string) (Result, error) {

@@ -206,15 +206,15 @@ func TestErrors(t *testing.T) {
 	quick := nn.FitConfig{Epochs: 1}
 	for want, f := range map[string]func() (*Detector, error){
 		"invalid data set": func() (*Detector, error) { return Train(ctx, nil, Config{}) },
-		"Alarms 2":    func() (*Detector, error) { return Train(ctx, set, Config{Alarms: 2}) },
-		"Code -1":     func() (*Detector, error) { return Train(ctx, set, Config{Code: -1}) },
-		"cannot cut":  func() (*Detector, error) { return Train(ctx, set, Config{Holdout: 2}) },
-		"both must":   func() (*Detector, error) { return Train(ctx, set, Config{Layers: []nn.Layer{nn.Dense(2)}}) },
-		"layer 0":     func() (*Detector, error) { return Train(ctx, set, Config{Layers: []nn.Layer{nn.Dense(-2)}}) },
-		"BatchSize":  func() (*Detector, error) { return Train(ctx, set, Config{Fit: nn.FitConfig{BatchSize: -1}}) },
-		"broken":      func() (*Detector, error) { return Train(ctx, broken{set, 0}, Config{}) },
-		"broken ":     func() (*Detector, error) { return Train(ctx, broken{set, 1}, Config{}) },
-		"broken  ":    func() (*Detector, error) { return Train(ctx, broken{set, 50}, Config{Fit: quick}) },
+		"Alarms 2":         func() (*Detector, error) { return Train(ctx, set, Config{Alarms: 2}) },
+		"Code -1":          func() (*Detector, error) { return Train(ctx, set, Config{Code: -1}) },
+		"cannot cut":       func() (*Detector, error) { return Train(ctx, set, Config{Holdout: 2}) },
+		"both must":        func() (*Detector, error) { return Train(ctx, set, Config{Layers: []nn.Layer{nn.Dense(2)}}) },
+		"layer 0":          func() (*Detector, error) { return Train(ctx, set, Config{Layers: []nn.Layer{nn.Dense(-2)}}) },
+		"BatchSize":        func() (*Detector, error) { return Train(ctx, set, Config{Fit: nn.FitConfig{BatchSize: -1}}) },
+		"broken":           func() (*Detector, error) { return Train(ctx, broken{set, 0}, Config{}) },
+		"broken ":          func() (*Detector, error) { return Train(ctx, broken{set, 1}, Config{}) },
+		"broken  ":         func() (*Detector, error) { return Train(ctx, broken{set, 50}, Config{Fit: quick}) },
 		"canceled": func() (*Detector, error) {
 			stopped, cancel := context.WithCancel(ctx)
 			cancel()

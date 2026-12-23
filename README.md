@@ -105,6 +105,7 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 | Task | gopher-deep | Simple method |
 | --- | ---: | ---: |
 | Ants or bees, ResNet-18 fine-tuned with 244 photos | 94.1 % right | 45.8 % |
+| CIFAR-10, trained from scratch in an hour | 90.1 % right | 27.7 % |
 | Movements from smartphone sensors | 93.4 % right | 72.7 % |
 | Rented bikes, three hours ahead | off by 37 | off by 76 |
 | Positive or negative reviews | 84.1 % right | 81.1 % |

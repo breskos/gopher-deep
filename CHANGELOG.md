@@ -28,6 +28,7 @@ Models from elsewhere: networks in the ONNX format and pretrained text encoders 
 - `Tape.Expand`, `Permute`, `Select`, `Erf` and `LayerNormWith`
 
 ### Changed
+- Measured on CIFAR-10: 90.1 %, trained from scratch, see [docs/results.md](docs/results.md)
 - The exported ONNX files were run with ONNX Runtime 1.19.2: ten networks give the same results.
 
 ## [1.2.0] unreleased
