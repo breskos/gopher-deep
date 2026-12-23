@@ -17,7 +17,8 @@ Until v1.0.0 minor versions may change the API; every breaking change is listed 
 | v0.5.0 | Attention and transformers | implemented |
 | v0.6.0 | Fine-tuning | implemented |
 | v0.7.0 | Small devices | implemented |
-| v1.0.0 | Stable API | implemented |
+| v1.0.0 | Stable API | implemented, not released |
+| after v1.0.0 | Assembly kernel | under consideration |
 
 ## Design decisions
 
@@ -100,6 +101,15 @@ Details and work packages: [design of v0.1.0](docs/design/v0.1.md).
 - Complete documentation and guides
 - Use cases on real data in [gopher-deep-data](https://github.com/breskos/gopher-deep-data)
 - First release: a public repository and the tag v1.0.0 — open
+
+## After v1.0.0 — Assembly kernel
+
+Under consideration, not decided. Plain Go is close to its limit in large matrix multiplications, see [performance](docs/performance.md). A small kernel in Go assembly would make large networks faster. It needs no cgo and no dependencies, but the library would no longer be written purely in Go.
+
+- **Measured:** a prototype of 76 lines for arm64, in a build with `GOEXPERIMENT=simd` on an Apple M4, reduced the prediction of ResNet-18 from 167 to 62 ms and a training step of a transformer on one core from 40 to 22 ms.
+- **Variants:** one per instruction set, not per processor model or number of cores. Expected are two: arm64 with NEON and amd64 with AVX2 and FMA. AVX-512 would be an optional third. All other platforms keep the Go kernel.
+- **Open:** the gain on Intel and AMD, the gain without `GOEXPERIMENT=simd`, detecting AVX2 at run time without a dependency, and whether the `simd` package of Go makes the kernel unnecessary.
+- **Condition:** the Go kernel stays as fallback and reference, every variant is tested against it, and results stay bit-identical for any number of workers.
 
 ## Quality
 
