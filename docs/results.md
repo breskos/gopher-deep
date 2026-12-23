@@ -5,14 +5,14 @@ What can you expect from gopher-deep? These are measurements on data that the ne
 | Task | Data | Test samples | gopher-deep | Simple method | Worth it? |
 | --- | --- | ---: | ---: | --- | --- |
 | Ants or bees, 244 photos for training | real | 153 | 94.1 % right | 45.8 %, most frequent class of the training data | yes |
-| Movements from smartphone sensors | real | 2,947 | 93.5 % right | 72.7 %, mean and strength of the signals | yes |
+| Movements from smartphone sensors | real | 2,947 | 93.4 % right | 72.7 %, mean and strength of the signals | yes |
 | Rented bikes, three hours ahead | real | 91 days | off by 37 bikes | off by 76, same hour one week before | yes |
 | Positive or negative reviews | real | 593 | 84.1 % right | 81.1 %, counting words | a little |
 | Next character of fairy tales | real | | 56.9 % right | **60.9 %**, counting what follows the last 7 characters | **no** |
 | Digits | generated | 2,000 | 100 % right | 73.0 %, most similar mean image | yes |
 | Machine faults from vibration | generated | 1,000 | 85.3 % right | 46.8 %, mean and strength of the signal | yes |
 
-The ants and bees come from a pretrained ResNet-18 of which only the last layer was trained, see [fine-tuning](finetuning.md). All other networks were trained from scratch, in 1 to 45 seconds on an Apple M4.
+The ants and bees come from a pretrained ResNet-18 of which only the last layer was trained, see [fine-tuning](finetuning.md). All other networks were trained from scratch, in 1 to 30 seconds on an Apple M4.
 
 ## How to read them
 
@@ -29,7 +29,7 @@ The ants and bees come from a pretrained ResNet-18 of which only the last layer 
 
 ## Speed
 
-Small networks train as fast as in PyTorch on the same CPU or a little faster. Large ones are slower: ResNet-18 takes 13 times as long for a photo, a small transformer 3 times as long to train. For large models, use PyTorch or [GoMLX](https://github.com/gomlx/gomlx). See [performance](performance.md).
+Small networks train about twice as fast as in PyTorch on the same CPU. Large ones are slower: ResNet-18 takes 5 times as long for a photo, a small transformer twice as long to train. For large models, use PyTorch or [GoMLX](https://github.com/gomlx/gomlx). See [performance](performance.md).
 
 ## Repeat them
 
@@ -41,4 +41,4 @@ cd gopher-deep
 go run ./internal/cmd/usecases -data ../gopher-deep-data
 ```
 
-It takes about two minutes and prints the scores next to the simple methods. All seeds are fixed. The code of every task is in [internal/usecases](../internal/usecases).
+It takes about two minutes and prints the scores next to the simple methods. All seeds are fixed. On other types of processors, the results can differ in the last digits. The code of every task is in [internal/usecases](../internal/usecases).

@@ -40,16 +40,16 @@ For the 1,000 classes of ImageNet, use `ResNet18(1000)` and `ResNet18Names(true)
 
 `ResNet34`, `ResNet50` and `MobileNet` work in the same way with the weights of torchvision; the first two also with those of timm. The names are mapped by `ResNet34Names`, `ResNet50Names` and `MobileNetNames`. `MobileNet` is the fastest, `ResNet50` the most accurate.
 
-Measured on an Apple M4, plain Go and with `GOEXPERIMENT=simd`:
+Measured on an Apple M4, in a normal build and without [assembly](performance.md#kernels-for-each-processor):
 
-| | Plain Go | SIMD |
+| | Normal | Plain Go |
 | --- | ---: | ---: |
-| Predict one image, 1 core | 153 ms | 107 ms |
-| Many predictions in parallel, per image | 48 ms | 28 ms |
-| Train the last layer, per image | 60 ms | 39 ms |
-| Train all layers, per image | 140 ms | 106 ms |
+| Predict one image, 1 core | 55 ms | 155 ms |
+| Many predictions in parallel, per image | 16 ms | 44 ms |
+| Train the last layer, per image | 25 ms | 51 ms |
+| Train all layers, per image | 69 ms | 157 ms |
 
-With `CacheFrozen`, only the first pass over the photos takes time: ten epochs with 244 photos took 12 seconds instead of more than two minutes, with exactly the same result. It works if the samples are the same in every epoch, so not together with random changes from `data.Apply`.
+With `CacheFrozen`, only the first pass over the photos takes time: ten epochs with 244 photos took 6 seconds instead of about a minute, with exactly the same result. It works if the samples are the same in every epoch, so not together with random changes from `data.Apply`.
 
 `data.InMemory` keeps 0.6 MB per image in memory and saves reading the files again.
 

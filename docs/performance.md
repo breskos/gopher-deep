@@ -1,15 +1,23 @@
 # Performance
 
-gopher-deep runs on ordinary CPUs: no cgo, no BLAS, no GPU. All numbers were measured on an Apple M4 with Go 1.27 on 28×28 gray images. The first number is plain Go, the second a build with `GOEXPERIMENT=simd`.
+gopher-deep runs on ordinary CPUs: no cgo, no BLAS, no GPU. All numbers were measured on an Apple M4 with Go 1.27. The first number is a normal build, the second one without assembly (`-tags purego`), as on processors that have no kernels of their own.
 
-| Network | Parameters | Training, 1 core | Training, all cores | Prediction, 1 core |
+| Network, 28×28 gray images | Parameters | Training, 1 core | Training, all cores | Prediction, 1 core |
 | --- | ---: | ---: | ---: | ---: |
-| `models.CNN(10)` | 52,138 | 6,500 / 7,000 images/s | 10,800 / 12,400 images/s | 55 / 48 µs |
-| `models.ResNet(10, 1, 8)` | 19,810 | 1,000 / 1,200 images/s | 2,000 / 2,600 images/s | 260 / 214 µs |
+| `models.CNN(10)` | 52,138 | 12,200 / 6,600 images/s | 20,200 / 12,400 images/s | 27 / 55 µs |
+| `models.ResNet(10, 1, 8)` | 19,810 | 1,950 / 1,080 images/s | 3,800 / 2,600 images/s | 141 / 253 µs |
 
-Token models, plain Go on all cores: `LanguageModel` with width 48 and two blocks trains on 82,000 tokens/s, a GRU with 64 values of state on 240,000 tokens/s.
+| Network, texts | Training, all cores |
+| --- | ---: |
+| `LanguageModel`, width 48, two blocks | 116,000 / 83,000 tokens/s |
+| `nn.GRU(64)` | 476,000 / 263,000 tokens/s |
 
-One epoch over 60,000 images, the size of MNIST, takes about 6 seconds with the CNN and 30 seconds with the ResNet. Numbers vary by 10 to 20 % between runs. Run them yourself:
+| Network, one photo of 224×224 | Prediction, 1 core |
+| --- | ---: |
+| `models.ResNet18` | 52 / 139 ms |
+| `models.MobileNet` | 20 / 34 ms |
+
+One epoch over 60,000 images, the size of MNIST, takes about 3 seconds with the CNN and 16 seconds with the ResNet. Numbers vary by 10 to 20 % between runs. Run them yourself:
 
 ```
 go test -run='^$' -bench=. ./models ./internal/kernels
@@ -17,25 +25,35 @@ go test -run='^$' -bench=. ./models ./internal/kernels
 
 ## Compared with PyTorch
 
-On the same computer, small networks for images, time series, sensors and short texts train as fast as in PyTorch 2.8 on the CPU or up to 1.6 times faster. Large matrices are slower: a small transformer takes 3 times as long to train, and ResNet-18 takes 146 ms per photo on one core, 96 ms with SIMD, against 11 ms. All numbers are in [gopher-deep-data](https://github.com/breskos/gopher-deep-data#speed).
+On the same computer, small networks for images, time series, sensors and short texts train 1.7 to 2.5 times as fast as in PyTorch 2.8 on the CPU. Large matrices are slower: a small transformer takes twice as long to train, and ResNet-18 takes 54 ms per photo on one core against 11 ms.
 
 ## What makes it fast
 
-- **Matrix kernels** compute tiles of 4×4 results. All multiply-add units of the CPU stay busy, and every loaded value is used four times: about 30 GFLOPS on one core in plain Go.
+- **Matrix kernels** compute tiles of 4×16 or 4×4 results. All multiply-add units of the CPU stay busy, and every loaded value is used several times: about 110 GFLOPS on one core with assembly, 28 in plain Go.
 - **Convolution as matrix multiplication:** the pixels under all filter positions are copied row by row into one matrix.
 - **All cores:** large operations are divided among goroutines in small portions, so slower cores do not hold up faster ones. Small networks gain little, because starting goroutines costs more than it saves.
 - **Reused memory:** a tape keeps its memory between batches. Predictions with a `Predictor` allocate nothing after the first call.
 - **Packed columns:** when a matrix does not fit in the fastest cache, as for photos, the values that a tile needs are copied into one piece of memory first.
 
-## SIMD
+## Kernels for each processor
 
-Go 1.27 has an experimental package for vector instructions. A build with it uses faster kernels:
+| Processor | Kernels | Chosen |
+| --- | --- | --- |
+| arm64: Apple, Raspberry Pi 3 and later with a 64-bit system | assembly, NEON | always |
+| amd64: Intel and AMD | assembly, AVX2 and FMA | if the processor has both, checked at the start |
+| All others | plain Go | always |
+
+There is nothing to install or to set. `go build -tags purego` leaves out the assembly.
+
+The speed on amd64 was measured only on an emulated processor, where the matrix kernels were about five times as fast as plain Go. Real Intel and AMD processors will differ.
+
+In other builds, Go 1.27 can use its experimental package for vector instructions, for example for WebAssembly:
 
 ```
-GOEXPERIMENT=simd go build ./...
+GOEXPERIMENT=simd GOOS=js GOARCH=wasm go build ./...
 ```
 
-It is optional and not covered by the compatibility promise of Go. Results differ from a plain build in the last digits, so train and compare within one kind of build.
+Results of the kernels differ in the last digits, because they add the same products in another order. Train and compare within one kind of build.
 
 ## Same result for any number of cores
 
@@ -47,4 +65,4 @@ It is optional and not covered by the compatibility promise of Go. Results diffe
 
 ## In CI
 
-Every pull request compares the benchmarks with the base branch and fails if the geometric mean gets more than 10 % slower or a single benchmark more than 50 %. All tests also run in a build with SIMD.
+Every pull request compares the benchmarks with the base branch and fails if the geometric mean gets more than 10 % slower or a single benchmark more than 50 %. All tests run with every kind of kernel.

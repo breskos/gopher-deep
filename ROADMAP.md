@@ -23,7 +23,7 @@ Until v1.0.0 minor versions may change the API; every breaking change is listed 
 | v0.11.0 | Explanations and reliability | implemented |
 | v0.12.0 | Experiments and operation | implemented |
 | v1.0.0 | Stable API | implemented, not released |
-| v1.1.0 | Speed | in progress |
+| v1.1.0 | Speed | implemented |
 | v1.2.0 | Safe operation | planned |
 | v1.3.0 | Models from elsewhere | proposed |
 | v1.4.0 | Signals and streams | proposed |
@@ -37,7 +37,7 @@ Until v1.0.0 minor versions may change the API; every breaking change is listed 
 - **Two levels of API.** A list of layers for common networks, a tape with automatic differentiation for everything else. Both use the same operations.
 - **Errors, not panics.** The tape records the first error and `Backward` returns it, so model code needs no error check after every operation.
 - **Reproducible.** Anything random takes a seed or a `*rand.Rand`. Results are bit-identical for any number of workers. They may differ in the last digits between CPU architectures and between builds with and without SIMD.
-- **SIMD is optional.** The `simd` package of Go 1.27 is experimental and needs `GOEXPERIMENT=simd`. Plain Go stays the default and is always tested.
+- **Assembly only for matrix kernels.** Every kernel also exists in Go and is tested against it. The `simd` package of Go 1.27 is experimental, needs `GOEXPERIMENT=simd` and is used only where there is no assembly.
 
 ### Compute budget
 
@@ -158,15 +158,12 @@ Before the tag:
 
 ## v1.1.0 — Speed
 
-*Next.* Large matrices are the weak spot. Plain Go is close to its limit, see [performance](docs/performance.md).
-
-- **An assembly kernel.** It needs no cgo and no dependencies, but the library would no longer be written purely in Go.
-  - **Measured:** a prototype of 76 lines for arm64, in a build with `GOEXPERIMENT=simd` on an Apple M4, reduced the prediction of ResNet-18 from 167 to 62 ms and a training step of a transformer on one core from 40 to 22 ms.
-  - **Variants:** one per instruction set, not per processor model or number of cores. Expected are two: arm64 with NEON and amd64 with AVX2 and FMA. AVX-512 would be an optional third. All other platforms keep the Go kernel.
-  - **Open:** the gain on Intel and AMD, the gain without `GOEXPERIMENT=simd`, detecting AVX2 at run time without a dependency, and whether the `simd` package of Go makes the kernel unnecessary.
-  - **Condition:** the Go kernel stays as fallback and reference, every variant is tested against it, and results stay bit-identical for any number of workers.
-- **A network prepared for predictions.** Batch normalization merged into the convolution before it, weights packed once, memory planned in advance.
-- **Computing with int8** in the same kernel, if it is faster than float32 there.
+- Matrix kernels in assembly for arm64 (NEON) and amd64 (AVX2 and FMA), part of every build; still no cgo and no dependencies
+- The kernels in Go stay as reference and for all other processors
+- Shorter ways for convolutions of 1×1 and of single channels, for max pooling and the gradient of `ReLU`
+- Open: the speed on real Intel and AMD processors
+- Looked at and left out: merging batch normalization into convolutions, which would save 1 to 5 %
+- For later, if someone needs it: AVX-512, computing with int8, a faster `GELU`
 
 ## v1.2.0 — Safe operation
 

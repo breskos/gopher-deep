@@ -156,6 +156,10 @@ func ApplyGrad[T Float](f Func, gx, gy, x, y []T) {
 	gx, x, y = gx[:len(gy)], x[:len(gy)], y[:len(gy)]
 	switch f {
 	case ReLU:
+		if gx, ok := any(gx).([]float32); ok {
+			reluGrad(gx, any(gy).([]float32), any(x).([]float32))
+			return
+		}
 		for i, g := range gy {
 			if x[i] > 0 {
 				gx[i] += g
@@ -236,4 +240,15 @@ func Sum[T Float](x []T) float64 {
 		s += float64(v)
 	}
 	return s
+}
+
+// reluGrad adds the gradients for which x is positive. Signs of x follow no
+// pattern, so a processor would often guess a branch wrong; a mask has none.
+func reluGrad(gx, gy, x []float32) {
+	gx, x = gx[:len(gy)], x[:len(gy)]
+	for i, g := range gy {
+		b := int32(math.Float32bits(x[i]))
+		mask := uint32((-b &^ b) >> 31) // all ones if x is above zero
+		gx[i] += math.Float32frombits(math.Float32bits(g) & mask)
+	}
 }

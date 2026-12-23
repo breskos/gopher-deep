@@ -134,3 +134,47 @@ func TestConvOfOneChannel(t *testing.T) {
 		}
 	}
 }
+
+// The short way for windows of 2×2 chooses the same values, also among equal ones.
+func TestMaxPool2(t *testing.T) {
+	rng := rand.New(rand.NewPCG(6, 6))
+	for _, p := range []Pool{{N: 2, H: 6, W: 8, Size: 2, Stride: 2}, {N: 3, H: 5, W: 7, Size: 2, Stride: 2}, {N: 1, H: 2, W: 2, Size: 2, Stride: 2}} {
+		x := make([]float32, p.N*p.H*p.W)
+		for i := range x {
+			x[i] = float32(rng.IntN(4))
+		}
+		y, from := make([]float32, p.N*p.OutH()*p.OutW()), make([]int32, p.N*p.OutH()*p.OutW())
+		MaxPool(p, y, x, from)
+		i := 0
+		for n := range p.N {
+			for oy := range p.OutH() {
+				for ox := range p.OutW() {
+					o := (n*p.H+2*oy)*p.W + 2*ox
+					best := o
+					for _, j := range []int{o + 1, o + p.W, o + p.W + 1} {
+						if x[j] > x[best] {
+							best = j
+						}
+					}
+					if y[i] != x[best] || int(from[i]) != best {
+						t.Fatalf("%+v: window %d is %v from %d, want %v from %d", p, i, y[i], from[i], x[best], best)
+					}
+					i++
+				}
+			}
+		}
+	}
+}
+
+func TestReLUGrad(t *testing.T) {
+	inf := float32(math.Inf(1))
+	x := []float32{1, -1, 0, float32(math.Copysign(0, -1)), 1e-45, -1e-45, inf, -inf}
+	want := []float32{1, 0, 0, 0, 1, 0, 1, 0}
+	g, ones := make([]float32, len(x)), []float32{1, 1, 1, 1, 1, 1, 1, 1}
+	ApplyGrad(ReLU, g, ones, x, x)
+	for i := range x {
+		if g[i] != want[i] {
+			t.Errorf("gradient at %v is %v, want %v", x[i], g[i], want[i])
+		}
+	}
+}

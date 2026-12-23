@@ -191,6 +191,10 @@ func (p Pool) OutW() int { return (p.W+2*p.Pad-p.Size)/p.Stride + 1 }
 // MaxPool computes the maximum of every window. from receives the index of the
 // chosen values for MaxPoolGrad and may be nil.
 func MaxPool[T Float](p Pool, y, x []T, from []int32) {
+	if p.Size == 2 && p.Stride == 2 && p.Pad == 0 {
+		maxPool2(p, y, x, from)
+		return
+	}
 	i := 0
 	for n := range p.N {
 		plane := n * p.H * p.W
@@ -214,6 +218,35 @@ func MaxPool[T Float](p Pool, y, x []T, from []int32) {
 				}
 				i++
 			}
+		}
+	}
+}
+
+// maxPool2 is MaxPool for the most common window.
+func maxPool2[T Float](p Pool, y, x []T, from []int32) {
+	i, w := 0, p.OutW()
+	for n := range p.N {
+		for oy := range p.OutH() {
+			o := (n*p.H + 2*oy) * p.W
+			top, bottom, out := x[o:o+2*w], x[o+p.W:][:2*w], y[i:i+w]
+			for ox := range out {
+				j := 2 * ox
+				best, at := top[j], j
+				if v := top[j+1]; v > best {
+					best, at = v, j+1
+				}
+				if v := bottom[j]; v > best {
+					best, at = v, p.W+j
+				}
+				if v := bottom[j+1]; v > best {
+					best, at = v, p.W+j+1
+				}
+				out[ox] = best
+				if from != nil {
+					from[i+ox] = int32(o + at)
+				}
+			}
+			i += w
 		}
 	}
 }

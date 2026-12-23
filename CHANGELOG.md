@@ -1,6 +1,19 @@
 # Change Log
 All notable changes to this project will be documented in this file.
 
+## [1.1.0] unreleased
+
+Faster, without any change to programs. See [docs/performance.md](docs/performance.md).
+
+### Changed
+- **Matrix kernels in assembly** for arm64 and for amd64 with AVX2 and FMA, in every build. On an Apple M4, training is 1.4 to 1.8 times as fast on all cores and ResNet-18 predicts a photo in 52 instead of 139 ms. The build tag `purego` turns them off.
+- Convolutions of 1×1 and of single channels, max pooling and the gradient of `ReLU` take shorter ways.
+- Trained networks differ in the last digits from those of earlier versions.
+- `GOEXPERIMENT=simd` now matters only for processors without assembly, such as WebAssembly.
+
+### Fixed
+- Builds with `GOEXPERIMENT=simd` crashed when multiplying empty matrices.
+
 ## [1.0.0] unreleased
 
 A stable API. See [docs/compatibility.md](docs/compatibility.md) for what is guaranteed.
