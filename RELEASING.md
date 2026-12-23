@@ -10,6 +10,7 @@ Every step of a release, in order.
   ```
   gofmt -l .          # prints nothing
   make vet test race lint
+  go test -tags purego ./...   # the kernels in Go instead of assembly
   GOPHER_DEEP_DATA=$PWD/../gopher-deep-data go test ./internal/usecases
   ```
 

@@ -148,7 +148,8 @@ Details and work packages: [design of v0.1.0](docs/design/v0.1.md).
 
 Before the tag:
 
-- A CI run with all checks on the merged code: linter, emulated ARM and RISC-V, SIMD
+- A CI run with all checks on the merged code: linter, emulated ARM and RISC-V, every kind of kernel
+- The kernels for amd64 on a real Intel or AMD processor; until now only emulated
 - Exported files computed with ONNX Runtime and compared
 - Accuracy on CIFAR-10, a public benchmark that others can compare with
 

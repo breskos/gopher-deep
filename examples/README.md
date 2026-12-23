@@ -66,7 +66,7 @@ go run ./examples/photos -weights model.safetensors -data pets unknown.jpg
 
 ## Server
 
-Answers predictions over HTTP, with counters and a warning if the inputs change. See [docs/production.md](../docs/production.md).
+Answers predictions over HTTP, rejects strange inputs, takes corrections and warns if the inputs change. Ctrl-C ends it after the open requests. See [docs/production.md](../docs/production.md) and [docs/operation.md](../docs/operation.md).
 
 ```
 go run ./examples/server

@@ -90,8 +90,8 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 | Understand a prediction | `explain.GradCAM` | [Explanations](docs/explain.md) | |
 | Find good settings | `tune.Search` | [Experiments](docs/experiments.md) | |
 | Answer requests, find slow layers, export | `serve.NewHandler`, `onnx.Save` | [Production](docs/production.md) | [server](examples/server) |
-| Find out why it does not learn | `diagnose.NewMonitor` | [Diagnosis](docs/diagnose.md) | |
 | Replace a model in use | `persist.SaveModel`, `Handler.Swap`, `Handler.Try` | [Safe operation](docs/operation.md) | [server](examples/server) |
+| Find out why it does not learn | `diagnose.NewMonitor` | [Diagnosis](docs/diagnose.md) | |
 | Run on small devices | `persist.SaveCompact`, `persist.ReadNetwork` | [Small devices](docs/small-devices.md) | [embedded](examples/embedded) |
 | Build something new | `nn.Layer`, `grad` | [Layers](docs/layers.md), [gradients](docs/grad.md) | [custom-layer](examples/custom-layer) |
 
@@ -107,7 +107,7 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 
 The last one does not pay off. [Results](docs/results.md) explains how far you can trust these numbers and how to repeat them; the data is in [gopher-deep-data](https://github.com/breskos/gopher-deep-data).
 
-More guides: [results](docs/results.md), [data](docs/data.md), [explanations](docs/explain.md), [experiments](docs/experiments.md), [production](docs/production.md), [training](docs/training.md), [saving and loading](docs/persist.md), [performance](docs/performance.md), [comparison with PyTorch](docs/pytorch.md), [compatibility](docs/compatibility.md).
+More guides: [results](docs/results.md), [data](docs/data.md), [explanations](docs/explain.md), [experiments](docs/experiments.md), [production](docs/production.md), [safe operation](docs/operation.md), [training](docs/training.md), [saving and loading](docs/persist.md), [performance](docs/performance.md), [comparison with PyTorch](docs/pytorch.md), [compatibility](docs/compatibility.md).
 
 ## Packages
 
@@ -116,13 +116,13 @@ More guides: [results](docs/results.md), [data](docs/data.md), [explanations](do
 | `nn` | Layers, optimizers, training with `Fit`, predictions without allocations |
 | `models` | Ready-made architectures |
 | `data` | Data sets, images, time series, texts, augmentation |
-| `evaluation` | Confusion matrix, precision, recall, AUC, errors of a regression, worst samples |
+| `evaluation` | Confusion matrix, precision, recall, AUC, errors of a regression, worst samples, comparison of two networks |
 | `explain` | Which pixels, words or columns mattered; maps of the samples, similarity search |
 | `tune` | Search for settings, cross-validation, a log of runs, TensorBoard |
 | `serve` | Predictions over HTTP in batches, models replaced while running, candidates, corrections, warnings |
 | `onnx` | Export for other programs |
 | `diagnose` | A look inside the layers, findings in words, training report as HTML |
-| `persist` | Save and load models as safetensors files |
+| `persist` | Save and load models as safetensors files, with version, checksum and self-test |
 | `grad` | Automatic differentiation |
 | `tensor` | float32 tensors: shape and data |
 

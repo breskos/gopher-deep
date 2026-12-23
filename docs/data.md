@@ -93,6 +93,14 @@ y, err := net.Predict(x) // y[:3] are class scores, y[3] is the length
 
 `data.Subset(set, indices)` returns some of the samples, for example the ones of one customer. `data.SampleClasses(set)` returns the class of every sample, to choose them by class.
 
+## Which data was it?
+
+```go
+fingerprint, err := data.Fingerprint(train) // for example "5f0c1d9a3b7e2468"
+```
+
+The same samples in the same order always give the same 16 digits, any change gives others. Store it [with the model](operation.md#a-model-file-that-tests-itself) to know later with which data it was trained. Take it before `data.Apply`, whose random changes differ every time.
+
 ## Rare classes
 
 See [evaluation](evaluation.md#rare-classes) for `ClassWeights` and `Balance`.

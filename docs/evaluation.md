@@ -109,6 +109,20 @@ threshold, cost, err := e.BestThreshold("defect", 1, 50)
 
 Choose it with validation data and measure the result with test data.
 
+## Is the new network really better?
+
+91 % instead of 90 % can be luck. `Compare` runs both networks on the same samples, which neither has seen in training:
+
+```go
+c, err := evaluation.Compare(ctx, current, candidate, test)
+fmt.Println(c.Current, c.Candidate, c.Gain, c.Error)
+if c.Better() {
+	// more than chance explains
+}
+```
+
+It compares the accuracy, or the mean absolute error if the targets are values. `Error` tells how much `Gain` varies by the choice of samples. If both are equally good, `Better` is true in about 1 of 20 cases, so do not try twenty candidates on the same data. A server can decide by itself with [`SwapIfBetter`](operation.md#swap-only-for-something-better).
+
 ## Does the network know this kind of input?
 
 A network answers even if the input is nothing like its training data. With `Dropout` layers, you can ask it several times, with other values dropped each time:
@@ -117,7 +131,7 @@ A network answers even if the input is nothing like its training data. With `Dro
 mean, deviation, err := evaluation.Uncertainty(net, x, 30, rng)
 ```
 
-A large deviation means: do not rely on this answer.
+A large deviation means: do not rely on this answer. Values that never occurred in training are found faster with [`serve.NewLimits`](operation.md#reject-strange-inputs).
 
 ## Wrong labels
 

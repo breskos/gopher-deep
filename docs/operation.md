@@ -41,7 +41,7 @@ The file contains the outputs for the samples. `LoadModel` computes them again:
 
 Differences of up to a thousandth of the largest output are fine, because processors round differently. Everyone who has the file can read the samples, so do not use private data. The checksum does not protect from someone who changes the file on purpose. For that, sign the file, for example with `crypto/ed25519`.
 
-`LoadNetwork` reads these files too, without the checks.
+`model.WriteSummary(os.Stdout)` prints version, date, data and metrics. `WriteModel` and `ReadModel` do the same as `SaveModel` and `LoadModel` without a file, for example for a database. `LoadNetwork` reads these files too, without the checks, and `LoadModel` reads files of `SaveNetwork`, which have nothing to check.
 
 ## Replace a model
 
@@ -52,7 +52,25 @@ err = handler.Rollback() // back to v7
 
 No request is lost: those that have begun get their answer from the old model. A network with other shapes or without finite outputs is refused, and the old one stays. The old model stays in memory, so that `Rollback` takes no time.
 
-When to load a new file is up to your program: on a signal, by a timer or by a request from an administrator. There is no HTTP address for it on purpose.
+When to load a new file is up to your program: on a signal, by a timer or by a request from an administrator. There is no HTTP address for it on purpose. For example, on the signal SIGHUP:
+
+```go
+reload := make(chan os.Signal, 1)
+signal.Notify(reload, syscall.SIGHUP)
+go func() {
+	for range reload {
+		m, err := persist.LoadModel("model.safetensors")
+		if err == nil {
+			err = handler.Swap(serve.Model{Network: m.Network, Version: m.Version})
+		}
+		if err != nil {
+			slog.Error("the old model stays", "error", err)
+		}
+	}
+}()
+```
+
+`Limits` and `Drift` belong to the model, not to the server: a `Model` without them has none. Pass them again if the new model was trained with the same data.
 
 ## Try before you switch
 
@@ -108,6 +126,8 @@ all, err := data.Join(train, set)
 
 Then train a new network with `nn.Fit`, and let `SwapIfBetter` decide. Look at the corrections first: whoever can send them can also teach the network nonsense.
 
+From your own program, use `feedback.Correct(id, "green", nil)` or `feedback.Correct(id, "", []float32{3.2})`. Only the last predictions are kept in memory, 100,000 in the example above; a correction for an older one gets `serve.ErrUnknown`. After a restart, all of them are unknown.
+
 ## Look inside
 
 | Address | Answer |
@@ -117,6 +137,37 @@ Then train a new network with `nn.Fit`, and let `SwapIfBetter` decide. Look at t
 | `/info` | Shapes, labels and version |
 | `/metrics` | Counters, a histogram of the latency, version, drift, candidate and live accuracy for Prometheus |
 
-`serve.ListenAndServe` stops in order when its context ends: `/ready` answers 503, open requests get up to ten seconds, then it returns.
+| Status of `/predict` | Reason |
+| --- | --- |
+| 400 | Wrong JSON, number of values or samples, unknown token |
+| 413 | Larger than `MaxBody` |
+| 422 | Outside of the `Limits` |
+| 500 | A layer panicked or the outputs are not finite |
+| 503 | Too many requests wait, or the handler is closed |
+| 504 | The request ended before the answer |
+
+Worth an alarm in Prometheus:
+
+| Value | Meaning |
+| --- | --- |
+| `gopherdeep_failures_total` | Requests without a prediction |
+| `gopherdeep_strange_total` | Requests outside of the limits; many of them mean that something before the network has changed |
+| `gopherdeep_drift` above 0.25 | The inputs have changed |
+| `gopherdeep_live_accuracy` | Share of right answers among the corrected ones |
+| `gopherdeep_request_duration_seconds` | Histogram of the latency |
+| `gopherdeep_model{version="v8"}` | The current model |
+| `gopherdeep_candidate_samples`, `_failures`, `_agreement`, `_difference` | The candidate of `Try` |
+
+`serve.ListenAndServe` stops in order when its context ends: `/ready` answers 503, open requests get up to ten seconds, then it returns. With an `http.Server` of your own, call `handler.Drain()` before `Shutdown` and `handler.Close()` after it.
 
 Changes of the model and failures go to `Config.Logger`, by default `slog.Default()`. Inputs are never logged.
+
+## Errors
+
+| Error | From | Meaning |
+| --- | --- | --- |
+| `nn.ErrShape` | `Swap`, `Try` | The new network has other shapes |
+| `serve.ErrNoModel` | `Rollback`, `Promote` | There was no `Swap`, or there is no candidate |
+| `serve.ErrStrange` | `Limits.Check` | A value is outside of the limits |
+| `serve.ErrUnknown` | `Feedback.Correct` | The prediction is too old or was corrected before |
+| `serve.ErrClosed` | all | The handler is closed |

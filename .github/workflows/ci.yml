@@ -50,6 +50,7 @@ jobs:
         target:
           - { name: FuzzRead, pkg: ./internal/safetensors/ }
           - { name: FuzzReadNetwork, pkg: ./persist/ }
+          - { name: FuzzReadModel, pkg: ./persist/ }
           - { name: FuzzReadIDX, pkg: ./data/ }
           - { name: FuzzReadTokenizer, pkg: ./data/ }
     name: fuzz (${{ matrix.target.name }})

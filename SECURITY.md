@@ -10,4 +10,6 @@ Only the latest release gets fixes.
 
 - **Model files, tokenizers and data files** may come from strangers. The readers check them, reserve memory only for data that exists, and are fuzz-tested. A file that causes a panic or uses far more memory than its size suggests is a security problem.
 - **A trained network** from a stranger can still give wrong answers on purpose. No check can find that.
+- **The checksum** in files of `persist.SaveModel` finds damage, not manipulation. Sign files that travel through strange hands.
 - **`serve`** limits the size and number of requests, but has no login and no encryption. Put a server in front that has both.
+- **Corrections** at `/feedback` become training data. Only people you trust should reach this address, and the file with the corrections contains the inputs of your users.

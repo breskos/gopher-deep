@@ -12,6 +12,7 @@ Design decisions are explained in the [roadmap](ROADMAP.md) and in [docs/design]
 
 - **Standard library only.** The library must not add dependencies or require cgo.
 - **Assembly only for matrix kernels.** Every kernel also exists in Go. Tests compare both; `go test -tags purego ./...` runs the Go version.
+- **Test the assembly for both processors.** On a Mac with Apple silicon, `GOARCH=amd64 ROSETTA_ADVERTISE_AVX=1 go test ./internal/kernels` runs the kernels for Intel and AMD, and without the variable the Go version.
 - **Errors, not panics.** Library code returns errors and never calls `log.Fatal`, `os.Exit` or `panic` on bad input.
 - **Reproducible.** Anything random takes a seed or a `*rand.Rand`.
 - **Gradients are checked.** Every differentiable operation comes with a numerical gradient check in float64.

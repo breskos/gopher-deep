@@ -158,3 +158,28 @@ func TestOldModel(t *testing.T) {
 }
 
 const updateModel = false
+
+// Damaged and malicious files give errors, never panics.
+func FuzzReadModel(f *testing.F) {
+	n := network(f, 1, 2, nil)
+	var b bytes.Buffer
+	if err := WriteModel(&b, &Model{Network: n, Version: "v1", Samples: []*tensor.Tensor{sample(f, 1, 2, 3, 4)}}); err != nil {
+		f.Fatal(err)
+	}
+	f.Add(b.Bytes(), `{"tests":[{"input":"AACAPw==","output":""}]}`)
+	f.Add([]byte("nonsense"), `{"created":"x"}`)
+	arch, _ := n.Architecture()
+	f.Fuzz(func(t *testing.T, file []byte, about string) {
+		if _, err := ReadModel(bytes.NewReader(file), int64(len(file))); err != nil && !errors.Is(err, ErrFormat) && !errors.Is(err, ErrSelfTest) {
+			t.Errorf("unexpected error %v", err)
+		}
+		// With the right checksum, the description itself is read.
+		var b bytes.Buffer
+		if err := write(&b, n, map[string]string{"architecture": string(arch), "model": about, "sha256": checksum(string(arch), about, n)}); err != nil {
+			t.Skip()
+		}
+		if _, err := ReadModel(bytes.NewReader(b.Bytes()), int64(b.Len())); err != nil && !errors.Is(err, ErrFormat) && !errors.Is(err, ErrSelfTest) {
+			t.Errorf("unexpected error %v", err)
+		}
+	})
+}
