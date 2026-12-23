@@ -5,7 +5,7 @@
 ```go
 handler, err := serve.NewHandler(net, serve.Config{})
 defer handler.Close()
-err = http.ListenAndServe("localhost:8080", handler)
+err = serve.ListenAndServe(ctx, "localhost:8080", handler) // until ctx ends
 ```
 
 ```
@@ -13,7 +13,7 @@ curl -d '{"input": [0.5, 0.2]}' http://localhost:8080/predict
 {"output":[0.579,-0.228,-0.364],"label":"red","scores":{"blue":0.212,"green":0.243,"red":0.545}}
 ```
 
-`{"inputs": [[...], [...]]}` predicts several samples. `/info` describes the network, `/health` is for load balancers, and `/metrics` has counters for Prometheus. There is no login and no encryption, so put a server in front that has both before you open it to the internet. A complete program is in [examples/server](../examples/server).
+`{"inputs": [[...], [...]]}` predicts several samples. `/info` describes the network, `/health` and `/ready` are for load balancers, and `/metrics` is for Prometheus. The handler is an `http.Handler`, so it also fits into a server of your own. There is no login and no encryption, so put a server in front that has both before you open it to the internet. A complete program is in [examples/server](../examples/server).
 
 Requests that arrive at the same time are computed together. If too many wait, the answer is 503 instead of an ever longer queue. Bad input gets an error and does not disturb other requests.
 
@@ -25,8 +25,11 @@ Requests that arrive at the same time are computed together. If too many wait, t
 | `Workers` | 1 | Goroutines for one batch |
 | `MaxBody` | by input size | Largest request in bytes |
 | `Drift` | none | Watches the inputs, see below |
+| `Limits`, `Feedback`, `Version`, `Logger` | none | See [safe operation](operation.md) |
 
 Without HTTP, `serve.NewBatcher` does the same for the goroutines of your program. It helps for larger networks: for a ResNet with images of 64×64, 64 goroutines got 338 predictions per second with `Workers: 8` and 104 with one goroutine and `Predict`. For small networks, call `Predict` directly. It is safe for concurrent use.
+
+To replace a model while the server runs, to try a new one first and to learn from corrections, see [safe operation](operation.md).
 
 ## Has the world changed?
 

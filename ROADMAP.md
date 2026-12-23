@@ -24,7 +24,7 @@ Until v1.0.0 minor versions may change the API; every breaking change is listed 
 | v0.12.0 | Experiments and operation | implemented |
 | v1.0.0 | Stable API | implemented, not released |
 | v1.1.0 | Speed | implemented |
-| v1.2.0 | Safe operation | planned |
+| v1.2.0 | Safe operation | implemented |
 | v1.3.0 | Models from elsewhere | proposed |
 | v1.4.0 | Signals and streams | proposed |
 
@@ -167,15 +167,14 @@ Before the tag:
 
 ## v1.2.0 — Safe operation
 
-*Planned.* A model in production changes and fails like any other software. It should be as easy to control.
-
-- **Replace a model while the server runs.** A new version is loaded, tested and swapped in without losing a request; one call goes back to the last one.
-- **A model file that tests itself.** It carries a few samples with the expected outputs. Loading compares them and refuses a model that computes something else on this machine.
-- **Origin and integrity.** Checksum, version, date, a fingerprint of the training data and the measured quality in the file; optional signature with Ed25519 from the standard library.
-- **Try before you switch.** A second model answers the same requests without its answers being used, with a report of where the two differ. Then a share of the requests for the new one.
-- **Reject strange inputs.** Limits per value learned from the training data, and a measure of how unlike the training data an input is.
-- **Look inside.** `log/slog`, latency as a histogram in `/metrics`, separate endpoints for "alive" and "ready", an orderly shutdown.
-- **Learn from corrections.** Store predictions with the right answer that arrives later, measure the live accuracy, and train a candidate that replaces the model only if it is better on held-out data.
+- `persist.SaveModel` and `LoadModel`: version, date, metrics and checksum in the file, and samples with which a model tests itself
+- `Handler.Swap` and `Rollback`: replace a model while the server runs, without losing a request
+- `Handler.Try`, `Trial` and `Promote`: a candidate computes the same requests, or answers a share of them
+- `evaluation.Compare` and `Handler.SwapIfBetter`: replace a model only if the new one is better by more than chance
+- `serve.Limits`: reject inputs outside of the training data
+- `serve.Feedback`: corrections, accuracy in use and data for the next training
+- `log/slog`, a histogram of the latency, `/ready` and an orderly shutdown
+- Left out: signatures, which take a few lines with `crypto/ed25519` outside of the library, and a single measure of how unusual an input is, which needs a method that works for all kinds of data
 
 ## v1.3.0 — Models from elsewhere
 

@@ -4,13 +4,17 @@
 //
 //	h, err := serve.NewHandler(net, serve.Config{})
 //	defer h.Close()
-//	http.Handle("/", h)
+//	err = serve.ListenAndServe(ctx, "localhost:8080", h)
+//
+// Handler.Swap replaces the network while the server runs, Handler.Rollback goes
+// back, and Handler.Try lets a candidate compute the same requests first.
 package serve
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sync"
 	"time"
@@ -48,6 +52,15 @@ type Config struct {
 	MaxBody int64
 	// Drift observes all inputs of a Handler, or is nil.
 	Drift *Drift
+	// Limits reject strange inputs of a Handler, or are nil.
+	Limits *Limits
+	// Version names the network in a Handler.
+	Version string
+	// Feedback collects predictions of a Handler and their corrections, or is nil.
+	Feedback *Feedback
+	// Logger gets changes of the model as Info, failures of the server as Error and
+	// every request as Debug, never the inputs. The default is slog.Default().
+	Logger *slog.Logger
 }
 
 type request struct {

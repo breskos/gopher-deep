@@ -43,7 +43,7 @@ To keep networks in a format of your own, combine `net.Architecture()`, which re
 
 ## Format
 
-Models are [safetensors](https://github.com/huggingface/safetensors) files with float32 values. In compact files, an int8 tensor `x` comes with a float32 tensor `x.int8_scale` that holds one factor per row. The metadata holds `format` (`gopher-deep`), `version` and `architecture` (JSON). Other tools can read the parameters by name, for example in Python:
+Models are [safetensors](https://github.com/huggingface/safetensors) files with float32 values. In compact files, an int8 tensor `x` comes with a float32 tensor `x.int8_scale` that holds one factor per row. The metadata holds `format` (`gopher-deep`), `version` and `architecture` (JSON), and in files of `SaveModel` also `model` (JSON) and `sha256`. Other tools can read the parameters by name, for example in Python:
 
 ```python
 from safetensors.numpy import load_file
@@ -53,3 +53,7 @@ weights = load_file("model.safetensors")  # {"0.weight": ..., "0.bias": ...}
 Weights of dense layers have the shape `[outputs, inputs]`, the same as in PyTorch.
 
 Files are validated while loading: shapes, sizes, names, no unknown settings, and no NaN or infinite values. Memory for a parameter is reserved only after its size was found in the file. The readers are fuzz-tested.
+
+## Version, origin and self-test
+
+`persist.SaveModel` adds a version, the date, the fingerprint of the data, metrics, a checksum and a few samples with their outputs. `persist.LoadModel` checks all of it, see [safe operation](operation.md#a-model-file-that-tests-itself).

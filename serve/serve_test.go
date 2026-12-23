@@ -223,7 +223,7 @@ func TestFailuresAreIsolated(t *testing.T) {
 	batch := []request{
 		{context.Background(), good.Data(), make(chan answer, 1)}, {context.Background(), bad.Data(), make(chan answer, 1)},
 	}
-	h.b.compute(tape, batch)
+	h.current.b.compute(tape, batch)
 	if a := <-batch[0].answer; a.err != nil || len(a.y) != 6 {
 		t.Errorf("good sample: %v", a)
 	}

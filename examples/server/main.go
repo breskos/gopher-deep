@@ -3,15 +3,12 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"log"
 	"math/rand/v2"
-	"net/http"
 	"os"
 	"os/signal"
-	"time"
 
 	"github.com/breskos/gopher-deep/internal/synth"
 	"github.com/breskos/gopher-deep/nn"
@@ -52,21 +49,19 @@ func run(ctx context.Context, address string) error {
 	if err != nil {
 		return err
 	}
-	handler, err := serve.NewHandler(net, serve.Config{Drift: drift})
+	limits, err := serve.NewLimits(set, 0.5)
+	if err != nil {
+		return err
+	}
+	feedback, err := serve.NewFeedback(1000, nil) // a file instead of nil keeps the corrections
+	if err != nil {
+		return err
+	}
+	handler, err := serve.NewHandler(net, serve.Config{Version: "v1", Drift: drift, Limits: limits, Feedback: feedback})
 	if err != nil {
 		return err
 	}
 	defer handler.Close()
-	server := &http.Server{Addr: address, Handler: handler, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}
-	go func() {
-		<-ctx.Done()
-		wait, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = server.Shutdown(wait)
-	}()
-	fmt.Printf("Listening. Try:\n\n  curl -d '{\"input\": [0.5, 0.2]}' http://%s/predict\n  curl http://%s/metrics\n\n", address, address)
-	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
+	fmt.Printf("Try:\n\n  curl -d '{\"input\": [0.5, 0.2]}' http://%s/predict\n  curl -d '{\"input\": [50, 20]}' http://%s/predict\n  curl http://%s/metrics\n\n", address, address, address)
+	return serve.ListenAndServe(ctx, address, handler)
 }

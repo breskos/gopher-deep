@@ -139,6 +139,7 @@ data: func Color(amount float64) Transform
 data: func Crop(smallest float64) Transform
 data: func Cut(set Dataset, ratio float64) (first, second Dataset, err error)
 data: func CutMix(set Dataset, classes int, alpha float64, rng *rand.Rand) (Dataset, error)
+data: func Fingerprint(set Dataset) (string, error)
 data: func Flip() Transform
 data: func FromImage(img image.Image, size ImageSize) (*tensor.Tensor, error)
 data: func Func(n int, read func(i int) (Sample, error)) Dataset
@@ -356,23 +357,31 @@ models: func Translator(entries, source, target int, cfg TransformerConfig) []nn
 models: func UNet(classes, width, levels int) []nn.Layer
 models: type: GenerateConfig struct {; Tokens int; Temperature float64; TopK int; TopP float64; Stop []int; Never []int; Rand *rand.Rand; OnToken func(token int) bool; }
 models: type: TransformerConfig struct {; Width int; Heads int; Blocks int; Dropout float64; Rotary bool; Padding int; }
+persist: func (m *Model) WriteSummary(w io.Writer) error
 persist: func Checkpoint(path string) nn.Checkpoint
+persist: func LoadModel(path string) (*Model, error)
 persist: func LoadNetwork(path string) (*nn.Network, error)
 persist: func LoadPretrained(path string, n *nn.Network, names func(param string) string) (missing []string, err error)
 persist: func LoadWeights(path string, n *nn.Network) error
+persist: func ReadModel(r io.ReaderAt, size int64) (*Model, error)
 persist: func ReadNetwork(r io.ReaderAt, size int64) (*nn.Network, error)
 persist: func ReadPretrained(r io.ReaderAt, size int64, n *nn.Network, names func(param string) string) (missing []string, err error)
 persist: func ReadWeights(r io.ReaderAt, size int64, n *nn.Network) error
 persist: func SaveCompact(path string, n *nn.Network) error
+persist: func SaveModel(path string, m *Model) error
 persist: func SaveNetwork(path string, n *nn.Network) error
 persist: func SaveWeights(path string, n *nn.Network) error
 persist: func Tensors(path string) ([]Tensor, error)
 persist: func WriteCompact(w io.Writer, n *nn.Network) error
+persist: func WriteModel(w io.Writer, m *Model) error
 persist: func WriteNetwork(w io.Writer, n *nn.Network) error
 persist: func WriteWeights(w io.Writer, n *nn.Network) error
+persist: type: Model struct {; Network *nn.Network; Version string; Created time.Time; Data string; Metrics map[string]float64; Notes string; Samples []*tensor.Tensor; }
 persist: type: Tensor struct {; Name string; DType string; Shape []int; }
 persist: var: ErrFormat = errors.New("persist: invalid model file")
 persist: var: ErrMismatch = errors.New("persist: weights do not fit the network")
+persist: var: ErrSelfTest = errors.New("persist: the model does not compute what it should")
+evaluation: func (c *Comparison) Better() bool
 evaluation: func (e *Classification) AUC(label string) float64
 evaluation: func (e *Classification) Accuracy() float64
 evaluation: func (e *Classification) BalancedAccuracy() float64
@@ -406,6 +415,7 @@ evaluation: func (e *Regression) RMSE() float64
 evaluation: func (e *Regression) Worst(n int) []ValueError
 evaluation: func (e *Regression) WriteSummary(w io.Writer) error
 evaluation: func Classify(ctx context.Context, n *nn.Network, set data.Dataset) (*Classification, error)
+evaluation: func Compare(ctx context.Context, current, candidate *nn.Network, set data.Dataset) (*Comparison, error)
 evaluation: func F1(class int) nn.Metric
 evaluation: func NewClassification(labels []string, out *tensor.Tensor, classes []int) (*Classification, error)
 evaluation: func NewMultiLabel(labels []string, out, want *tensor.Tensor, threshold float64) (*MultiLabel, error)
@@ -417,6 +427,7 @@ evaluation: func TopK(k int) nn.Metric
 evaluation: func Uncertainty(n *nn.Network, x *tensor.Tensor, runs int, rng *rand.Rand) (mean, deviation []float64, err error)
 evaluation: type: CalibrationBin struct {; Low, High float64; Count int; Confidence, Accuracy float64; }
 evaluation: type: Classification struct {; Labels []string; Confusion [][]int; Actual, Predicted []int; Probabilities *tensor.Tensor; // contains filtered or unexported fields; }
+evaluation: type: Comparison struct {; Samples int; Current, Candidate float64; Gain, Error float64; }
 evaluation: type: Mistake struct {; Actual, Predicted string; Count int; Share float64; }
 evaluation: type: MultiLabel struct {; Labels []string; Threshold float64; // contains filtered or unexported fields; }
 evaluation: type: Prediction struct {; Sample, Step int; Actual, Predicted string; Probability float64; Loss float64; }
@@ -502,17 +513,43 @@ serve: func (b *Batcher) Predict(ctx context.Context, x *tensor.Tensor) ([]float
 serve: func (d *Drift) Changes() []Change
 serve: func (d *Drift) Observe(x *tensor.Tensor)
 serve: func (d *Drift) Worst() Change
+serve: func (f *Feedback) Accuracy(version string) (share float64, n int)
+serve: func (f *Feedback) Correct(id, label string, target []float32) error
 serve: func (h *Handler) Close()
+serve: func (h *Handler) Drain()
+serve: func (h *Handler) Promote() error
+serve: func (h *Handler) Rollback() error
 serve: func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request)
+serve: func (h *Handler) StopTrial()
+serve: func (h *Handler) Swap(m Model) error
+serve: func (h *Handler) SwapIfBetter(ctx context.Context, m Model, held data.Dataset) (*evaluation.Comparison, bool, error)
+serve: func (h *Handler) Trial() (report Trial, ok bool)
+serve: func (h *Handler) Try(m Model, share float64) error
+serve: func (h *Handler) Version() string
+serve: func (l *Limits) Check(x *tensor.Tensor) error
+serve: func CorrectionSet(corrections []Correction, shape []int, labels []string) (data.Dataset, error)
+serve: func ListenAndServe(ctx context.Context, address string, h *Handler) error
 serve: func NewBatcher(n *nn.Network, cfg Config) (*Batcher, error)
 serve: func NewDrift(set data.Dataset, window int) (*Drift, error)
+serve: func NewFeedback(keep int, w io.Writer) (*Feedback, error)
 serve: func NewHandler(n *nn.Network, cfg Config) (*Handler, error)
+serve: func NewLimits(set data.Dataset, margin float64) (*Limits, error)
+serve: func ReadCorrections(r io.Reader) ([]Correction, error)
 serve: type: Batcher struct {; // contains filtered or unexported fields; }
 serve: type: Change struct {; Column int; Change float64; }
-serve: type: Config struct {; BatchSize int; Wait time.Duration; Queue int; Workers int; MaxBody int64; Drift *Drift; }
+serve: type: Config struct {; BatchSize int; Wait time.Duration; Queue int; Workers int; MaxBody int64; Drift *Drift; Limits *Limits; Version string; Feedback *Feedback; Logger *slog.Logger; }
+serve: type: Correction struct {; Time time.Time `json:"time"`; Version string `json:"version,omitempty"`; Input []float32 `json:"input"`; Output []float32 `json:"output"`; Predicted string `json:"predicted,omitempty"`; Label string `json:"label,omitempty"`; Target []float32 `json:"target,omitempty"`; }
+serve: type: Disagreement struct {; Input []float32; Current, Candidate string; }
 serve: type: Drift struct {; // contains filtered or unexported fields; }
+serve: type: Feedback struct {; // contains filtered or unexported fields; }
 serve: type: Handler struct {; // contains filtered or unexported fields; }
+serve: type: Limits struct {; // contains filtered or unexported fields; }
+serve: type: Model struct {; Network *nn.Network; Version string; Drift *Drift; Limits *Limits; }
+serve: type: Trial struct {; Version string; Samples, Skipped, Failures int; Agreement float64; Difference float64; Examples []Disagreement; }
 serve: var: ErrBusy = errors.New("serve: too many requests")
 serve: var: ErrClosed = errors.New("serve: closed")
+serve: var: ErrNoModel = errors.New("serve: no such model")
+serve: var: ErrStrange = errors.New("serve: the input is unlike the training data")
+serve: var: ErrUnknown = errors.New("serve: unknown prediction")
 onnx: func Save(path string, n *nn.Network) (err error)
 onnx: func Write(w io.Writer, n *nn.Network) error

@@ -1,6 +1,23 @@
 # Change Log
 All notable changes to this project will be documented in this file.
 
+## [1.2.0] unreleased
+
+Safe operation: a model can be replaced, tried and taken back while the server runs. See [docs/operation.md](docs/operation.md).
+
+### Added
+- `persist.SaveModel`, `LoadModel`, `WriteModel` and `ReadModel` for `persist.Model`: version, date, data, metrics, a checksum and a self-test with samples
+- `data.Fingerprint`
+- `serve.Handler`: `Swap`, `Rollback`, `SwapIfBetter`, `Try`, `Trial`, `Promote`, `StopTrial`, `Version` and `Drain`
+- `serve.Limits` against strange inputs, `serve.Feedback` with `ReadCorrections` and `CorrectionSet` for right answers that arrive later
+- `serve.ListenAndServe` with an orderly shutdown
+- `/ready`, `/feedback`, a histogram of the latency, and more values in `/metrics`; `Config.Logger`
+- `evaluation.Compare`
+
+### Changed
+- `/info` has the version of the model, and answers contain `version` and `id` if they are configured.
+- A candidate or network with outputs that are not finite counts as failed; the answer is still status 500.
+
 ## [1.1.0] unreleased
 
 Faster, without any change to programs. See [docs/performance.md](docs/performance.md).
