@@ -17,7 +17,7 @@ Design decisions are explained in the [roadmap](ROADMAP.md) and in [docs/design]
 - **Reproducible.** Anything random takes a seed or a `*rand.Rand`.
 - **Gradients are checked.** Every differentiable operation comes with a numerical gradient check in float64.
 - **Tested.** New code comes with tests. CI fails if the coverage of any package drops below 95 %.
-- **Documented.** Exported identifiers have doc comments. User-visible changes go into [CHANGELOG.md](CHANGELOG.md) under "Unreleased".
+- **Documented.** Exported identifiers have doc comments. Pictures of the guides come from `go run ./internal/cmd/pictures`. User-visible changes go into [CHANGELOG.md](CHANGELOG.md) under "Unreleased".
 
 ## Development
 

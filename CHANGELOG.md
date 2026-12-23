@@ -1,6 +1,8 @@
 # Change Log
 All notable changes to this project will be documented in this file.
 
+1.4.0 is the first published version. The versions before it are steps of the development: they have no tag of their own, and everything they list is part of 1.4.0.
+
 ## [1.4.0] unreleased
 
 Signals and streams: networks follow sensors and microphones value by value. See [docs/signals.md](docs/signals.md).
@@ -12,9 +14,11 @@ Signals and streams: networks follow sensors and microphones value by value. See
 - package `detect`: finds unusual samples and values after learning only from normal data
 - `Tape.SpacedWindows`
 - `onnx` reads and writes convolutions over sequences with gaps
+- `explain.WriteMap` has different colors for up to twelve classes instead of eight
 - example `words`
+- [an overview of all guides](docs/README.md)
 
-## [1.3.0] unreleased
+## [1.3.0]
 
 Models from elsewhere: networks in the ONNX format and pretrained text encoders can be used, trained and served like your own. See [docs/onnx.md](docs/onnx.md).
 
@@ -31,7 +35,7 @@ Models from elsewhere: networks in the ONNX format and pretrained text encoders 
 - Measured on CIFAR-10: 90.1 %, trained from scratch, see [docs/results.md](docs/results.md)
 - The exported ONNX files were run with ONNX Runtime 1.19.2: ten networks give the same results.
 
-## [1.2.0] unreleased
+## [1.2.0]
 
 Safe operation: a model can be replaced, tried and taken back while the server runs. See [docs/operation.md](docs/operation.md).
 
@@ -48,7 +52,7 @@ Safe operation: a model can be replaced, tried and taken back while the server r
 - `/info` has the version of the model, and answers contain `version` and `id` if they are configured.
 - A candidate or network with outputs that are not finite counts as failed; the answer is still status 500.
 
-## [1.1.0] unreleased
+## [1.1.0]
 
 Faster, without any change to programs. See [docs/performance.md](docs/performance.md).
 
@@ -61,7 +65,7 @@ Faster, without any change to programs. See [docs/performance.md](docs/performan
 ### Fixed
 - Builds with `GOEXPERIMENT=simd` crashed when multiplying empty matrices.
 
-## [1.0.0] unreleased
+## [1.0.0]
 
 A stable API. See [docs/compatibility.md](docs/compatibility.md) for what is guaranteed.
 
@@ -95,7 +99,7 @@ Mistakes that were ignored are now errors:
 - Tests that guard the exported names and load model files with every type of layer.
 - Runnable examples for every package, [SECURITY.md](SECURITY.md) and [RELEASING.md](RELEASING.md).
 
-## [0.12.0] unreleased
+## [0.12.0]
 
 From experiments to operation. See [docs/experiments.md](docs/experiments.md) and [docs/production.md](docs/production.md).
 
@@ -107,7 +111,7 @@ From experiments to operation. See [docs/experiments.md](docs/experiments.md) an
 - **`nn`:** `Network.Prune` with `FitConfig.KeepZeros`, and `Distill` for small networks that learn from large ones.
 - **`grad`:** `Tape.Work` counts multiply-adds.
 
-## [0.11.0] unreleased
+## [0.11.0]
 
 Why a network decides as it does, and how far to trust it. See [docs/explain.md](docs/explain.md) and [docs/evaluation.md](docs/evaluation.md).
 
@@ -119,7 +123,7 @@ Why a network decides as it does, and how far to trust it. See [docs/explain.md]
 - **`data`:** `Analyze` finds missing, extreme and constant values, rare classes, copies and contradictory labels.
 - **`grad`:** `Tape.Track` for gradients of the input, `FixedParams` and `ActiveDropout`.
 
-## [0.10.0] unreleased
+## [0.10.0]
 
 Data from more sources, several inputs and outputs. See [docs/data.md](docs/data.md).
 
@@ -129,7 +133,7 @@ Data from more sources, several inputs and outputs. See [docs/data.md](docs/data
 - **`data`:** `Moments` computes mean and deviation for `nn.Normalize`, which now also works for sequences.
 - **`data`, `nn`:** `Join` and `Inputs` for networks with several inputs, `Heads` for several tasks at once.
 
-## [0.9.0] unreleased
+## [0.9.0]
 
 More layers, better transformers and new architectures.
 
@@ -146,7 +150,7 @@ More layers, better transformers and new architectures.
 - **`models`:** `Generate` remembers earlier tokens and is many times faster. When the input is full, it forgets the oldest quarter instead of one token, so long texts differ from before.
 - **`models`:** `TextTransformer` leaves out the padding. Saved models are not affected.
 
-## [0.8.0] unreleased
+## [0.8.0]
 
 Evaluation and diagnosis. See [docs/evaluation.md](docs/evaluation.md) and [docs/diagnose.md](docs/diagnose.md).
 
@@ -160,7 +164,7 @@ Evaluation and diagnosis. See [docs/evaluation.md](docs/evaluation.md) and [docs
 - **`data`:** `ClassWeights`, `Balance` and `SampleClasses` for rare classes.
 - **`grad`:** `Concat`, `Slice`, `Transpose`, `MaxLast`, `Abs`, `Pow`, `Clamp`, `LeakyReLU`, `SiLU`, `SoftCrossEntropy`, `BinaryCrossEntropy` and `Huber`.
 
-## [0.7.0] unreleased
+## [0.7.0]
 
 Small devices. See [docs/small-devices.md](docs/small-devices.md).
 
@@ -174,7 +178,7 @@ Small devices. See [docs/small-devices.md](docs/small-devices.md).
 - CI runs the tests on emulated ARM and RISC-V and as WebAssembly.
 - Example: a program with an embedded network.
 
-## [0.6.0] unreleased
+## [0.6.0]
 
 Fine-tuning. See [docs/finetuning.md](docs/finetuning.md).
 
@@ -191,7 +195,7 @@ Fine-tuning. See [docs/finetuning.md](docs/finetuning.md).
 ### Changed
 - `grad.Tape.MaxPool2D` has two more arguments, stride and padding.
 
-## [0.5.0] unreleased
+## [0.5.0]
 
 Attention and transformers. See [docs/transformers.md](docs/transformers.md).
 
@@ -206,7 +210,7 @@ Attention and transformers. See [docs/transformers.md](docs/transformers.md).
 ### Changed
 - Activations and layer normalization use all cores, which almost doubles the training speed of transformers.
 
-## [0.4.0] unreleased
+## [0.4.0]
 
 Sequences. See [docs/sequences.md](docs/sequences.md).
 
@@ -218,7 +222,7 @@ Sequences. See [docs/sequences.md](docs/sequences.md).
 - Quality tests: a forecast with a tenth of the error of simple rules, and reviews that can only be understood with the order of the words.
 - Examples: forecast and sentiment.
 
-## [0.3.0] unreleased
+## [0.3.0]
 
 Performance. See [docs/performance.md](docs/performance.md).
 
@@ -235,7 +239,7 @@ Performance. See [docs/performance.md](docs/performance.md).
 | Prediction, CNN | 101 µs | 55 µs |
 | Prediction, ResNet | 575 µs | 260 µs |
 
-## [0.2.0] unreleased
+## [0.2.0]
 
 Images. See [docs/images.md](docs/images.md).
 
@@ -247,7 +251,7 @@ Images. See [docs/images.md](docs/images.md).
 - Quality tests on generated digits: 98.9 % with the CNN, 99.8 % with the ResNet.
 - Example: digits.
 
-## [0.1.0] unreleased
+## [0.1.0]
 
 Foundation: define, train, save, load and run dense networks. See [docs/training.md](docs/training.md).
 

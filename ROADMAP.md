@@ -2,33 +2,42 @@
 
 > **Train and fine-tune small deep learning models in pure Go — no cgo, no GPU, embeddable in any Go service.**
 
-gopher-deep does not try to compete with PyTorch or GoMLX on large models. It focuses on networks that train on an ordinary CPU in minutes to hours: small CNNs, recurrent networks and small transformers. Every feature below is judged against that focus.
+gopher-deep focuses on networks that train on an ordinary CPU in seconds to hours: small CNNs, recurrent networks and small transformers, and on everything a Go service needs around them. Every feature is judged against that focus.
 
-Until v1.0.0 minor versions may change the API; every breaking change is listed in the changelog with migration notes. Patch versions never break the API.
+## What there is
 
-## Overview
-
-| Version | Theme | Status |
+| Theme | Contents | Since |
 | --- | --- | --- |
-| v0.1.0 | Foundation | implemented |
-| v0.2.0 | Images | implemented |
-| v0.3.0 | Performance | implemented |
-| v0.4.0 | Sequences | implemented |
-| v0.5.0 | Attention and transformers | implemented |
-| v0.6.0 | Fine-tuning | implemented |
-| v0.7.0 | Small devices | implemented |
-| v0.8.0 | Evaluation and diagnosis | implemented |
-| v0.9.0 | Layers, transformers and architectures | implemented |
-| v0.10.0 | Data | implemented |
-| v0.11.0 | Explanations and reliability | implemented |
-| v0.12.0 | Experiments and operation | implemented |
-| v1.0.0 | Stable API | implemented, not released |
-| v1.1.0 | Speed | implemented |
-| v1.2.0 | Safe operation | implemented |
-| v1.3.0 | Models from elsewhere | implemented |
-| v1.4.0 | Signals and streams | implemented |
+| Foundation | Tensors, automatic differentiation, `Fit`, model files | 0.1 |
+| Images | Convolutions, CNN, ResNet, MobileNet, U-Net, autoencoder, augmentation | 0.2, 0.9, 0.10 |
+| Sequences and texts | GRU, LSTM, convolutions over time, vocabularies and tokenizers | 0.4, 0.9 |
+| Transformers | Classification, language models, translation, text generation with memory | 0.5, 0.9 |
+| Fine-tuning | Pretrained weights, frozen layers, LoRA, text encoders | 0.6, 1.3 |
+| Small devices | Compact files, tests on ARM, RISC-V and WebAssembly | 0.7 |
+| Judge and understand | Evaluation, diagnosis, explanations, honest probabilities, search for settings | 0.8, 0.11, 0.12 |
+| Speed | All cores, matrix kernels in assembly for arm64 and amd64 | 0.3, 1.1 |
+| Operation | HTTP server, model versions, replacing and trying models, corrections | 0.12, 1.2 |
+| Models from elsewhere | Reading and writing ONNX, `nn.Graph` for any connections | 0.12, 1.3 |
+| Signals and streams | One step at a time, sound, unusual values | 1.4 |
 
-What still has to be checked before a release is in [CHECKS.md](CHECKS.md).
+The [changelog](CHANGELOG.md) has the details of every step. 1.4.0 is the first published version.
+
+## Next
+
+First, what is written but not yet measured everywhere; [open checks](CHECKS.md) tells how you can help:
+
+- the speed on real Intel and AMD processors
+- time and memory on small devices such as a Raspberry Pi
+- ResNet-34, ResNet-50 and MobileNet with their published weights
+- spoken words of real people
+
+Then, if somebody needs it:
+
+- kernels for AVX-512, a faster `GELU`
+- computing with int8. A first prototype was slower than float32, see [small devices](docs/small-devices.md#small-files)
+- more ONNX operators that fit the existing layers
+
+Is something missing for your task? Open an [issue](https://github.com/breskos/gopher-deep/issues) and describe the task, not only the feature.
 
 ## Design decisions
 
@@ -39,154 +48,6 @@ What still has to be checked before a release is in [CHECKS.md](CHECKS.md).
 - **Reproducible.** Anything random takes a seed or a `*rand.Rand`. Results are bit-identical for any number of workers. They may differ in the last digits between CPU architectures and between builds with and without SIMD.
 - **Assembly only for matrix kernels.** Every kernel also exists in Go and is tested against it. The `simd` package of Go 1.27 is experimental, needs `GOEXPERIMENT=simd` and is used only where there is no assembly.
 
-### Compute budget
-
-First measurement of a 256 × 256 float32 matrix multiplication on an Apple M4, with prototype kernels:
-
-| | 1 goroutine | 8 goroutines |
-| --- | ---: | ---: |
-| Plain Go | 16 GFLOPS | 52 GFLOPS |
-| Go 1.27 with `GOEXPERIMENT=simd` | 46 GFLOPS | 112 to 127 GFLOPS |
-
-These are peak values of a single operation, not training speed. They set the scope: small networks are practical, while ResNet-18 on ImageNet would take more than a day per epoch.
-
-## v0.1.0 — Foundation
-
-Details and work packages: [design of v0.1.0](docs/design/v0.1.md).
-
-- `tensor`: shapes and data
-- `grad`: tape, element-wise operations, broadcasting, reductions, matrix multiplication, backward pass
-- `data`: the data set interface and in-memory data
-- `nn`: dense layers, activations, dropout, cross-entropy and mean squared error, SGD and Adam
-- `nn.Fit` with validation data, early stopping, learning-rate schedules and callbacks, close to gopher-learn
-- `persist`: versioned model files in the safetensors format, validated and fuzz-tested
-- CI, contributing guide, changelog and runnable examples
-
-## v0.2.0 — Images
-
-- 2D convolution, max and average pooling, batch normalization, residual blocks
-- `data`: image folders, the MNIST file format, shuffled batches, flips, crops and normalization
-- `models`: a small CNN and a small ResNet
-- Example: digits, generated or from MNIST
-
-## v0.3.0 — Performance
-
-- Parallel training on all cores
-- Blocked matrix multiplication and convolution kernels, optional SIMD kernels
-- Memory reuse in training, allocation-free `Predictor`
-- Benchmarks in CI with regression alerts, published training times
-
-## v0.4.0 — Sequences
-
-- Embedding, GRU, LSTM and 1D convolution, sequences of different lengths
-- `data`: windows over time series, text as characters or tokens
-- Examples: time series forecasting and text classification
-
-## v0.5.0 — Attention and transformers
-
-- Multi-head attention, layer normalization, positional encodings, GELU, AdamW with warm-up
-- `models`: a small transformer encoder and a small character-level language model
-- Example: a tiny text generator trained on a laptop
-
-## v0.6.0 — Fine-tuning
-
-- Load pretrained safetensors files, including float16 and bfloat16 weights (converted to float32 for computing) — implemented
-- Freeze layers, a learning rate per parameter, LoRA — implemented
-- Example: adapt a pretrained network to a small data set — implemented
-- `models.ResNet18` with public ImageNet weights — implemented
-- Accuracy on a real data set — measured, see [docs/finetuning.md](docs/finetuning.md)
-- Comparison of its outputs and gradients with PyTorch — see [docs/pytorch.md](docs/pytorch.md)
-
-## v0.7.0 — Small devices
-
-- Compact model files with int8 weights, almost four times smaller
-- Tests on ARM, RISC-V and WebAssembly in CI
-- Example: a program with an embedded network
-- Not planned for now: computing with int8. A prototype in plain Go was slower than float32; see [small devices](docs/small-devices.md).
-
-## v0.8.0 — Evaluation and diagnosis
-
-- `evaluation`: confusion matrix, precision, recall, F1, AUC, top-k, errors of a regression, several labels per sample, worst samples
-- `diagnose`: a look inside every layer, findings in words, a training report as HTML
-- Metrics, checkpoints, gradient accumulation, averaged weights and progress in `Fit`
-- More losses, optimizers and schedules, and a search for the learning rate
-
-## v0.9.0 — Layers, transformers and architectures
-
-- Group normalization, grouped and transposed convolution, bidirectional GRU and LSTM, blocks with several branches
-- Padding masks, rotary positions, attention between two sequences
-- Text generation that remembers earlier tokens, with top-k, top-p and stop tokens
-- Subword tokenizers, learned or read from the Hugging Face hub
-- ResNet-34 and -50, MobileNet, U-Net, autoencoder, translator, masked language model
-
-## v0.10.0 — Data
-
-- Cropping, rotation, colors, MixUp and CutMix for images
-- Parallel loading, CSV files, data that does not fit into memory
-- Several inputs and several outputs
-
-## v0.11.0 — Explanations and reliability
-
-- `explain`: which pixels, words or columns mattered; features, projections and similarity
-- Calibrated probabilities, uncertainty, thresholds, wrong labels
-- Analysis of a data set before the training
-
-## v0.12.0 — Experiments and operation
-
-- Time and memory per layer
-- `tune`: search for settings, cross-validation, comparison of runs, export for TensorBoard
-- `serve`: predictions over HTTP in batches, warning when the data changes
-- Pruning and distillation, export to ONNX
-
-## v1.0.0 — Stable API
-
-- Review of the whole API; names, arguments and errors are consistent
-- Guarantees for programs and model files, checked by tests; see [compatibility](docs/compatibility.md)
-- Complete documentation and guides
-- Use cases on real data in [gopher-deep-data](https://github.com/breskos/gopher-deep-data)
-- First release: a public repository and the tag v1.0.0, see [RELEASING.md](RELEASING.md) — open
-
-What is left to check before the tag is in [CHECKS.md](CHECKS.md).
-
-## Direction after v1.0
-
-**Train, ship, watch and retrain in one Go program.** A Go service needs more than a trained network: predictions that are fast enough, a new model without a restart, a warning when it gets worse, and a way back.
-
-## v1.1.0 — Speed
-
-- Matrix kernels in assembly for arm64 (NEON) and amd64 (AVX2 and FMA), part of every build; still no cgo and no dependencies
-- The kernels in Go stay as reference and for all other processors
-- Shorter ways for convolutions of 1×1 and of single channels, for max pooling and the gradient of `ReLU`
-- Open: the speed on real Intel and AMD processors
-- Looked at and left out: merging batch normalization into convolutions, which would save 1 to 5 %
-- For later, if someone needs it: AVX-512, computing with int8, a faster `GELU`
-
-## v1.2.0 — Safe operation
-
-- `persist.SaveModel` and `LoadModel`: version, date, metrics and checksum in the file, and samples with which a model tests itself
-- `Handler.Swap` and `Rollback`: replace a model while the server runs, without losing a request
-- `Handler.Try`, `Trial` and `Promote`: a candidate computes the same requests, or answers a share of them
-- `evaluation.Compare` and `Handler.SwapIfBetter`: replace a model only if the new one is better by more than chance
-- `serve.Limits`: reject inputs outside of the training data
-- `serve.Feedback`: corrections, accuracy in use and data for the next training
-- `log/slog`, a histogram of the latency, `/ready` and an orderly shutdown
-- Left out: signatures, which take a few lines with `crypto/ed25519` outside of the library, and a single measure of how unusual an input is, which needs a method that works for all kinds of data
-
-## v1.3.0 — Models from elsewhere
-
-- `onnx.Load`: networks of other programs with the operators that the layers of gopher-deep have; anything else is refused with the name of the operator. See [docs/onnx.md](docs/onnx.md)
-- Such networks can be fine-tuned, saved, evaluated and served like your own
-- `nn.Graph`: a layer with any connections between operations
-- `persist.LoadTextEncoder`: BERT, RoBERTa and XLM-RoBERTa, compared with vectors of the original
-- Open: ResNet-34, ResNet-50 and MobileNet with their published weights
-
-## v1.4.0 — Signals and streams
-
-- Causal convolutions with gaps, which keep their state between calls like `GRU` and `LSTM`, and `models.TCN`. See [docs/signals.md](docs/signals.md)
-- `sound`: WAV files, mel features, variations and streams; an example that recognizes words
-- `detect`: learns from normal data and finds what is unusual, with a threshold from data of its own
-- Open: measurements on real small devices, such as a Raspberry Pi; [how to do it](docs/small-devices.md#measure-your-device)
-
 ## Quality
 
 - Every operation passes a numerical gradient check
@@ -194,6 +55,12 @@ What is left to check before the tag is in [CHECKS.md](CHECKS.md).
 - A precision test trains the same small network in float32 and, internally, in float64 with several seeds and compares the accuracy
 - Quality tests train real networks on synthetic data and fail if the result gets worse
 - Test coverage of at least 95 % in every package, fuzz tests for every loader
+
+## Looked at and left out
+
+- **Merging batch normalization into convolutions** would save only 1 to 5 % of the time.
+- **Signatures of model files** take a few lines with `crypto/ed25519` outside of the library.
+- **A single measure of how unusual any input is** would need a method that works for all kinds of data. `serve.Limits` and `detect` cover two common cases.
 
 ## Not planned
 

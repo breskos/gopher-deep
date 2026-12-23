@@ -14,12 +14,12 @@ Every step of a release, in order.
   go test -tags purego ./...   # the kernels in Go instead of assembly
   GOPHER_DEEP_DATA=$PWD/../gopher-deep-data go test ./internal/usecases
   ```
+- If training or explanations changed, draw the pictures again: `go run ./internal/cmd/pictures`.
 
 ## 2. Release pull request
 
 - `CHANGELOG.md`: replace "unreleased" by the date.
-- `ROADMAP.md`: the version is "released".
-- For the first release: remove the status note and "there is no release yet" from the README.
+- `ROADMAP.md`: move what is done from "Next" to "What there is".
 
 Merge with a merge commit when CI is green.
 

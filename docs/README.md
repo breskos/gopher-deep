@@ -1,0 +1,65 @@
+# Guides
+
+New here? Read [getting started](getting-started.md) first, then the guide for your kind of data. The rest can wait until you need it.
+
+## Start
+
+| Guide | What you learn |
+| --- | --- |
+| [Getting started](getting-started.md) | A complete first program, step by step, and what to do if it does not learn |
+| [Coming from PyTorch](pytorch.md) | The counterpart of every name you know, and how closely the results match |
+| [Results](results.md) | What to expect on real data, and when a simple method is better |
+
+## Your data
+
+| Guide | What you learn |
+| --- | --- |
+| [Data](data.md) | CSV files, sources of your own, finding mistakes in the data, several inputs and outputs |
+| [Images](images.md) | Folders of images, augmentation, architectures, a class for every pixel |
+| [Sequences](sequences.md) | Forecasts and short texts |
+| [Signals and streams](signals.md) | Sensors, sound, unusual values, one step at a time |
+| [Transformers](transformers.md) | Classify and write texts, turn one sequence into another |
+
+## Train
+
+| Guide | What you learn |
+| --- | --- |
+| [Training](training.md) | All settings of `Fit`, losses, checkpoints, predictions |
+| [Fine-tuning](finetuning.md) | Pretrained networks for photos and texts, frozen layers, LoRA |
+| [Experiments](experiments.md) | Search for settings, cross-validation, a log of runs |
+
+## Judge and understand
+
+| Guide | What you learn |
+| --- | --- |
+| [Evaluation](evaluation.md) | Precision, recall and more, rare classes, honest probabilities, wrong labels |
+| [Diagnosis](diagnose.md) | Why a network does not learn, a report as one HTML file |
+| [Explanations](explain.md) | Which pixels, words or columns mattered |
+
+## Use
+
+| Guide | What you learn |
+| --- | --- |
+| [Saving and loading](persist.md) | Model files, embedding them in a program, the format |
+| [In production](production.md) | Predictions over HTTP, changing inputs, smaller networks |
+| [Safe operation](operation.md) | Replace a model without a break, try it first, go back, learn from corrections |
+| [ONNX](onnx.md) | Networks from and for other programs |
+| [Small devices](small-devices.md) | ARM boards, RISC-V, WebAssembly, small files |
+| [Performance](performance.md) | Measured speed, and what makes it fast |
+
+## Build your own
+
+| Guide | What you learn |
+| --- | --- |
+| [Layers](layers.md) | All layers, connections of any kind, writing a layer |
+| [Automatic differentiation](grad.md) | The tape, all operations, training loops of your own |
+
+## Rely on it
+
+| Document | What you learn |
+| --- | --- |
+| [Compatibility](compatibility.md) | What later versions keep |
+| [Open checks](../CHECKS.md) | What has not been tested yet |
+| [Design of the foundation](design/v0.1.md) | Why the packages are divided as they are |
+
+Every exported name is explained on [pkg.go.dev](https://pkg.go.dev/github.com/breskos/gopher-deep), with examples that run.

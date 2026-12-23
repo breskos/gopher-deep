@@ -1,4 +1,4 @@
-# Comparison with PyTorch
+# Coming from PyTorch
 
 gopher-deep computes the same as PyTorch, up to the rounding of float32. Weights can move between the two, and what you know about training in PyTorch also holds here.
 

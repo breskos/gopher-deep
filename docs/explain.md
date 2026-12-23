@@ -32,6 +32,10 @@ err = png.Encode(file, img)
 heat, err := explain.IntegratedGradients(net, x, nil, output, 50)
 ```
 
+![Six digits with red and blue marks](pictures/explain.png)
+
+Red pixels speak for the digit, blue ones against it.
+
 For texts, `IntegratedGradients` and `Saliency` return one value per token, so you can color the words. `Occlusion` with the padding token as fill does the same without gradients.
 
 `GradCAM` shows only what speaks *for* a class. It says little about a class that is recognized by something missing, such as "no defect".
@@ -58,6 +62,10 @@ features, err := explain.Features(ctx, net, test, layers[len(layers)-2].Name)
 points, err := explain.TSNE(ctx, features, explain.TSNEConfig{Rand: rng}) // or explain.PCA(features, 2)
 err = explain.WriteMap(file, points, classes, net.Labels())              // an SVG image
 ```
+
+![A map with one group of points per digit](pictures/map.svg)
+
+600 images of digits that the network has not seen. Points in the wrong group are worth a look.
 
 `PCA` is fast and keeps distances; `TSNE` shows groups better, but the distances between groups mean little. It suits up to about 2,000 samples. If the groups fall apart or everything is one cloud, change `Perplexity`, which is about the number of neighbors that belong together (default 30).
 

@@ -21,7 +21,7 @@ body:
     id: version
     attributes:
       label: gopher-deep version
-      placeholder: v0.1.0
+      placeholder: v1.4.0
     validations:
       required: true
   - type: input

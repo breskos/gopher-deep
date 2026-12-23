@@ -4,17 +4,47 @@
 [![CI](https://github.com/breskos/gopher-deep/actions/workflows/ci.yml/badge.svg)](https://github.com/breskos/gopher-deep/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-Train and fine-tune small deep learning models in pure Go: no cgo, no GPU, no dependencies outside the standard library, embeddable in any Go service.
+**Deep learning in pure Go.** Train networks on images, sound, sensor data and texts, fine-tune pretrained ones, and run them inside any Go program. No cgo, no GPU, no Python, no dependencies outside the standard library.
 
-> **Status: in development.** Images, time series, texts and small transformers work and are tested. The API is meant to stay as it is, but there is no release yet. See the [roadmap](ROADMAP.md) and what v1 [guarantees](docs/compatibility.md).
+![Three pictures of a network that learns to separate three spirals](docs/pictures/learning.png)
+
+*What a network of 4,547 parameters thinks of every point after 1, 3 and 40 epochs. The whole training takes less than a second on a laptop.*
+
+```go
+net, err := nn.New(nn.Config{
+	Input:  []int{2},
+	Layers: []nn.Layer{nn.Dense(64), nn.ReLU(), nn.Dense(64), nn.ReLU(), nn.Dense(3)},
+	Labels: []string{"red", "green", "blue"},
+})
+history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{})
+label, err := net.Classify(x)
+```
+
+## Why gopher-deep?
 
 - **Easy to use:** describe the layers, call `Fit`, call `Classify`. Input sizes are inferred, and shape mistakes are reported when the network is created, not in the middle of training.
-- **Open for your own architectures:** automatic differentiation is a public package, so custom blocks need only a forward pass.
-- **Fast without setup:** matrix kernels in Go assembly for arm64 and amd64 are part of every build. No C compiler, no libraries.
-- **Made for CPUs:** convolutional networks, GRU, LSTM and small transformers, trained on all cores.
-- **More than training:** find out why a network does not learn, explain its predictions, search for good settings, answer requests over HTTP and export to ONNX.
+- **One program from data to production:** train, evaluate, explain, serve over HTTP, notice when the inputs change, and replace the model without losing a request.
+- **Fast on ordinary processors:** matrix kernels in Go assembly for arm64 and amd64 are part of every build, and training uses all cores. `go build` is all you need.
+- **Starts from what others have trained:** ResNet with ImageNet weights, text encoders such as BERT and RoBERTa, and networks in the ONNX format, with LoRA to adapt them.
+- **Open for your own ideas:** automatic differentiation is a public package, so a layer of your own needs only a forward pass.
 - **Reproducible:** the same seed gives the same network, bit for bit, for any number of cores on the same machine and build.
-- **Robust:** errors instead of panics, validated loaders, and gradients checked numerically for every operation.
+- **Tested thoroughly:** every gradient is checked numerically, outputs and training steps are compared with PyTorch, every loader is fuzz-tested, and every package has a test coverage of at least 95 %. Mistakes are errors, not panics.
+
+It is made for networks that train on a CPU in seconds to hours. For large models or training on a GPU, use [GoMLX](https://github.com/gomlx/gomlx) or PyTorch.
+
+## Does it work on real data?
+
+| Task | gopher-deep | Simple method |
+| --- | ---: | ---: |
+| CIFAR-10, trained from scratch in an hour | **90.1 %** right | 27.7 % |
+| Ants or bees, ResNet-18 fine-tuned with 244 photos | **94.1 %** right | 45.8 % |
+| Movements from smartphone sensors | **93.4 %** right | 72.7 % |
+| Rented bikes, three hours ahead | off by **37** | off by 76 |
+| Positive or negative reviews, trained from scratch | **84.1 %** right | 81.1 % |
+| The same with a pretrained text encoder and LoRA | **93.9 %** right | 81.1 % |
+| Next character of fairy tales | 56.9 % right | **60.9 %** |
+
+All on test data that the networks have not seen, on an Apple M4. The last one does not pay off, and we say so. [Results](docs/results.md) explains how far you can trust these numbers and how to repeat them; the data is in [gopher-deep-data](https://github.com/breskos/gopher-deep-data).
 
 ## Quick start
 
@@ -73,48 +103,76 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 
 ## What do you want to do?
 
+**Images**
+
 | Task | Start with | Guide | Example |
 | --- | --- | --- | --- |
-| Train a first network | `nn.New`, `nn.Fit` | [Getting started](docs/getting-started.md) | [spirals](examples/spirals) |
 | Classify images | `models.CNN`, `models.ResNet` | [Images](docs/images.md) | [digits](examples/digits) |
-| Classify your own photos | `models.ResNet18` with public weights | [Fine-tuning](docs/finetuning.md) | [photos](examples/photos) |
-| Mark regions in images | `models.UNet` | [Images](docs/images.md#a-class-for-every-pixel) | |
+| Classify your own photos, with few of them | `models.ResNet18` with public weights | [Fine-tuning](docs/finetuning.md#classify-photos-with-resnet-18) | [photos](examples/photos) |
+| Mark regions | `models.UNet` | [Images](docs/images.md#a-class-for-every-pixel) | |
 | Find unusual images | `models.Autoencoder` | [Images](docs/images.md#without-labels) | |
+
+**Numbers, sensors and sound**
+
+| Task | Start with | Guide | Example |
+| --- | --- | --- | --- |
+| Predict from columns of numbers | `data.OpenCSV`, `nn.Dense` | [Data](docs/data.md) | [spirals](examples/spirals) |
 | Forecast time series | `data.Windows`, `models.GRU` | [Sequences](docs/sequences.md) | [forecast](examples/forecast) |
-| Follow a stream of measurements | `models.TCN`, `Network.NewStepper` | [Signals](docs/signals.md) | |
+| Follow a stream of measurements | `models.TCN`, `Network.NewStepper` | [Signals](docs/signals.md) | [words](examples/words) |
 | Recognize words and sounds | `sound.Folder`, `models.TCN` | [Signals](docs/signals.md#sound) | [words](examples/words) |
 | Notice unusual measurements | `detect.Train` | [Signals](docs/signals.md#unusual-signals) | |
-| Classify short texts | `data.Vocabulary`, `models.TextCNN` | [Sequences](docs/sequences.md) | [sentiment](examples/sentiment) |
-| Generate text | `models.LanguageModel`, `models.Generate` | [Transformers](docs/transformers.md) | [textgen](examples/textgen) |
-| Turn a sequence into another | `models.Translator`, `models.Translate` | [Transformers](docs/transformers.md#turn-one-sequence-into-another) | |
-| Adapt a trained network | `persist.LoadPretrained`, `AddLoRA` | [Fine-tuning](docs/finetuning.md) | [finetune](examples/finetune) |
-| Predict from numbers | `data.OpenCSV`, `nn.Dense` | [Data](docs/data.md) | [spirals](examples/spirals) |
+
+**Texts**
+
+| Task | Start with | Guide | Example |
+| --- | --- | --- | --- |
 | Classify texts with a pretrained encoder | `persist.LoadTextEncoder` | [Fine-tuning](docs/finetuning.md#classify-texts-with-a-pretrained-encoder) | |
+| Classify short texts from scratch | `data.Vocabulary`, `models.TextCNN` | [Sequences](docs/sequences.md#text) | [sentiment](examples/sentiment) |
+| Generate text | `models.LanguageModel`, `models.Generate` | [Transformers](docs/transformers.md#write-texts) | [textgen](examples/textgen) |
+| Turn a sequence into another | `models.Translator`, `models.Translate` | [Transformers](docs/transformers.md#turn-one-sequence-into-another) | |
+
+**Any network**
+
+| Task | Start with | Guide | Example |
+| --- | --- | --- | --- |
+| Adapt a trained network | `persist.LoadPretrained`, `AddLoRA` | [Fine-tuning](docs/finetuning.md) | [finetune](examples/finetune) |
 | Use a model from another program | `onnx.Load` | [ONNX](docs/onnx.md) | |
 | Judge a network | `evaluation.Classify` | [Evaluation](docs/evaluation.md) | |
+| Find out why it does not learn | `diagnose.NewMonitor` | [Diagnosis](docs/diagnose.md) | |
 | Understand a prediction | `explain.GradCAM` | [Explanations](docs/explain.md) | |
 | Find good settings | `tune.Search` | [Experiments](docs/experiments.md) | |
-| Answer requests, find slow layers, export | `serve.NewHandler`, `onnx.Save` | [Production](docs/production.md) | [server](examples/server) |
-| Replace a model in use | `persist.SaveModel`, `Handler.Swap`, `Handler.Try` | [Safe operation](docs/operation.md) | [server](examples/server) |
-| Find out why it does not learn | `diagnose.NewMonitor` | [Diagnosis](docs/diagnose.md) | |
-| Run on small devices | `persist.SaveCompact`, `persist.ReadNetwork` | [Small devices](docs/small-devices.md) | [embedded](examples/embedded) |
+| Answer requests over HTTP | `serve.NewHandler` | [Production](docs/production.md) | [server](examples/server) |
+| Replace a model in use | `Handler.Swap`, `Handler.Try` | [Safe operation](docs/operation.md) | [server](examples/server) |
+| Run on small devices | `persist.SaveCompact` | [Small devices](docs/small-devices.md) | [embedded](examples/embedded) |
 | Build something new | `nn.Layer`, `grad` | [Layers](docs/layers.md), [gradients](docs/grad.md) | [custom-layer](examples/custom-layer) |
 
-## Does it work on real data?
+[All guides](docs/README.md) in the order in which you may need them, and [all examples](examples/README.md).
 
-| Task | gopher-deep | Simple method |
-| --- | ---: | ---: |
-| Ants or bees, ResNet-18 fine-tuned with 244 photos | 94.1 % right | 45.8 % |
-| CIFAR-10, trained from scratch in an hour | 90.1 % right | 27.7 % |
-| Movements from smartphone sensors | 93.4 % right | 72.7 % |
-| Rented bikes, three hours ahead | off by 37 | off by 76 |
-| Positive or negative reviews | 84.1 % right | 81.1 % |
-| The same with a pretrained text encoder and LoRA | 93.9 % right | 81.1 % |
-| Next character of fairy tales | 56.9 % right | **60.9 %** |
+## Look inside
 
-The last one does not pay off. [Results](docs/results.md) explains how far you can trust these numbers and how to repeat them; the data is in [gopher-deep-data](https://github.com/breskos/gopher-deep-data).
+Accuracy is not everything. These pictures come from the library itself, for a small network that recognizes digits:
 
-More guides: [results](docs/results.md), [data](docs/data.md), [explanations](docs/explain.md), [experiments](docs/experiments.md), [production](docs/production.md), [safe operation](docs/operation.md), [ONNX](docs/onnx.md), [signals](docs/signals.md), [training](docs/training.md), [saving and loading](docs/persist.md), [performance](docs/performance.md), [comparison with PyTorch](docs/pytorch.md), [compatibility](docs/compatibility.md).
+| Which pixels speak for the answer (red) or against it (blue)? | How does the network arrange the images? |
+| :---: | :---: |
+| ![Six digits with red and blue marks](docs/pictures/explain.png) | ![A map with one group of points per digit](docs/pictures/map.svg) |
+| `explain.IntegratedGradients`, `explain.Overlay` | `explain.TSNE`, `explain.WriteMap` |
+
+`diagnose` tells you in words why a network does not learn:
+
+```
+warning: After epoch 12, the network learned the training data by heart: the validation loss rose
+from 0.31 to 0.48 while the training loss fell. What helps: more or augmented data, WeightDecay, ...
+```
+
+## Speed
+
+Measured on an Apple M4, see [performance](docs/performance.md):
+
+| Network | Parameters | Training, all cores | Prediction, 1 core |
+| --- | ---: | ---: | ---: |
+| `models.CNN(10)`, images of 28×28 | 52,138 | 20,200 images/s | 27 µs |
+| `models.ResNet(10, 1, 8)`, images of 28×28 | 19,810 | 3,800 images/s | 141 µs |
+| `models.ResNet18(1000)`, photos of 224×224 | 11,689,512 | | 52 ms |
 
 ## Packages
 
@@ -122,7 +180,7 @@ More guides: [results](docs/results.md), [data](docs/data.md), [explanations](do
 | --- | --- |
 | `nn` | Layers, optimizers, training with `Fit`, predictions without allocations |
 | `models` | Ready-made architectures |
-| `data` | Data sets, images, time series, texts, augmentation |
+| `data` | Data sets, images, CSV files, time series, texts and tokenizers, augmentation |
 | `sound` | WAV files, the strength of frequencies over time, listening to a stream |
 | `detect` | Unusual signals, learned from normal data only |
 | `evaluation` | Confusion matrix, precision, recall, AUC, errors of a regression, worst samples, comparison of two networks |
@@ -141,9 +199,11 @@ More guides: [results](docs/results.md), [data](docs/data.md), [explanations](do
 | --- | --- |
 | [gopher-learn](https://github.com/breskos/gopher-learn) | Tabular data, classic models and online learning |
 | [gopher-embed](https://github.com/breskos/gopher-embed) | Text embeddings and search with pretrained transformer encoders |
-| **gopher-deep** | Training your own networks on images, time series and short texts |
+| **gopher-deep** | Training your own networks on images, sound, time series and texts |
 
-For large models or GPU training, use [GoMLX](https://github.com/gomlx/gomlx) or PyTorch.
+## Stable and safe to update
+
+From v1 on, programs that compile keep compiling, and model files stay readable. [Compatibility](docs/compatibility.md) lists what is guaranteed, the [changelog](CHANGELOG.md) what is new, and the [roadmap](ROADMAP.md) what is planned and what is not. What nobody has tested yet is in the open, too: [open checks](CHECKS.md).
 
 ## Contributing
 

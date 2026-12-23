@@ -1,6 +1,6 @@
 # Open checks
 
-What nobody has checked yet, and how to do it. Remove an entry when it is done and write the result into the guide.
+What nobody has checked yet, and how to do it. If you have the hardware or the data for one of them, your result is welcome as an [issue](https://github.com/breskos/gopher-deep/issues). Remove an entry when it is done and write the result into the guide.
 
 ## Before the first release
 

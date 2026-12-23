@@ -52,7 +52,8 @@ func Overlay(x, heat *tensor.Tensor) (image.Image, error) {
 	return img, nil
 }
 
-var colors = []string{"#1f77b4", "#d95f02", "#2a9d5c", "#8e5bb5", "#b8860b", "#c2417f", "#4d4d4d", "#17a2b8"}
+// colors has enough entries for the most frequent case of ten classes.
+var colors = []string{"#1f77b4", "#d95f02", "#2a9d5c", "#8e5bb5", "#b8860b", "#e377c2", "#4d4d4d", "#17a2b8", "#d62728", "#9acd32", "#7b4b2a", "#0b2e6b"}
 
 // WriteMap draws points [n, 2], for example of PCA or TSNE, as an SVG image.
 // classes holds the class of every point, or is nil; labels names them.
