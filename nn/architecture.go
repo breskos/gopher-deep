@@ -38,6 +38,8 @@ type spec struct {
 	From          int   `json:"from,omitempty"`
 	To            int   `json:"to,omitempty"`
 	Shape         []int `json:"shape,omitempty"`
+
+	Nodes []nodeSpec `json:"nodes,omitempty"`
 }
 
 // specifier is implemented by all built-in layers.
@@ -181,6 +183,12 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 				inputs[k] = Input{Shape: l.Shape, Layers: layers}
 			}
 			out[i] = Inputs(inputs...)
+		case "graph":
+			g, err := graphFrom(s.Nodes, inner)
+			if err != nil {
+				return nil, err
+			}
+			out[i] = g
 		case "layernorm":
 			out[i] = LayerNorm()
 		case "positions":

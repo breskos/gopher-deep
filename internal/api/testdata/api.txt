@@ -32,8 +32,10 @@ grad: func (t *Tape) CrossEntropy(x *Var, classes []int) *Var
 grad: func (t *Tape) Div(a, b *Var) *Var
 grad: func (t *Tape) Dropout(x *Var, rate float64) *Var
 grad: func (t *Tape) Embedding(table, x *Var) *Var
+grad: func (t *Tape) Erf(x *Var) *Var
 grad: func (t *Tape) Err() error
 grad: func (t *Tape) Exp(x *Var) *Var
+grad: func (t *Tape) Expand(x *Var, shape ...int) *Var
 grad: func (t *Tape) Fail(err error) *Var
 grad: func (t *Tape) GELU(x *Var) *Var
 grad: func (t *Tape) GRU(x, wx, wh, bx, bh *Var) *Var
@@ -58,6 +60,7 @@ grad: func (t *Tape) Mul(a, b *Var) *Var
 grad: func (t *Tape) Normalize(x *Var, mean, deviation []float32) *Var
 grad: func (t *Tape) Padding() []bool
 grad: func (t *Tape) Param(p *Param) *Var
+grad: func (t *Tape) Permute(x *Var, order ...int) *Var
 grad: func (t *Tape) Pow(x *Var, exponent float64) *Var
 grad: func (t *Tape) ReLU(x *Var) *Var
 grad: func (t *Tape) Reset()
@@ -65,6 +68,7 @@ grad: func (t *Tape) Reshape(x *Var, shape ...int) *Var
 grad: func (t *Tape) ReverseSteps(x *Var) *Var
 grad: func (t *Tape) Rotary(x *Var, heads, first int) *Var
 grad: func (t *Tape) Scale(x *Var, factor float64) *Var
+grad: func (t *Tape) Select(x *Var, dim int, indices ...int) *Var
 grad: func (t *Tape) SetPadding(padding []bool)
 grad: func (t *Tape) SiLU(x *Var) *Var
 grad: func (t *Tape) Sigmoid(x *Var) *Var
@@ -248,6 +252,7 @@ nn: func Flatten() Layer
 nn: func GELU() Layer
 nn: func GRU(hidden int, opts ...RecurrentOption) Layer
 nn: func GlobalAvgPool() Layer
+nn: func Graph(nodes ...Node) Layer
 nn: func GroupNorm(groups int) Layer
 nn: func Groups(n int) ConvOption
 nn: func Heads(heads ...Head) Loss
@@ -311,6 +316,7 @@ nn: type: LayerInfo struct {; Name string `json:"name"`; Type string `json:"type
 nn: type: Loss func(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var
 nn: type: Metric struct {; Name string; Higher bool; Value func(out *tensor.Tensor, want data.Batch) (float64, error); }
 nn: type: Network struct {; // contains filtered or unexported fields; }
+nn: type: Node struct {; Op string; In []int; Layer Layer; Dims []int; Args []float64; Values []float32; }
 nn: type: Optimizer interface {; Step(key int, params, grads []float32, learningRate float64); }
 nn: type: Predictor struct {; // contains filtered or unexported fields; }
 nn: type: RateSearch struct {; Rates []float64 `json:"rates"`; Losses []float64 `json:"losses"`; Best float64 `json:"best"`; }
@@ -551,5 +557,10 @@ serve: var: ErrClosed = errors.New("serve: closed")
 serve: var: ErrNoModel = errors.New("serve: no such model")
 serve: var: ErrStrange = errors.New("serve: the input is unlike the training data")
 serve: var: ErrUnknown = errors.New("serve: unknown prediction")
+onnx: func Load(path string, c Config) (*nn.Network, error)
+onnx: func Read(r io.Reader, c Config) (*nn.Network, error)
 onnx: func Save(path string, n *nn.Network) (err error)
 onnx: func Write(w io.Writer, n *nn.Network) error
+onnx: type: Config struct {; Inputs map[string][]int; Fixed map[string]float64; Output string; Labels []string; Head []nn.Layer; Rand *rand.Rand; }
+onnx: var: ErrFormat = errors.New("invalid file")
+onnx: var: ErrUnsupported = errors.New("not supported by gopher-deep")

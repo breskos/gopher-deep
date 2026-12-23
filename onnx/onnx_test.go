@@ -17,7 +17,7 @@ import (
 	"github.com/breskos/gopher-deep/tensor"
 )
 
-var keep = flag.String("keep", "", "write all test models to this folder, for other programs")
+var keep = flag.String("keep", "", "write all test models with inputs and outputs to this folder, for testdata/runtime.py")
 
 type example struct {
 	input  []int
@@ -92,11 +92,6 @@ func TestExport(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
-		if *keep != "" {
-			if err := os.WriteFile(filepath.Join(*keep, name+".onnx"), b.Bytes(), 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}
 		x := sample(3)
 		if name == "text" {
 			clear(x.Data()[:6])   // only padding
@@ -107,7 +102,8 @@ func TestExport(t *testing.T) {
 		if err != nil {
 			t.Fatal(name, err)
 		}
-		in := array{shape: x.Shape()}
+		keepModel(t, name, b.Bytes(), x, want)
+		in := slowArray{shape: x.Shape()}
 		for _, v := range x.Data() {
 			in.v = append(in.v, float64(v))
 		}

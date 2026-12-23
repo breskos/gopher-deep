@@ -25,6 +25,9 @@ type Case struct {
 	// Want is the score that the test demands. It leaves some room for the
 	// rounding of other processors.
 	Want float64
+	// Slow is true if the training takes more than a few minutes. It only runs
+	// if it is asked for.
+	Slow bool
 	run  func(ctx context.Context, dir string) (Result, error)
 }
 
@@ -49,6 +52,7 @@ func All() []Case {
 	return []Case{
 		{Name: "images/digits", Metric: "accuracy", Want: 0.99, run: digits},
 		{Name: "images/few-photos", Metric: "accuracy", Want: 0.9, run: fewPhotos},
+		{Name: "images/cifar10", Metric: "accuracy", Want: 0.9, Slow: true, run: cifar},
 		{Name: "sequences/bike-demand", Metric: "mean absolute error in bikes", Lower: true, Want: 42, run: bikeDemand},
 		{Name: "sensors/machine-faults", Metric: "accuracy", Want: 0.82, run: machineFaults},
 		{Name: "sensors/activity", Metric: "accuracy", Want: 0.9, run: activity},

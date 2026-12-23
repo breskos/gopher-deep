@@ -18,6 +18,9 @@ func TestUseCases(t *testing.T) {
 	}
 	for _, c := range All() {
 		t.Run(c.Name, func(t *testing.T) {
+			if c.Slow && os.Getenv("GOPHER_DEEP_SLOW") == "" {
+				t.Skip("trains for a long time, set GOPHER_DEEP_SLOW=1")
+			}
 			r, err := c.Run(context.Background(), root)
 			if errors.Is(err, ErrNoData) {
 				t.Skip(err)

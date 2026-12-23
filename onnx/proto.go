@@ -136,7 +136,7 @@ func describe(name string, kind int, shape []int) message {
 	return m
 }
 
-func (g *graph) encode(in value, kind int, out []int) message {
+func (g *graph) encode(in result, kind int, out []int) message {
 	var m message
 	for _, n := range g.nodes {
 		m.bytes(1, n)

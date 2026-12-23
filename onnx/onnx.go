@@ -74,7 +74,7 @@ func Write(w io.Writer, n *nn.Network) error {
 	if size > maxSize-1<<24 {
 		return errors.New("onnx: networks of more than 2 GB cannot be stored in one file")
 	}
-	in := value{name: "input", shape: n.Input()}
+	in := result{name: "input", shape: n.Input()}
 	kind := typeFloat
 	if len(a.Layers) > 0 && a.Layers[0].Type == "embedding" {
 		in.tokens, kind = true, typeInt

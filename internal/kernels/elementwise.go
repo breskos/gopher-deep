@@ -98,6 +98,7 @@ const (
 	GELU
 	SiLU
 	Abs
+	Erf
 )
 
 // Work returns the approximate cost of f in multiply-adds.
@@ -147,6 +148,10 @@ func Apply[T Float](f Func, y, x []T) {
 	case Abs:
 		for i, v := range x {
 			y[i] = max(v, -v)
+		}
+	case Erf:
+		for i, v := range x {
+			y[i] = T(math.Erf(float64(v)))
 		}
 	}
 }
@@ -199,6 +204,10 @@ func ApplyGrad[T Float](f Func, gx, gy, x, y []T) {
 		for i, g := range gy {
 			p := 1 / (1 + math.Exp(-float64(x[i])))
 			gx[i] += g * T(p+float64(x[i])*p*(1-p))
+		}
+	case Erf:
+		for i, g := range gy {
+			gx[i] += g * T(2/math.Sqrt(math.Pi)*math.Exp(-float64(x[i])*float64(x[i])))
 		}
 	case Abs:
 		for i, g := range gy {

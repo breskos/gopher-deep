@@ -177,3 +177,7 @@ func (t *Tape) LayerNorm(x, gain, shift *Var) *Var {
 // GELU returns x·P(X <= x) for a normal distribution, a smooth variant of ReLU
 // that transformers use.
 func (t *Tape) GELU(x *Var) *Var { return t.apply("GELU", kernels.GELU, x) }
+
+// Erf returns the error function of every value: the probability that a value of
+// a normal distribution with deviation 1/√2 lies between -x and x.
+func (t *Tape) Erf(x *Var) *Var { return t.apply("Erf", kernels.Erf, x) }

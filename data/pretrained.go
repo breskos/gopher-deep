@@ -349,7 +349,7 @@ var byteRunes, runeBytes = func() (to [256]string, back map[rune]byte) {
 	next := rune(256)
 	for b := range 256 {
 		r := rune(b)
-		if !(b >= '!' && b <= '~' || b >= 0xA1 && b <= 0xAC || b >= 0xAE) {
+		if (b < '!' || b > '~') && (b < 0xA1 || b > 0xAC) && b < 0xAE {
 			r = next
 			next++
 		}

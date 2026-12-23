@@ -2,6 +2,8 @@
 // gopher-deep-data and prints a table:
 //
 //	go run ./internal/cmd/usecases -data ../gopher-deep-data [name...]
+//
+// images/cifar10 trains for about half an hour and only runs if it is named.
 package main
 
 import (
@@ -33,7 +35,7 @@ func run(ctx context.Context, root string, names []string) error {
 	fmt.Println("| --- | --- | ---: | --- | ---: | ---: | ---: | ---: |")
 	var notes []string
 	for _, c := range usecases.All() {
-		if len(names) > 0 && !slices.Contains(names, c.Name) {
+		if len(names) > 0 && !slices.Contains(names, c.Name) || len(names) == 0 && c.Slow {
 			continue
 		}
 		r, err := c.Run(ctx, root)

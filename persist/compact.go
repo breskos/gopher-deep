@@ -36,8 +36,8 @@ func WriteCompact(w io.Writer, n *nn.Network) error {
 	for _, p := range n.Params() {
 		e := safetensors.Entry{Name: p.Name, Shape: p.Value.Shape(), Data: p.Value.Data()}
 		rows := p.Value.Dim(0)
-		// Biases and the like are small and need the precision.
-		if p.Value.Dims() < 2 || len(e.Data) < 8*rows {
+		// Biases and the like are small and need the precision; so do constants.
+		if p.Buffer || p.Value.Dims() < 2 || len(e.Data) < 8*rows {
 			floats = append(floats, e)
 			continue
 		}

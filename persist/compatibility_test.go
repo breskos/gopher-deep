@@ -53,6 +53,13 @@ func TestOldFiles(t *testing.T) {
 		"v1-inputs": {input: []int{20}, layers: []nn.Layer{
 			nn.Inputs(nn.Input{Shape: []int{1, 4, 4}, Layers: []nn.Layer{nn.Conv(2, 3), nn.GlobalAvgPool()}}, nn.Input{Shape: []int{4}}), nn.Dense(2),
 		}},
+		"v1.3-graph": {input: []int{2, 3}, compact: true, layers: []nn.Layer{
+			nn.Graph(
+				nn.Node{Op: "layer", In: []int{0}, Layer: nn.Dense(4)}, nn.Node{Op: "parameter", Dims: []int{2, 4}}, nn.Node{Op: "add", In: []int{1, 2}},
+				nn.Node{Op: "constant", Dims: []int{4}, Values: []float32{1, 0.1, 0, 2}}, nn.Node{Op: "multiply", In: []int{3, 4}}, nn.Node{Op: "scale", In: []int{5}, Args: []float64{0.5}},
+				nn.Node{Op: "layer", In: []int{6}, Layer: nn.LayerNorm()}, nn.Node{Op: "concat", In: []int{7, 3}, Dims: []int{-1}},
+			), nn.Flatten(), nn.Dense(2),
+		}},
 		"v1-maxsteps": {input: []int{6, 3}, layers: []nn.Layer{nn.MaxSteps(), nn.Dense(2)}},
 		"v1-laststep": {input: []int{6, 3}, layers: []nn.Layer{nn.LastStep(), nn.Dense(2)}},
 	}

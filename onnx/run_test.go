@@ -42,12 +42,12 @@ func fields(t *testing.T, b []byte) []field {
 }
 
 // array holds all types as float64.
-type array struct {
+type slowArray struct {
 	shape []int
 	v     []float64
 }
 
-type operator struct {
+type slowOperator struct {
 	op          string
 	in, out     []string
 	ints        map[string][]int
@@ -56,15 +56,15 @@ type operator struct {
 }
 
 type model struct {
-	nodes    []operator
-	values   map[string]array
+	nodes    []slowOperator
+	values   map[string]slowArray
 	in, out  string
 	metadata map[string]string
 }
 
 func decode(t *testing.T, b []byte) model {
 	t.Helper()
-	m := model{values: map[string]array{}, metadata: map[string]string{}}
+	m := model{values: map[string]slowArray{}, metadata: map[string]string{}}
 	for _, f := range fields(t, b) {
 		switch f.number {
 		case 14:
@@ -92,7 +92,7 @@ func decode(t *testing.T, b []byte) model {
 	return m
 }
 
-func decodeTensor(t *testing.T, b []byte) (name string, a array) {
+func decodeTensor(t *testing.T, b []byte) (name string, a slowArray) {
 	kind := 0
 	var raw []byte
 	for _, f := range fields(t, b) {
@@ -122,8 +122,8 @@ func decodeTensor(t *testing.T, b []byte) (name string, a array) {
 	return name, a
 }
 
-func decodeNode(t *testing.T, b []byte) operator {
-	o := operator{ints: map[string][]int{}, floatValues: map[string]float64{}, text: map[string]string{}}
+func decodeNode(t *testing.T, b []byte) slowOperator {
+	o := slowOperator{ints: map[string][]int{}, floatValues: map[string]float64{}, text: map[string]string{}}
 	for _, f := range fields(t, b) {
 		switch f.number {
 		case 1:
@@ -166,7 +166,7 @@ func each(shape []int, f func(at []int)) {
 }
 
 // get returns a value; smaller shapes are repeated as ONNX prescribes.
-func (a array) get(at []int) float64 {
+func (a slowArray) get(at []int) float64 {
 	i := 0
 	for d, n := range a.shape {
 		k := at[len(at)-len(a.shape)+d]
@@ -178,8 +178,8 @@ func (a array) get(at []int) float64 {
 	return a.v[i]
 }
 
-func build(shape []int, f func(at []int) float64) array {
-	a := array{shape: slices.Clone(shape)}
+func build(shape []int, f func(at []int) float64) slowArray {
+	a := slowArray{shape: slices.Clone(shape)}
 	each(shape, func(at []int) { a.v = append(a.v, f(at)) })
 	return a
 }
@@ -196,11 +196,11 @@ func broadcast(a, b []int) []int {
 	return out
 }
 
-func (m model) run(t *testing.T, x array) array {
+func (m model) run(t *testing.T, x slowArray) slowArray {
 	t.Helper()
 	m.values[m.in] = x
 	for _, n := range m.nodes {
-		in := make([]array, len(n.in))
+		in := make([]slowArray, len(n.in))
 		for i, name := range n.in {
 			v, ok := m.values[name]
 			if !ok && name != "" {
@@ -216,19 +216,19 @@ func (m model) run(t *testing.T, x array) array {
 	return m.values[m.out]
 }
 
-func one(n operator, name string, otherwise int) int {
+func one(n slowOperator, name string, otherwise int) int {
 	if v, ok := n.ints[name]; ok {
 		return v[0]
 	}
 	return otherwise
 }
 
-func compute(t *testing.T, n operator, in []array) array {
+func compute(t *testing.T, n slowOperator, in []slowArray) slowArray {
 	x := in[0]
-	each1 := func(f func(v float64) float64) array {
+	each1 := func(f func(v float64) float64) slowArray {
 		return build(x.shape, func(at []int) float64 { return f(x.get(at)) })
 	}
-	each2 := func(f func(a, b float64) float64) array {
+	each2 := func(f func(a, b float64) float64) slowArray {
 		return build(broadcast(x.shape, in[1].shape), func(at []int) float64 { return f(x.get(at), in[1].get(at)) })
 	}
 	sigmoid := func(v float64) float64 { return 1 / (1 + math.Exp(-v)) }
@@ -305,7 +305,7 @@ func compute(t *testing.T, n operator, in []array) array {
 		if product(shape) != len(x.v) {
 			t.Fatalf("Reshape of %v to %v", x.shape, shape)
 		}
-		return array{shape, x.v}
+		return slowArray{shape, x.v}
 	case "Transpose":
 		order := n.ints["perm"]
 		shape := make([]int, len(order))
@@ -380,7 +380,7 @@ func compute(t *testing.T, n operator, in []array) array {
 		}
 		return y
 	case "Softmax":
-		size, y := x.shape[len(x.shape)-1], array{x.shape, slices.Clone(x.v)}
+		size, y := x.shape[len(x.shape)-1], slowArray{x.shape, slices.Clone(x.v)}
 		for o := 0; o < len(y.v); o += size {
 			row, top, sum := y.v[o:o+size], slices.Max(y.v[o:o+size]), 0.0
 			for i := range row {
@@ -398,7 +398,7 @@ func compute(t *testing.T, n operator, in []array) array {
 			return (x.get(at)-in[3].v[c])/math.Sqrt(in[4].v[c]+n.floatValues["epsilon"])*in[1].v[c] + in[2].v[c]
 		})
 	case "InstanceNormalization":
-		size, y := product(x.shape[2:]), array{x.shape, slices.Clone(x.v)}
+		size, y := product(x.shape[2:]), slowArray{x.shape, slices.Clone(x.v)}
 		for o := 0; o < len(y.v); o += size {
 			var mean, variance float64
 			for _, v := range y.v[o : o+size] {
@@ -443,12 +443,12 @@ func compute(t *testing.T, n operator, in []array) array {
 	case "GRU", "LSTM":
 		return recur(t, n, in)
 	}
-	t.Fatalf("unknown operator %s", n.op)
-	return array{}
+	t.Fatalf("unknown slowOperator %s", n.op)
+	return slowArray{}
 }
 
 // convolve handles any number of dimensions.
-func convolve(n operator, in []array) array {
+func convolve(n slowOperator, in []slowArray) slowArray {
 	x, kernel, strides, pads := in[0], n.ints["kernel_shape"], n.ints["strides"], n.ints["pads"]
 	shape := slices.Clone(x.shape)
 	if n.op == "Conv" {
@@ -496,7 +496,7 @@ func convolve(n operator, in []array) array {
 	})
 }
 
-func convolveTransposed(n operator, in []array) array {
+func convolveTransposed(n slowOperator, in []slowArray) slowArray {
 	x, w, stride, pad := in[0], in[1], n.ints["strides"][0], n.ints["pads"][0]
 	size := w.shape[2]
 	h, b := (x.shape[2]-1)*stride+size-2*pad, (x.shape[3]-1)*stride+size-2*pad
@@ -517,7 +517,7 @@ func convolveTransposed(n operator, in []array) array {
 	return y
 }
 
-func recur(t *testing.T, n operator, in []array) array {
+func recur(t *testing.T, n slowOperator, in []slowArray) slowArray {
 	x, w, r, b := in[0], in[1], in[2], in[3]
 	h := n.ints["hidden_size"][0]
 	directions := map[string]int{"forward": 1, "bidirectional": 2}[n.text["direction"]]
@@ -529,7 +529,7 @@ func recur(t *testing.T, n operator, in []array) array {
 	}
 	gates := w.shape[1] / h
 	sigmoid := func(v float64) float64 { return 1 / (1 + math.Exp(-v)) }
-	y := array{shape: []int{x.shape[0], directions, x.shape[1], h}}
+	y := slowArray{shape: []int{x.shape[0], directions, x.shape[1], h}}
 	y.v = make([]float64, product(y.shape))
 	for d := range directions {
 		for batch := range x.shape[1] {
@@ -567,4 +567,4 @@ func recur(t *testing.T, n operator, in []array) array {
 	return y
 }
 
-func (a array) String() string { return fmt.Sprint(a.shape) }
+func (a slowArray) String() string { return fmt.Sprint(a.shape) }

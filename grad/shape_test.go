@@ -18,6 +18,7 @@ func TestShapeOperations(t *testing.T) {
 	checkOp(t, "Transpose, inner", func(tp *Tape, v vars) *Var { return tp.Transpose(v[0], 1, 2) }, p(2, 3, 4, 2))
 	checkOp(t, "MaxLast", func(tp *Tape, v vars) *Var { return tp.MaxLast(v[0], 2) }, p(3, 2, 4))
 	checkOp(t, "Abs", func(tp *Tape, v vars) *Var { return tp.Abs(v[0]) }, p(6))
+	checkOp(t, "Erf", func(tp *Tape, v vars) *Var { return tp.Erf(v[0]) }, p(6))
 	checkOp(t, "SiLU", func(tp *Tape, v vars) *Var { return tp.SiLU(v[0]) }, p(6))
 	checkOp(t, "LeakyReLU", func(tp *Tape, v vars) *Var { return tp.LeakyReLU(v[0], 0.1) }, p(6))
 	checkOp(t, "Pow", func(tp *Tape, v vars) *Var { return tp.Pow(v[0], 3) }, p(6))

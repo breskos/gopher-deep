@@ -29,6 +29,12 @@ type layer struct {
 	From          int   `json:"from"`
 	To            int   `json:"to"`
 	Shape         []int `json:"shape"`
+	Nodes         []struct {
+		Op   string    `json:"op"`
+		In   []int     `json:"in"`
+		Dims []int     `json:"dims"`
+		Args []float64 `json:"args"`
+	} `json:"nodes"`
 }
 
 // graph collects operators and constants.
@@ -43,8 +49,8 @@ type graph struct {
 	visibleSteps int
 }
 
-// value is a result in the graph. shape has no batch dimension.
-type value struct {
+// result is a value in the graph. shape has no batch dimension.
+type result struct {
 	name   string
 	shape  []int
 	tokens bool // of type int64
@@ -108,7 +114,7 @@ func (g *graph) concat(dim int, x ...string) string {
 	return g.add("Concat", x, attribute{"axis", dim})
 }
 
-func (g *graph) sequential(layers []layer, path string, x value) (value, error) {
+func (g *graph) sequential(layers []layer, path string, x result) (result, error) {
 	for i, l := range layers {
 		var err error
 		if x, err = g.layer(l, path+strconv.Itoa(i)+".", x); err != nil {
@@ -127,10 +133,10 @@ func product(shape []int) int {
 }
 
 // layer adds one layer. path is the start of the names of its parameters.
-func (g *graph) layer(l layer, path string, x value) (value, error) {
+func (g *graph) layer(l layer, path string, x result) (result, error) {
 	in := x.shape
-	keep := func(name string) (value, error) { return value{name: name, shape: in}, nil }
-	give := func(name string, shape ...int) (value, error) { return value{name: name, shape: shape}, nil }
+	keep := func(name string) (result, error) { return result{name: name, shape: in}, nil }
+	give := func(name string, shape ...int) (result, error) { return result{name: name, shape: shape}, nil }
 	if x.tokens && l.Type != "embedding" {
 		return x, errors.New("tokens need an Embedding")
 	}
@@ -261,7 +267,7 @@ func (g *graph) layer(l layer, path string, x value) (value, error) {
 		}
 		return g.join(x, y)
 	case "parallel":
-		var all []value
+		var all []result
 		for i, b := range l.Layers {
 			y, err := g.layer(b, path+strconv.Itoa(i)+".", x)
 			if err != nil {
@@ -271,11 +277,11 @@ func (g *graph) layer(l layer, path string, x value) (value, error) {
 		}
 		return g.join(all...)
 	case "inputs":
-		var all []value
+		var all []result
 		at := 0
 		for i, p := range l.Layers {
 			n := product(p.Shape)
-			y := value{name: g.reshape(g.slice(x.name, 1, at, at+n), p.Shape...), shape: p.Shape}
+			y := result{name: g.reshape(g.slice(x.name, 1, at, at+n), p.Shape...), shape: p.Shape}
 			at += n
 			if len(p.Layers) > 0 && p.Layers[0].Type == "embedding" {
 				y.name, y.tokens = g.add("Cast", []string{y.name}, attribute{"to", typeInt}), true
@@ -288,12 +294,15 @@ func (g *graph) layer(l layer, path string, x value) (value, error) {
 		}
 		return g.join(all...)
 	}
+	if l.Type == "graph" {
+		return g.block(l, path, x)
+	}
 	return x, errors.New("this layer cannot be exported")
 }
 
 // join puts results side by side: channels of images, otherwise the last
 // dimension.
-func (g *graph) join(all ...value) (value, error) {
+func (g *graph) join(all ...result) (result, error) {
 	shape := slices.Clone(all[0].shape)
 	dim := len(shape) - 1
 	if len(shape) == 3 {
@@ -304,7 +313,7 @@ func (g *graph) join(all ...value) (value, error) {
 		shape[dim] += v.shape[dim]
 		names = append(names, v.name)
 	}
-	return value{name: g.concat(dim+1, names...), shape: shape}, nil
+	return result{name: g.concat(dim+1, names...), shape: shape}, nil
 }
 
 // dense returns x·wᵀ + b.
@@ -335,7 +344,7 @@ func window(size, stride, pad int) []attribute {
 	return []attribute{{"kernel_shape", []int{size, size}}, {"strides", []int{stride, stride}}, {"pads", []int{pad, pad, pad, pad}}}
 }
 
-func (g *graph) conv(l layer, path string, x value) (value, error) {
+func (g *graph) conv(l layer, path string, x result) (result, error) {
 	weight, err := g.use(path, "weight")
 	if err != nil {
 		return x, err
@@ -351,15 +360,15 @@ func (g *graph) conv(l layer, path string, x value) (value, error) {
 	settings := window(l.Kernel, l.Stride, l.Pad)
 	if l.Type == "convtranspose" {
 		grow := func(n int) int { return (n-1)*l.Stride + l.Kernel - 2*l.Pad }
-		return value{name: g.add("ConvTranspose", in, settings...), shape: []int{l.Size, grow(x.shape[1]), grow(x.shape[2])}}, nil
+		return result{name: g.add("ConvTranspose", in, settings...), shape: []int{l.Size, grow(x.shape[1]), grow(x.shape[2])}}, nil
 	}
 	shrink := func(n int) int { return (n+2*l.Pad-l.Kernel)/l.Stride + 1 }
 	settings = append(settings, attribute{"group", max(l.Groups, 1)})
-	return value{name: g.add("Conv", in, settings...), shape: []int{l.Size, shrink(x.shape[1]), shrink(x.shape[2])}}, nil
+	return result{name: g.add("Conv", in, settings...), shape: []int{l.Size, shrink(x.shape[1]), shrink(x.shape[2])}}, nil
 }
 
 // conv1d turns the sequence, because ONNX expects the values before the steps.
-func (g *graph) conv1d(l layer, path string, x value) (value, error) {
+func (g *graph) conv1d(l layer, path string, x result) (result, error) {
 	name, w, err := g.param(path, "weight") // [filters, kernel·values]
 	if err != nil {
 		return x, err
@@ -379,12 +388,12 @@ func (g *graph) conv1d(l layer, path string, x value) (value, error) {
 		in = append(in, bias)
 	}
 	y := g.add("Conv", in, attribute{"kernel_shape", []int{l.Kernel}}, attribute{"strides", []int{l.Stride}}, attribute{"pads", []int{l.Pad, l.Pad}})
-	return value{name: g.transpose(y, 0, 2, 1), shape: []int{(x.shape[0]+2*l.Pad-l.Kernel)/l.Stride + 1, l.Size}}, nil
+	return result{name: g.transpose(y, 0, 2, 1), shape: []int{(x.shape[0]+2*l.Pad-l.Kernel)/l.Stride + 1, l.Size}}, nil
 }
 
 const epsilon = 1e-5 // of all normalizations
 
-func (g *graph) norm(l layer, path string, x value) (string, error) {
+func (g *graph) norm(l layer, path string, x result) (string, error) {
 	if l.Type == "batchnorm" {
 		in := []string{x.name}
 		for _, name := range []string{"gain", "shift", "mean", "variance"} {
@@ -430,7 +439,7 @@ func (g *graph) norm(l layer, path string, x value) (string, error) {
 	return g.add("Add", []string{g.add("Mul", []string{y, gain}), shift}), nil
 }
 
-func (g *graph) embedding(l layer, path string, x value) (value, error) {
+func (g *graph) embedding(l layer, path string, x result) (result, error) {
 	table, err := g.use(path, "weight")
 	if err != nil {
 		return x, err
@@ -442,11 +451,11 @@ func (g *graph) embedding(l layer, path string, x value) (value, error) {
 		same := g.add("Equal", []string{x.name, g.ints(l.Pad)})
 		g.visible, g.visibleSteps = g.add("Cast", []string{g.add("Not", []string{same})}, attribute{"to", typeFloat}), x.shape[0]
 	}
-	return value{name: g.add("Gather", []string{table, x.name}, attribute{"axis", 0}), shape: append(slices.Clone(x.shape), l.Size)}, nil
+	return result{name: g.add("Gather", []string{table, x.name}, attribute{"axis", 0}), shape: append(slices.Clone(x.shape), l.Size)}, nil
 }
 
 // recurrent sorts the gates into the order of ONNX.
-func (g *graph) recurrent(l layer, path string, x value) (value, error) {
+func (g *graph) recurrent(l layer, path string, x result) (result, error) {
 	op, order := "GRU", []int{1, 0, 2} // update, reset, new value
 	settings := []attribute{{"hidden_size", l.Size}, {"linear_before_reset", 1}}
 	if l.Type == "lstm" {
@@ -482,10 +491,10 @@ func (g *graph) recurrent(l layer, path string, x value) (value, error) {
 		g.floats(path+"bias", values{[]int{d, 2 * gates * h}, bias}),
 	}, append(settings, attribute{"direction", direction})...)
 	// [steps, directions, batch, h] becomes [batch, steps, directions·h].
-	return value{name: g.reshape(g.transpose(y, 2, 0, 1, 3), x.shape[0], d*h), shape: []int{x.shape[0], d * h}}, nil
+	return result{name: g.reshape(g.transpose(y, 2, 0, 1, 3), x.shape[0], d*h), shape: []int{x.shape[0], d * h}}, nil
 }
 
-func (g *graph) residual(l layer, path string, x value) (value, error) {
+func (g *graph) residual(l layer, path string, x result) (result, error) {
 	y, err := g.sequential(l.Layers, path+"body.", x)
 	if err != nil {
 		return x, err
@@ -501,11 +510,11 @@ func (g *graph) residual(l layer, path string, x value) (value, error) {
 			return x, err
 		}
 	}
-	return value{name: g.add("Add", []string{y.name, x.name}), shape: y.shape}, nil
+	return result{name: g.add("Add", []string{y.name, x.name}), shape: y.shape}, nil
 }
 
 // part applies layers to some steps only.
-func (g *graph) part(l layer, path string, x value) (value, error) {
+func (g *graph) part(l layer, path string, x result) (result, error) {
 	steps, to := x.shape[0], l.To
 	if to == 0 {
 		to = steps
@@ -514,7 +523,7 @@ func (g *graph) part(l layer, path string, x value) (value, error) {
 	if outer != "" && outerSteps == steps {
 		g.visible, g.visibleSteps = g.slice(outer, 1, l.From, to), to-l.From
 	}
-	y, err := g.sequential(l.Layers, path+"body.", value{name: g.slice(x.name, 1, l.From, to), shape: []int{to - l.From, x.shape[1]}})
+	y, err := g.sequential(l.Layers, path+"body.", result{name: g.slice(x.name, 1, l.From, to), shape: []int{to - l.From, x.shape[1]}})
 	if err != nil {
 		return x, err
 	}
@@ -530,7 +539,7 @@ func (g *graph) part(l layer, path string, x value) (value, error) {
 	if len(all) == 1 {
 		return y, nil
 	}
-	return value{name: g.concat(1, all...), shape: x.shape}, nil
+	return result{name: g.concat(1, all...), shape: x.shape}, nil
 }
 
 // attention lets the steps of x look at those of source.
