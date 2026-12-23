@@ -2,6 +2,7 @@ package onnx
 
 import (
 	"fmt"
+	"math"
 	"slices"
 
 	"github.com/breskos/gopher-deep/nn"
@@ -303,7 +304,7 @@ func (r *importer) reshapeTo(x value, to []int) (value, error) {
 			open = i
 		case d == batch && at < 0 && x.at >= 0:
 			at = i
-		case d < 1 || d >= batch || rest > maxFolded*32/d:
+		case d < 1 || d >= batch || rest > math.MaxInt32/d:
 			return x, unsupported("the new shape %v", to)
 		default:
 			rest *= d

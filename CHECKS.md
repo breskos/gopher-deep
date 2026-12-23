@@ -8,7 +8,7 @@ What nobody has checked yet, and how to do it. Remove an entry when it is done a
 | --- | --- | --- |
 | **CI** | It has not run yet | Start the workflow "CI" by hand. Every job must be green, on Go 1.24 and the current version |
 | **Real Intel or AMD processor** | The kernels for AVX2 were only tested in an emulation on a Mac; correct there, but the speed is unknown | `go test ./...` and `go test -run='^$' -bench=. ./internal/kernels ./models`, once more with `-tags purego`, and compare |
-| **Linux and Windows** | Tested on macOS, and on Linux only in emulations. File names, replacing model files and the terminal output behave differently on Windows | `go test ./...` on both. The CI covers Linux, not Windows |
+| **Windows** | It builds, but no test ever ran there. Replacing model files and the terminal output can behave differently | `go test ./...` on a Windows computer. The CI covers only Linux |
 
 ## Later
 
@@ -18,13 +18,14 @@ What nobody has checked yet, and how to do it. Remove an entry when it is done a
 | **Weights of ResNet-34, ResNet-50 and MobileNet** | Their structure and names are tested, their published files (87, 102 and 14 MB) were never loaded. ResNet-18 was | Load them as in [docs/finetuning.md](docs/finetuning.md) and compare the classes of a few photos |
 | **Spoken words of real people** | The example `words` was tried with artificial words and with computer voices | A public collection of spoken words, one folder per word, with speakers in the test that are not in the training |
 | **ONNX files of current tools** | Read were the test models of ONNX and files made for the tests | Export networks with the current version of the program you use and compare the results |
-| **A long run of `serve`** | The tests run for seconds | A server under load for a day, with models that are replaced; memory must not grow |
+| **A day of `serve`** | One minute with 1.1 million requests and 988 replaced models went well: no failed request, 3 MB of memory throughout | The same for a day, on the machine that will run it |
 
 ## Done, and how to repeat it
 
 | Check | Result | How |
 | --- | --- | --- |
 | Exported ONNX files | same results as ONNX Runtime 1.19.2 | `go test ./onnx -run 'Export\|Operators' -args -keep DIR`, then `onnx/testdata/runtime.py DIR` |
-| Text encoder with published weights | multilingual-e5-small: 45 texts, largest difference 2.3e-7 | `go test ./persist -run RealEncoder -v -args -encoder DIR -reference DIR` |
+| Text encoder with published weights | multilingual-e5-small: 47 texts with the same tokens, largest difference of the vectors 2.3e-7 | `go test ./persist -run RealEncoder -v -args -encoder DIR -reference DIR` |
 | ResNet-18 with ImageNet weights | [docs/pytorch.md](docs/pytorch.md) | [docs/finetuning.md](docs/finetuning.md) |
+| Linux | short tests pass on arm64, and emulated on amd64, ARM with 32 bits and RISC-V | `GOOS=linux go test -c`, run in a container |
 | Coverage | every package at least 95 % | `make cover` |

@@ -8,12 +8,13 @@ What can you expect from gopher-deep? These are measurements on data that the ne
 | Movements from smartphone sensors | real | 2,947 | 93.4 % right | 72.7 %, mean and strength of the signals | yes |
 | Rented bikes, three hours ahead | real | 91 days | off by 37 bikes | off by 76, same hour one week before | yes |
 | Positive or negative reviews | real | 593 | 84.1 % right | 81.1 %, counting words | a little |
+| The same reviews, pretrained text encoder with LoRA | real | 593 | 93.9 % right | 81.1 %, counting words | yes |
 | Next character of fairy tales | real | | 56.9 % right | **60.9 %**, counting what follows the last 7 characters | **no** |
 | Digits | generated | 2,000 | 100 % right | 73.0 %, most similar mean image | yes |
 | Machine faults from vibration | generated | 1,000 | 85.3 % right | 46.8 %, mean and strength of the signal | yes |
 | Unusual machines, trained without any fault | generated | 1,000 | 82.5 % of pairs in the right order | 80.6 %, strength of the signal | a little |
 
-The ants and bees come from a pretrained ResNet-18 of which only the last layer was trained, see [fine-tuning](finetuning.md). All other networks were trained from scratch, in 1 to 30 seconds on an Apple M4.
+The ants and bees come from a pretrained ResNet-18 of which only the last layer was trained, and the text encoder is `multilingual-e5-small`; see [fine-tuning](finetuning.md). All other networks were trained from scratch, in 1 to 30 seconds on an Apple M4.
 
 ## How to read them
 
@@ -25,7 +26,6 @@ The ants and bees come from a pretrained ResNet-18 of which only the last layer 
 ## Not shown yet
 
 - Accuracy on a large, well-known benchmark such as CIFAR-10
-- Fine-tuning a real pretrained model with LoRA; it was tested with generated digits only
 - `ResNet34`, `ResNet50` and `MobileNet` with their public weights; the tests check their structure and names
 
 ## Repeat them
@@ -37,5 +37,7 @@ git clone https://github.com/breskos/gopher-deep-data
 cd gopher-deep
 go run ./internal/cmd/usecases -data ../gopher-deep-data
 ```
+
+The run with the text encoder is not part of it, because the model has 470 MB; [fine-tuning](finetuning.md#accuracy-on-real-reviews) has the settings.
 
 It takes about two minutes and prints the scores next to the simple methods. All seeds are fixed. On other types of processors, the results can differ in the last digits. The code of every task is in [internal/usecases](../internal/usecases).

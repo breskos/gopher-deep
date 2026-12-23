@@ -191,6 +191,7 @@ func TestReadTokenizerErrors(t *testing.T) {
 func FuzzReadTokenizer(f *testing.F) {
 	f.Add([]byte(`{"model":{"type":"BPE","vocab":{"a":0,"b":1,"ab":2},"merges":["a b"]},"pre_tokenizer":{"type":"ByteLevel"}}`), "It's ab  öäü")
 	f.Add([]byte(`{"model":{"type":"WordPiece","unk_token":"a","vocab":{"a":0,"##b":1}},"added_tokens":[{"id":2,"content":"[X]","lstrip":true}],"normalizer":{"type":"BertNormalizer"},"pre_tokenizer":{"type":"BertPreTokenizer"}}`), "ab [X] öäü 한국 中文!")
+	f.Add([]byte(`{"model":{"type":"Unigram","unk_id":0,"vocab":[["a",-1],["▁a",-2]]},"normalizer":{"type":"Strip"},"pre_tokenizer":{"type":"Metaspace","replacement":"▁"}}`), "a a  öäü")
 	f.Fuzz(func(t *testing.T, file []byte, text string) {
 		p, err := newPretrained(file)
 		if err != nil {

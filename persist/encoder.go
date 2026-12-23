@@ -54,8 +54,7 @@ type encoderConfig struct {
 // The network turns the tokens of a text into one row of values: the mean of all
 // tokens that are not padding or, if the folder says so in
 // 1_Pooling/config.json, the values of the first token. Texts with a similar
-// meaning get similar rows. data.ReadTokenizer reads the vocabularies of BERT and
-// RoBERTa.
+// meaning get similar rows. data.ReadTokenizer reads the vocabularies of all three.
 // Everything that such models do afterwards, for example a normalization to
 // length 1, is up to you.
 //

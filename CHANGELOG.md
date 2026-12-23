@@ -22,6 +22,8 @@ Models from elsewhere: networks in the ONNX format and pretrained text encoders 
 - `onnx.Load` and `Read` for files of other programs, with `Config` for open shapes, other outputs and a new last layer
 - `persist.LoadTextEncoder` for BERT, RoBERTa and XLM-RoBERTa from the Hugging Face hub
 - `nn.Graph` and `Node`: a layer with any connections between operations, saved with the network
+- `data.ReadTokenizer` reads the vocabularies of multilingual models (Unigram of SentencePiece)
+- `FitConfig.CacheFrozen` works for networks that mark padding, such as text encoders
 - `nn.Epsilon` for `LayerNorm`
 - `Tape.Expand`, `Permute`, `Select`, `Erf` and `LayerNormWith`
 

@@ -18,6 +18,16 @@ import (
 // they contain neither dropout nor custom layers. The last layer never counts.
 func (n *Network) frozenLayers() int {
 	specs := specsOf(n.body.layers)
+	k := n.fixedLayers(specs)
+	if k > 0 && slices.ContainsFunc(specs[k:], readsPadding) {
+		if i := slices.IndexFunc(specs[:k], marksPadding); i >= 0 {
+			return i // the cache would lose the padding
+		}
+	}
+	return k
+}
+
+func (n *Network) fixedLayers(specs []spec) int {
 	for i, s := range specs {
 		trained := slices.ContainsFunc(n.params, func(p *grad.Param) bool {
 			return !p.Frozen && within(p.Name, strconv.Itoa(i))
@@ -29,12 +39,22 @@ func (n *Network) frozenLayers() int {
 	return 0
 }
 
+// marksPadding reports whether a layer tells later ones about the padding.
+func marksPadding(s spec) bool {
+	return s.Type == "embedding" && s.Padding || slices.ContainsFunc(s.Layers, marksPadding)
+}
+
+// readsPadding reports whether a layer needs to know the padding. Custom layers
+// may.
+func readsPadding(s spec) bool {
+	return s.Type == "" || s.Type == "meantokens" || s.Type == "attention" && s.Padding || slices.ContainsFunc(s.Layers, readsPadding)
+}
+
 // fixed reports whether layers with frozen parameters always return the same
-// result for the same input and nothing else: an Embedding with MarkPadding
-// also tells later layers about the padding, which a cache would lose.
+// result for the same input.
 func fixed(specs []spec) bool {
 	return !slices.ContainsFunc(specs, func(s spec) bool {
-		return s.Type == "" || s.Type == "dropout" && s.Rate > 0 || s.Type == "embedding" && s.Padding || !fixed(s.Layers)
+		return s.Type == "" || s.Type == "dropout" && s.Rate > 0 || !fixed(s.Layers)
 	})
 }
 

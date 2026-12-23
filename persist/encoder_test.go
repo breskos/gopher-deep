@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -14,9 +15,11 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/breskos/gopher-deep/data"
 	"github.com/breskos/gopher-deep/internal/safetensors"
 	"github.com/breskos/gopher-deep/nn"
 	"github.com/breskos/gopher-deep/tensor"
@@ -77,6 +80,42 @@ func TestRealEncoder(t *testing.T) {
 			t.Fatal(err)
 		}
 		tokens[line.ID] = line.IDs
+	}
+	// The same numbers must come out of the texts.
+	words, err := data.ReadTokenizer(filepath.Join(*encoderDir, "tokenizer.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	corpus, err := os.Open(filepath.Join(*reference, "../de/corpus.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = corpus.Close() }()
+	encoded := 0
+	for lines := bufio.NewScanner(corpus); lines.Scan(); {
+		var line struct {
+			ID, Text, Hex string // Hex holds texts that are not valid UTF-8
+			Repeat        int
+		}
+		if err := json.Unmarshal(lines.Bytes(), &line); err != nil {
+			t.Fatal(err)
+		}
+		want, ok := tokens[line.ID]
+		if !ok {
+			continue
+		}
+		raw, err := hex.DecodeString(line.Hex)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := words.Encode(strings.Repeat(line.Text+string(raw), max(line.Repeat, 1))); !slices.Equal(got, want) {
+			t.Errorf("%s: %d tokens, want %d: %.80s", line.ID, len(got), len(want), fmt.Sprint(got))
+		}
+		encoded++
+	}
+	t.Logf("%d texts give the same tokens", encoded)
+	if encoded < 30 {
+		t.Errorf("only %d texts have tokens", encoded)
 	}
 	compared := 0
 	var worst float64
@@ -375,7 +414,7 @@ func TestTextEncoderErrors(t *testing.T) {
 		`"gpt2" is not supported`: changed("model_type", "gpt2"), `activation "swish"`: changed("hidden_act", "swish"), `positions "relative"`: changed("position_embedding_type", "relative"),
 		"no valid sizes": changed("vocab_size", 0), "1 to 9 tokens": load(good, TextEncoderConfig{Steps: 10}), "config.json: ": file("config.json", "{"),
 		"tokenizer.json: ": file("tokenizer.json", "{"), "only the mean": file("1_Pooling/config.json", `{"pooling_mode_max_tokens":true}`), "layer": load(good, TextEncoderConfig{Head: []nn.Layer{nn.Dense(0)}}),
-		"word_embeddings": changed("vocab_size", 12), "position_embeddings": changed("max_position_embeddings", 90), "no such file": without("config.json"), "header": file("model.safetensors", "x"),
+		"word_embeddings": changed("vocab_size", 12), "position_embeddings": changed("max_position_embeddings", 90), "header": file("model.safetensors", "x"),
 		"encoder.layer.2": changed("num_hidden_layers", 3), "sizes": changed("num_hidden_layers", 5000), "1_Pooling": nil,
 	} {
 		if want == "1_Pooling" {
@@ -386,7 +425,9 @@ func TestTextEncoderErrors(t *testing.T) {
 			t.Errorf("got %v, want %q", err, want)
 		}
 	}
-	if err := without("model.safetensors"); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("%v", err)
+	for _, name := range []string{"config.json", "model.safetensors"} {
+		if err := without(name); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("without %s: %v", name, err)
+		}
 	}
 }

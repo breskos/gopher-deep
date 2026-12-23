@@ -13,9 +13,9 @@ import (
 
 // ReadTokenizer reads the tokenizer.json of a model from the Hugging Face hub,
 // so that texts get the numbers the model was trained with. It supports
-// WordPiece, used by BERT and its relatives, and byte-level BPE as in GPT-2 and
-// RoBERTa. Files with other parts, for example those of SentencePiece, are an
-// error.
+// WordPiece, used by BERT and its relatives, byte-level BPE as in GPT-2 and
+// RoBERTa, and Unigram of SentencePiece as in XLM-RoBERTa and other models for
+// many languages. Files with other parts are an error.
 //
 // Unlike with vocabularies of your own, Encode adds the special tokens of the
 // model, such as [CLS] and [SEP], and short texts are filled up at the end, as
@@ -54,6 +54,8 @@ type pretrained struct {
 	before, after []int // special tokens around a text
 	pad, unknown  int
 
+	unigram *unigram // nil for all others
+
 	merges      *merges // nil for WordPiece
 	prefixSpace bool    // byte level: start every text with a space
 
@@ -72,6 +74,21 @@ type component struct {
 	ChineseChars *bool       `json:"handle_chinese_chars"`
 	StripAccents *bool       `json:"strip_accents"`
 	Lowercase    *bool       `json:"lowercase"`
+
+	Characters string `json:"precompiled_charsmap"`
+	StripLeft  *bool  `json:"strip_left"`
+	StripRight *bool  `json:"strip_right"`
+	Content    string `json:"content"`
+	Pattern    struct {
+		String string `json:"String"`
+		Regex  string `json:"Regex"`
+	} `json:"pattern"`
+
+	// Metaspace.
+	PreTokenizers []component `json:"pretokenizers"`
+	Replacement   string      `json:"replacement"`
+	PrependScheme string      `json:"prepend_scheme"`
+	Split         *bool       `json:"split"`
 
 	// Byte level.
 	AddPrefixSpace *bool `json:"add_prefix_space"`
@@ -131,18 +148,36 @@ func newPretrained(b []byte) (*pretrained, error) {
 	if kind.Type == "" && kind.Merges != nil {
 		kind.Type = "BPE" // older files
 	}
-	if kind.Type != "BPE" && kind.Type != "WordPiece" {
-		return nil, unsupported("tokenizer model", kind.Type)
-	}
 	var m component
-	if err := json.Unmarshal(f.Model, &m); err != nil {
-		return nil, fmt.Errorf("%w: tokenizer: %v", ErrData, err)
-	}
-	p := &pretrained{file: b, index: m.Vocab, tokens: make(map[int]string, len(m.Vocab)), added: f.Added, special: map[int]bool{}, unknown: -1}
-	for t, id := range m.Vocab {
-		if err := p.token(id, t); err != nil {
+	p := &pretrained{file: b, added: f.Added, special: map[int]bool{}, unknown: -1}
+	switch kind.Type {
+	case "BPE", "WordPiece":
+		if err := json.Unmarshal(f.Model, &m); err != nil {
+			return nil, fmt.Errorf("%w: tokenizer: %v", ErrData, err)
+		}
+		p.index, p.tokens = m.Vocab, make(map[int]string, len(m.Vocab))
+		for t, id := range m.Vocab {
+			if err := p.token(id, t); err != nil {
+				return nil, err
+			}
+		}
+	case "Unigram":
+		u, tokens, unknown, err := newUnigram(f.Model)
+		if err != nil {
 			return nil, err
 		}
+		p.unigram, p.unknown = u, unknown
+		p.index, p.tokens = make(map[string]int, len(tokens)), make(map[int]string, len(tokens))
+		for id, t := range tokens {
+			if err := p.token(id, t); err != nil {
+				return nil, err
+			}
+			if _, ok := p.index[t]; !ok {
+				p.index[t] = id
+			}
+		}
+	default:
+		return nil, unsupported("tokenizer model", kind.Type)
 	}
 	for _, a := range f.Added {
 		if a.Content == "" {
@@ -169,9 +204,14 @@ func newPretrained(b []byte) (*pretrained, error) {
 		p.unknown = id
 	}
 	var err error
-	if kind.Type == "BPE" {
+	switch kind.Type {
+	case "BPE":
 		err = p.bytePairs(m, f.Normalizer, f.PreTokenizer)
-	} else {
+	case "Unigram":
+		if err = p.unigram.normalizer(f.Normalizer); err == nil {
+			err = p.unigram.preTokenizer(f.PreTokenizer)
+		}
+	default:
 		err = p.wordPiece(m, f.Normalizer, f.PreTokenizer)
 	}
 	if err != nil {
@@ -304,7 +344,7 @@ func tokenNumber(v []any) (int, bool) {
 func (p *pretrained) encode(text string, limit int) []int {
 	text = strings.ToValidUTF8(text, "\uFFFD")
 	var ids []int
-	for text != "" {
+	for start := true; text != ""; start = false {
 		// Added tokens are found first, the longest one at every place.
 		at, end, found := len(text), len(text), -1
 		for i, a := range p.added {
@@ -322,9 +362,12 @@ func (p *pretrained) encode(text string, limit int) []int {
 			text = strings.TrimLeftFunc(text, unicode.IsSpace)
 		}
 		if before != "" {
-			if p.merges != nil {
+			switch {
+			case p.unigram != nil:
+				ids = p.encodeUnigram(ids, before, start)
+			case p.merges != nil:
 				ids = p.encodeBytes(ids, before)
-			} else {
+			default:
 				ids = p.encodeWords(ids, before)
 			}
 		}
@@ -501,6 +544,12 @@ func (p *pretrained) decode(ids []int) string {
 			flush()
 			b.WriteString("\uFFFD")
 		case p.special[id]:
+		case p.unigram != nil:
+			t = strings.ReplaceAll(t, p.unigram.marker, " ")
+			if b.Len() == 0 {
+				t = strings.TrimPrefix(t, " ")
+			}
+			b.WriteString(t)
 		case p.merges != nil:
 			for _, r := range t {
 				if c, ok := runeBytes[r]; ok {

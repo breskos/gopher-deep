@@ -169,13 +169,17 @@ func TestFindLearningRateErrors(t *testing.T) {
 		return tape.Scale(tape.Mean(out), math.Inf(1))
 	}
 	for name, f := range map[string]func() (*RateSearch, error){
-		"network":   func() (*RateSearch, error) { return FindLearningRate(ctx, nil, set, 20, FitConfig{}) },
-		"data":      func() (*RateSearch, error) { return FindLearningRate(ctx, xorNet(t), nil, 20, FitConfig{}) },
-		"steps":     func() (*RateSearch, error) { return FindLearningRate(ctx, xorNet(t), set, 2, FitConfig{}) },
-		"config":    func() (*RateSearch, error) { return FindLearningRate(ctx, xorNet(t), set, 20, FitConfig{BatchSize: -1}) },
-		"optimizer": func() (*RateSearch, error) { return FindLearningRate(ctx, xorNet(t), set, 20, FitConfig{Optimizer: plain{}}) },
-		"disk":      func() (*RateSearch, error) { return FindLearningRate(ctx, xorNet(t), brokenSet{set}, 20, FitConfig{}) },
-		"infinite":  func() (*RateSearch, error) { return FindLearningRate(ctx, xorNet(t), set, 20, FitConfig{Loss: never}) },
+		"network": func() (*RateSearch, error) { return FindLearningRate(ctx, nil, set, 20, FitConfig{}) },
+		"data":    func() (*RateSearch, error) { return FindLearningRate(ctx, xorNet(t), nil, 20, FitConfig{}) },
+		"steps":   func() (*RateSearch, error) { return FindLearningRate(ctx, xorNet(t), set, 2, FitConfig{}) },
+		"config": func() (*RateSearch, error) {
+			return FindLearningRate(ctx, xorNet(t), set, 20, FitConfig{BatchSize: -1})
+		},
+		"optimizer": func() (*RateSearch, error) {
+			return FindLearningRate(ctx, xorNet(t), set, 20, FitConfig{Optimizer: plain{}})
+		},
+		"disk":     func() (*RateSearch, error) { return FindLearningRate(ctx, xorNet(t), brokenSet{set}, 20, FitConfig{}) },
+		"infinite": func() (*RateSearch, error) { return FindLearningRate(ctx, xorNet(t), set, 20, FitConfig{Loss: never}) },
 	} {
 		if r, err := f(); err == nil {
 			t.Errorf("%s: %v", name, r)

@@ -213,6 +213,56 @@ func TestCacheFrozen(t *testing.T) {
 	}
 }
 
+// The first layers of a text encoder mark the padding. The cache must end before
+// them if a later layer that is trained still needs to know it.
+func TestCacheFrozenWithPadding(t *testing.T) {
+	x := tokens(t, 12)
+	for i := range x.Data() {
+		if i%6 > i/6%5 {
+			x.Data()[i] = 0
+		}
+	}
+	set, err := data.Classification(x, slices.Repeat([]int{0, 1, 2}, 4))
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoder := func(last ...Layer) *Network {
+		layers := []Layer{Sequential(Embedding(8, 6, MarkPadding(0))), Residual(LayerNorm(), Attention(2, IgnorePadding()))}
+		n, err := New(Config{Input: x.Shape()[1:], Layers: append(layers, last...), Rand: seeded(5)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := n.Freeze("0", "1"); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	var want map[string][]float32
+	for _, cache := range []bool{false, true} {
+		n := encoder(MeanTokens(), Dense(3))
+		if got := n.frozenLayers(); got != 3 {
+			t.Fatalf("%d frozen layers, want 3", got)
+		}
+		fitFor(t, n, set, FitConfig{Epochs: 3, BatchSize: 5, Rand: seeded(3), CacheFrozen: cache})
+		if want == nil {
+			want = weights(n)
+		} else if got := changed(n, want); got != nil {
+			t.Errorf("other parameters with cache: %v", got)
+		}
+	}
+	for name, n := range map[string]*Network{
+		"MeanTokens": encoder(Dense(6), MeanTokens(), Dense(3)),
+		"Attention":  encoder(Dense(6), Residual(Attention(2, IgnorePadding())), LastStep()),
+	} {
+		if got := n.frozenLayers(); got != 0 {
+			t.Errorf("%s: %d layers would lose the padding", name, got)
+		}
+	}
+	if got := encoder(Dense(6), LastStep()).frozenLayers(); got != 2 {
+		t.Errorf("%d frozen layers, want 2", got)
+	}
+}
+
 func TestCacheFrozenErrors(t *testing.T) {
 	set, err := data.Classification(random(t, seeded(2), 4, 3), []int{0, 1, 0, 1})
 	if err != nil {

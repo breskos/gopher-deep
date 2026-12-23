@@ -88,9 +88,39 @@ history, err := nn.Fit(ctx, net, train, nil, nn.FitConfig{Epochs: 3, BatchSize: 
 
 Without `Head`, the network returns one row of values per text. Texts with a similar meaning have similar rows, so `explain.NewIndex` finds them.
 
-It knows the architectures BERT, RoBERTa and XLM-RoBERTa. `data.ReadTokenizer` reads the vocabularies of the first two. For multilingual models with SentencePiece, get the token numbers from [gopher-embed](https://github.com/breskos/gopher-embed), which is also the better choice if you only want to compare texts and not train.
+It knows the architectures BERT, RoBERTa and XLM-RoBERTa. `data.ReadTokenizer` reads their vocabularies, also those of multilingual models. If you only want to compare texts and not train, [gopher-embed](https://github.com/breskos/gopher-embed) is the better choice.
 
-Checked with `multilingual-e5-small` (118 million parameters): for 45 German texts, the vectors differ from those of the original software by at most 0.0000003.
+Checked with `multilingual-e5-small` (118 million parameters): 47 German texts get the same tokens as in the original software, and the vectors of 45 of them differ by at most 0.0000003.
+
+### Accuracy on real reviews
+
+2,386 short reviews for training and 593 for testing, from [gopher-deep-data](https://github.com/breskos/gopher-deep-data), measured on an Apple M4:
+
+| Method | Trained values | Right | Time |
+| --- | ---: | ---: | ---: |
+| Counting words (naive Bayes) | | 81.1 % | |
+| Small network from scratch | 0.1 million | 84.1 % | 1 s |
+| `multilingual-e5-small`, only a new last layer | 770 | 91.4 % | 27 s |
+| `multilingual-e5-small`, LoRA with rank 8 | 667,410 | **93.9 %** | about 3 min |
+
+If only the last layer learns, compute the encoder once and not in every epoch. That needs an encoder without dropout:
+
+```go
+net, err := persist.LoadTextEncoder("e5-small", persist.TextEncoderConfig{
+	Steps: 48, Head: []nn.Layer{nn.Dense(2)}, Labels: []string{"negative", "positive"},
+	Dropout: -1, // none
+})
+last := net.Layers()[len(net.Layers())-1].Name
+err = net.Freeze()
+err = net.Unfreeze(last)
+history, err := nn.Fit(ctx, net, train, nil, nn.FitConfig{
+	Epochs: 30, BatchSize: 16, LearningRate: 0.01, CacheFrozen: true,
+})
+```
+
+For LoRA, call `net.AddLoRA(8, rng)` and `net.Unfreeze(last)` instead of `Freeze`, and train two epochs with a learning rate of 0.0005, `WarmupSteps: 50` and `ClipNorm: 1`. One run each; with 593 test reviews, the true values can be two points higher or lower.
+
+Models of the E5 family expect `query: ` in front of every text; read the description of your model.
 
 Networks in the ONNX format can be fine-tuned too, see [ONNX](onnx.md#train-it-for-your-own-task).
 
