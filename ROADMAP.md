@@ -23,7 +23,12 @@ Until v1.0.0 minor versions may change the API; every breaking change is listed 
 | v0.11.0 | Explanations and reliability | implemented |
 | v0.12.0 | Experiments and operation | implemented |
 | v1.0.0 | Stable API | implemented, not released |
-| after v1.0.0 | Assembly kernel | under consideration |
+| v1.1.0 | Speed | in progress |
+| v1.2.0 | Safe operation | planned |
+| v1.3.0 | Models from elsewhere | proposed |
+| v1.4.0 | Signals and streams | proposed |
+
+"Proposed" means that the order and content are not decided yet.
 
 ## Design decisions
 
@@ -141,14 +146,56 @@ Details and work packages: [design of v0.1.0](docs/design/v0.1.md).
 - Use cases on real data in [gopher-deep-data](https://github.com/breskos/gopher-deep-data)
 - First release: a public repository and the tag v1.0.0, see [RELEASING.md](RELEASING.md) — open
 
-## After v1.0.0 — Assembly kernel
+Before the tag:
 
-Under consideration, not decided. Plain Go is close to its limit in large matrix multiplications, see [performance](docs/performance.md). A small kernel in Go assembly would make large networks faster. It needs no cgo and no dependencies, but the library would no longer be written purely in Go.
+- A CI run with all checks on the merged code: linter, emulated ARM and RISC-V, SIMD
+- Exported files computed with ONNX Runtime and compared
+- Accuracy on CIFAR-10, a public benchmark that others can compare with
 
-- **Measured:** a prototype of 76 lines for arm64, in a build with `GOEXPERIMENT=simd` on an Apple M4, reduced the prediction of ResNet-18 from 167 to 62 ms and a training step of a transformer on one core from 40 to 22 ms.
-- **Variants:** one per instruction set, not per processor model or number of cores. Expected are two: arm64 with NEON and amd64 with AVX2 and FMA. AVX-512 would be an optional third. All other platforms keep the Go kernel.
-- **Open:** the gain on Intel and AMD, the gain without `GOEXPERIMENT=simd`, detecting AVX2 at run time without a dependency, and whether the `simd` package of Go makes the kernel unnecessary.
-- **Condition:** the Go kernel stays as fallback and reference, every variant is tested against it, and results stay bit-identical for any number of workers.
+## Direction after v1.0
+
+**Train, ship, watch and retrain in one Go program.** A Go service needs more than a trained network: predictions that are fast enough, a new model without a restart, a warning when it gets worse, and a way back.
+
+## v1.1.0 — Speed
+
+*Next.* Large matrices are the weak spot. Plain Go is close to its limit, see [performance](docs/performance.md).
+
+- **An assembly kernel.** It needs no cgo and no dependencies, but the library would no longer be written purely in Go.
+  - **Measured:** a prototype of 76 lines for arm64, in a build with `GOEXPERIMENT=simd` on an Apple M4, reduced the prediction of ResNet-18 from 167 to 62 ms and a training step of a transformer on one core from 40 to 22 ms.
+  - **Variants:** one per instruction set, not per processor model or number of cores. Expected are two: arm64 with NEON and amd64 with AVX2 and FMA. AVX-512 would be an optional third. All other platforms keep the Go kernel.
+  - **Open:** the gain on Intel and AMD, the gain without `GOEXPERIMENT=simd`, detecting AVX2 at run time without a dependency, and whether the `simd` package of Go makes the kernel unnecessary.
+  - **Condition:** the Go kernel stays as fallback and reference, every variant is tested against it, and results stay bit-identical for any number of workers.
+- **A network prepared for predictions.** Batch normalization merged into the convolution before it, weights packed once, memory planned in advance.
+- **Computing with int8** in the same kernel, if it is faster than float32 there.
+
+## v1.2.0 — Safe operation
+
+*Planned.* A model in production changes and fails like any other software. It should be as easy to control.
+
+- **Replace a model while the server runs.** A new version is loaded, tested and swapped in without losing a request; one call goes back to the last one.
+- **A model file that tests itself.** It carries a few samples with the expected outputs. Loading compares them and refuses a model that computes something else on this machine.
+- **Origin and integrity.** Checksum, version, date, a fingerprint of the training data and the measured quality in the file; optional signature with Ed25519 from the standard library.
+- **Try before you switch.** A second model answers the same requests without its answers being used, with a report of where the two differ. Then a share of the requests for the new one.
+- **Reject strange inputs.** Limits per value learned from the training data, and a measure of how unlike the training data an input is.
+- **Look inside.** `log/slog`, latency as a histogram in `/metrics`, separate endpoints for "alive" and "ready", an orderly shutdown.
+- **Learn from corrections.** Store predictions with the right answer that arrives later, measure the live accuracy, and train a candidate that replaces the model only if it is better on held-out data.
+
+## v1.3.0 — Models from elsewhere
+
+*Proposed.* Today, weights can be loaded only if the architecture exists in gopher-deep.
+
+- **Read ONNX files** with the operators that the layers of gopher-deep already have: convolutional networks, recurrent networks and small transformers. Anything else is refused with the name of the operator.
+- **Fine-tune them** like networks of your own.
+- **More small pretrained networks** with tested weights: ResNet-34 and -50, MobileNet, a small text encoder together with [gopher-embed](https://github.com/breskos/gopher-embed).
+
+## v1.4.0 — Signals and streams
+
+*Proposed.* Sensors and sound arrive value by value, often on small devices.
+
+- **Predict step by step:** `GRU`, `LSTM` and causal convolutions that keep their state between calls instead of computing the whole window again.
+- **Sound:** WAV files, spectrograms and mel filters, an example that recognizes spoken words.
+- **Unusual signals:** an autoencoder with a threshold from the training data as a ready-made detector.
+- **Measured on real small devices,** such as a Raspberry Pi.
 
 ## Quality
 
@@ -160,7 +207,7 @@ Under consideration, not decided. Plain Go is close to its limit in large matrix
 
 ## Not planned
 
-- **GPU and other accelerators.** They need cgo or large bindings.
-- **Training large language models.** Out of reach for a CPU.
+- **GPU and other accelerators.** Possible without cgo by now, but with large dependencies.
+- **Large language models.** Training is out of reach for a CPU.
 - **Tabular data and online learning.** See [gopher-learn](https://github.com/breskos/gopher-learn).
-- **A complete ONNX runtime.** The operator set is far larger than the scope of this library.
+- **A complete ONNX runtime.** The operator set is far larger than the scope of this library. v1.3.0 proposes only the part that fits its layers.
