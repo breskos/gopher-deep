@@ -93,9 +93,19 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 | Run on small devices | `persist.SaveCompact`, `persist.ReadNetwork` | [Small devices](docs/small-devices.md) | [embedded](examples/embedded) |
 | Build something new | `nn.Layer`, `grad` | [Layers](docs/layers.md), [gradients](docs/grad.md) | [custom-layer](examples/custom-layer) |
 
-Does it work on real data? [gopher-deep-data](https://github.com/breskos/gopher-deep-data) holds seven use cases with data, results and the comparison with simple methods, including one that does not pay off.
+## Does it work on real data?
 
-More guides: [data](docs/data.md), [explanations](docs/explain.md), [experiments](docs/experiments.md), [production](docs/production.md), [training](docs/training.md), [saving and loading](docs/persist.md), [performance](docs/performance.md), [comparison with PyTorch](docs/pytorch.md), [compatibility](docs/compatibility.md).
+| Task | gopher-deep | Simple method |
+| --- | ---: | ---: |
+| Ants or bees, ResNet-18 fine-tuned with 244 photos | 94.1 % right | 45.8 % |
+| Movements from smartphone sensors | 93.5 % right | 72.7 % |
+| Rented bikes, three hours ahead | off by 37 | off by 76 |
+| Positive or negative reviews | 84.1 % right | 81.1 % |
+| Next character of fairy tales | 56.9 % right | **60.9 %** |
+
+The last one does not pay off. [Results](docs/results.md) explains how far you can trust these numbers and how to repeat them; the data is in [gopher-deep-data](https://github.com/breskos/gopher-deep-data).
+
+More guides: [results](docs/results.md), [data](docs/data.md), [explanations](docs/explain.md), [experiments](docs/experiments.md), [production](docs/production.md), [training](docs/training.md), [saving and loading](docs/persist.md), [performance](docs/performance.md), [comparison with PyTorch](docs/pytorch.md), [compatibility](docs/compatibility.md).
 
 ## Packages
 
