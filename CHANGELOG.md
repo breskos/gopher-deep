@@ -33,6 +33,16 @@ Mistakes that were ignored are now errors:
 - Large images are computed faster, and builds with SIMD are 3 to 10 % faster everywhere.
 - Tests that guard the exported names and load model files with every type of layer.
 
+## [0.10.0] unreleased
+
+Data from more sources, several inputs and outputs. See [docs/data.md](docs/data.md).
+
+### Added
+- **`data`:** the transforms `Crop`, `Rotate`, `Light` and `Color`; `MixUp` and `CutMix`.
+- **`data`:** `OpenCSV` for files of any size, `Func` for sources of your own, `Parallel` for reading with several goroutines.
+- **`data`:** `Moments` computes mean and deviation for `nn.Normalize`, which now also works for sequences.
+- **`data`, `nn`:** `Join` and `Inputs` for networks with several inputs, `Heads` for several tasks at once.
+
 ## [0.9.0] unreleased
 
 More layers, better transformers and new architectures.

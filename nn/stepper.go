@@ -35,7 +35,7 @@ type Stepper struct {
 }
 
 // NewStepper returns a Stepper for a network whose steps do not depend on later
-// ones: Embedding, Positions, Dense, activations, Dropout, LayerNorm, GRU, LSTM
+// ones: Embedding, Positions, Dense, activations, Dropout, LayerNorm, Normalize, GRU, LSTM
 // and Attention with Causal, also inside Sequential, Residual, Skip and
 // Parallel. A final LastStep is possible, too.
 func (n *Network) NewStepper() (*Stepper, error) {
@@ -86,7 +86,7 @@ func stepwise(l Layer) bool {
 		return !slices.ContainsFunc(layers, func(l Layer) bool { return !stepwise(l) })
 	}
 	switch l := l.(type) {
-	case *dense, activation, leaky, dropout, *layerNorm, *embedding, *positions:
+	case *dense, activation, leaky, dropout, *layerNorm, *embedding, *positions, normalize:
 		return true
 	case *recurrent:
 		return !l.both

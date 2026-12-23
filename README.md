@@ -75,7 +75,7 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 | Generate text | `models.LanguageModel`, `models.Generate` | [Transformers](docs/transformers.md) | [textgen](examples/textgen) |
 | Turn a sequence into another | `models.Translator`, `models.Translate` | [Transformers](docs/transformers.md#turn-one-sequence-into-another) | |
 | Adapt a trained network | `persist.LoadPretrained`, `AddLoRA` | [Fine-tuning](docs/finetuning.md) | [finetune](examples/finetune) |
-| Predict from numbers | `nn.Dense` | [Training](docs/training.md) | [spirals](examples/spirals) |
+| Predict from numbers | `data.OpenCSV`, `nn.Dense` | [Data](docs/data.md) | [spirals](examples/spirals) |
 | Judge a network | `evaluation.Classify` | [Evaluation](docs/evaluation.md) | |
 | Find out why it does not learn | `diagnose.NewMonitor` | [Diagnosis](docs/diagnose.md) | |
 | Run on small devices | `persist.SaveCompact`, `persist.ReadNetwork` | [Small devices](docs/small-devices.md) | [embedded](examples/embedded) |
@@ -83,7 +83,7 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 
 Does it work on real data? [gopher-deep-data](https://github.com/breskos/gopher-deep-data) holds seven use cases with data, results and the comparison with simple methods, including one that does not pay off.
 
-More guides: [saving and loading](docs/persist.md), [performance](docs/performance.md), [comparison with PyTorch](docs/pytorch.md), [compatibility](docs/compatibility.md).
+More guides: [data](docs/data.md), [training](docs/training.md), [saving and loading](docs/persist.md), [performance](docs/performance.md), [comparison with PyTorch](docs/pytorch.md), [compatibility](docs/compatibility.md).
 
 ## Packages
 

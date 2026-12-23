@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -234,5 +235,41 @@ func TestCrop(t *testing.T) {
 				t.Errorf("%d×%d: pixel %d is %v, want %v", tc.w, tc.h, i, 255*v, tc.want[i])
 			}
 		}
+	}
+}
+
+// BenchmarkParallel reads 64 photos of 640×480 pixels per operation.
+func BenchmarkParallel(b *testing.B) {
+	dir := b.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "a"), 0o700); err != nil {
+		b.Fatal(err)
+	}
+	img := image.NewRGBA(image.Rect(0, 0, 640, 480))
+	for i := range img.Pix {
+		img.Pix[i] = uint8(i * i / 1000)
+	}
+	indices := make([]int, 64)
+	for i := range indices {
+		indices[i] = i
+		f, err := os.Create(filepath.Join(dir, "a", fmt.Sprintf("%d.png", i)))
+		if err != nil {
+			b.Fatal(err)
+		}
+		if err := errors.Join(png.Encode(f, img), f.Close()); err != nil {
+			b.Fatal(err)
+		}
+	}
+	set, _, err := ImageFolder(dir, ImageSize{Width: 64, Height: 64})
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, workers := range []int{1, 4, 8} {
+		b.Run(fmt.Sprint(workers), func(b *testing.B) {
+			for range b.N {
+				if _, err := Parallel(set, workers).Batch(indices); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }

@@ -47,6 +47,84 @@ func BinaryCrossEntropy(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var {
 	return t.BinaryCrossEntropy(out, targets(t, out, b))
 }
 
+// Head is one of several tasks of a network, see Heads.
+type Head struct {
+	// Outputs is the number of outputs that belong to this task.
+	Outputs int
+	// Classes tells that the outputs are class scores. The task has one target
+	// then, the index of the class; a negative one is ignored. Otherwise it has as
+	// many target values as outputs.
+	Classes bool
+	// Weight scales the loss of the task. Default 1.
+	Weight float64
+}
+
+// Heads returns a loss for networks that solve several tasks at once, for
+// example the kind of a defect and its size. The network returns one row with
+// the outputs of all tasks, and Batch.Y holds their targets, both in the order of
+// the heads. Tasks with values use the mean squared error.
+//
+// The tasks share the layers in front, which often helps all of them. Give a
+// task a smaller Weight if its loss is much larger than that of the others.
+func Heads(heads ...Head) Loss {
+	heads = slices.Clone(heads)
+	return func(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var {
+		if t.Err() != nil {
+			return out
+		}
+		outputs, values := 0, 0
+		for _, h := range heads {
+			if h.Outputs < 1 || !(h.Weight >= 0) {
+				return t.Fail(fmt.Errorf("nn: a head needs outputs and no negative weight, got %+v", h))
+			}
+			outputs += h.Outputs
+			if h.Classes {
+				values++
+			} else {
+				values += h.Outputs
+			}
+		}
+		n := out.Dim(0)
+		if len(heads) == 0 || out.Dims() != 2 || out.Dim(1) != outputs || b.Y == nil || b.Y.Len() != n*values {
+			return t.Fail(fmt.Errorf("nn: the heads need rows of %d outputs and %d targets, got outputs %v and targets %v", outputs, values, out.Shape(), b.Y))
+		}
+		var total *grad.Var
+		from, column := 0, 0
+		for _, h := range heads {
+			part := t.Slice(out, 1, from, from+h.Outputs)
+			from += h.Outputs
+			var loss *grad.Var
+			if h.Classes {
+				classes := make([]int, n)
+				for i := range classes {
+					classes[i] = int(b.Y.Data()[i*values+column])
+				}
+				column++
+				loss = t.CrossEntropy(part, classes)
+			} else {
+				want, err := tensor.New(n, h.Outputs)
+				if err != nil {
+					return t.Fail(err)
+				}
+				for i := range n {
+					copy(want.Data()[i*h.Outputs:(i+1)*h.Outputs], b.Y.Data()[i*values+column:])
+				}
+				column += h.Outputs
+				loss = t.MSE(part, t.Const(want))
+			}
+			if h.Weight != 0 && h.Weight != 1 {
+				loss = t.Scale(loss, h.Weight)
+			}
+			if total == nil {
+				total = loss
+			} else {
+				total = t.Add(total, loss)
+			}
+		}
+		return total
+	}
+}
+
 // targets returns Batch.Y in the shape of the outputs.
 func targets(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var {
 	if b.Y == nil {

@@ -207,7 +207,7 @@ func TestStepper(t *testing.T) {
 			Embedding(9, 8), Positions(), Residual(LayerNorm(), Attention(2, Causal()), Dropout(0.1)),
 			Residual(LayerNorm(), Attention(4, Causal(), Rotary())), Skip(Dense(3), GELU()), Dense(9),
 		}},
-		"recurrent": {[]int{6, 3}, []Layer{GRU(5), Residual(LSTM(4)), Parallel(Dense(2), Sequential(Dense(3), LeakyReLU(0.1)))}},
+		"recurrent": {[]int{6, 3}, []Layer{Normalize([]float32{1, 2, 3}, []float32{1, 2, 4}), GRU(5), Residual(LSTM(4)), Parallel(Dense(2), Sequential(Dense(3), LeakyReLU(0.1)))}},
 		"last":      {[]int{6, 3}, []Layer{LSTM(5), LastStep(), Dense(2), Tanh()}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -268,6 +268,66 @@ func TestStepperErrors(t *testing.T) {
 	for i := range 3 {
 		if _, err := s.Step(1); (i == 2) != errors.Is(err, ErrFull) {
 			t.Errorf("step %d: %v", i, err)
+		}
+	}
+}
+
+// One network predicts a class and a value from two inputs.
+func TestInputsAndHeads(t *testing.T) {
+	const n = 200
+	rng := seeded(7)
+	image, numbers, y := random(t, rng, n, 1, 4, 4), random(t, rng, n, 2), random(t, rng, n, 2)
+	for i := range n {
+		var sum float32
+		for _, v := range image.Data()[i*16 : (i+1)*16] {
+			sum += v
+		}
+		y.Data()[2*i] = 0
+		if sum > 0 {
+			y.Data()[2*i] = 1
+		}
+		y.Data()[2*i+1] = numbers.Data()[2*i] - numbers.Data()[2*i+1]
+	}
+	a, err := data.Regression(image, y)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := data.Regression(numbers, y)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set, err := data.Join(a, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	net := mustNew(t, []int{18},
+		Inputs(Input{Shape: []int{1, 4, 4}, Layers: []Layer{Conv(4, 3), ReLU(), Flatten(), Dense(8)}}, Input{Shape: []int{2}}),
+		Dense(16), ReLU(), Dense(3))
+	loss := Heads(Head{Outputs: 2, Classes: true}, Head{Outputs: 1, Weight: 0.5})
+	h, err := Fit(context.Background(), net, set, nil, FitConfig{Loss: loss, Epochs: 60, LearningRate: 0.01, Rand: seeded(1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := h.Epochs[59].TrainLoss; last > 0.15 {
+		t.Errorf("loss %v", last)
+	}
+
+	x, _ := tensor.New(2, 3)
+	for name, c := range map[string]struct {
+		heads []Head
+		y     *tensor.Tensor
+	}{
+		"no heads":  {nil, x},
+		"outputs":   {[]Head{{Outputs: 2}}, x},
+		"empty":     {[]Head{{Outputs: 3}, {}}, x},
+		"weight":    {[]Head{{Outputs: 3, Weight: -1}}, x},
+		"targets":   {[]Head{{Outputs: 3, Classes: true}}, x},
+		"no target": {[]Head{{Outputs: 3}}, nil},
+	} {
+		tape := grad.NewTape()
+		Heads(c.heads...)(tape, tape.Const(x), data.Batch{Y: c.y})
+		if tape.Err() == nil {
+			t.Errorf("%s: no error", name)
 		}
 	}
 }

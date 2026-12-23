@@ -184,14 +184,19 @@ type normalize struct{ mean, deviation []float32 }
 // Normalize returns a layer that subtracts a fixed mean from every channel of
 // an image and divides it by a fixed deviation. As the first layer, it makes
 // sure that training and predictions prepare the images in the same way. It has
-// one value per channel for each.
+// one value per channel for each; for a row or a sequence [steps, values], one
+// per value. data.Moments computes them from the training data.
 func Normalize(mean, deviation []float32) Layer {
 	return normalize{slices.Clone(mean), slices.Clone(deviation)}
 }
 
 func (n normalize) Build(_ *Builder, in []int) ([]int, error) {
-	if len(n.mean) != in[0] || len(n.deviation) != in[0] {
-		return nil, fmt.Errorf("%d mean values and %d deviations for %d channels", len(n.mean), len(n.deviation), in[0])
+	c := in[0]
+	if len(in) == 2 {
+		c = in[1]
+	}
+	if len(n.mean) != c || len(n.deviation) != c {
+		return nil, fmt.Errorf("%d mean values and %d deviations for %d channels", len(n.mean), len(n.deviation), c)
 	}
 	for _, d := range n.deviation {
 		if !(d > 0) || !finite(float64(d)) {
@@ -207,6 +212,9 @@ func (n normalize) Build(_ *Builder, in []int) ([]int, error) {
 }
 
 func (n normalize) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
+	if x.Dims() == 3 { // a sequence
+		return t.Reshape(t.Normalize(t.Reshape(x, -1, len(n.mean)), n.mean, n.deviation), x.Shape()...)
+	}
 	return t.Normalize(x, n.mean, n.deviation)
 }
 func (n normalize) spec() spec { return spec{Type: "normalize", Mean: n.mean, Deviation: n.deviation} }

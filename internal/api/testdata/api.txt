@@ -107,19 +107,31 @@ data: const: PadToken = 0
 data: const: Subwords Tokenizer = "subwords"
 data: const: UnknownToken = 1
 data: const: Words Tokenizer = "words"
+data: func (c *CSVFile) Batch(indices []int) (Batch, error)
+data: func (c *CSVFile) Close() error
+data: func (c *CSVFile) Columns() []string
+data: func (c *CSVFile) Labels() []string
+data: func (c *CSVFile) Len() int
 data: func (c *candidates) Pop() any
 data: func (c *candidates) Push(x any)
 data: func (c candidates) Len() int
 data: func (c candidates) Less(i, j int) bool
 data: func (c candidates) Swap(i, j int)
+data: func (f function) Batch(indices []int) (Batch, error)
+data: func (f function) Len() int
+data: func (j joined) Batch(indices []int) (Batch, error)
+data: func (j joined) Len() int
 data: func (m *maskedTokens) Batch(indices []int) (Batch, error)
 data: func (m *maskedTokens) Len() int
 data: func (m *memory) Batch(indices []int) (Batch, error)
 data: func (m *memory) Len() int
+data: func (m *mixed) Batch(indices []int) (Batch, error)
+data: func (m *mixed) Len() int
 data: func (n *nextTokens) Batch(indices []int) (Batch, error)
 data: func (n *nextTokens) Len() int
 data: func (p *pairs) Batch(indices []int) (Batch, error)
 data: func (p *pairs) Len() int
+data: func (p parallel) Batch(indices []int) (Batch, error)
 data: func (r reconstruction) Batch(indices []int) (Batch, error)
 data: func (s *folder) Batch(indices []int) (Batch, error)
 data: func (s *folder) Len() int
@@ -145,30 +157,44 @@ data: func Balance(set Dataset, rng *rand.Rand) (Dataset, error)
 data: func ClassWeights(set Dataset, classes int) ([]float64, error)
 data: func Classes(names []string) (classes []int, labels []string)
 data: func Classification(x *tensor.Tensor, classes []int) (Dataset, error)
+data: func Color(amount float64) Transform
+data: func Crop(smallest float64) Transform
 data: func Cut(set Dataset, ratio float64) (first, second Dataset, err error)
+data: func CutMix(set Dataset, classes int, alpha float64, rng *rand.Rand) (Dataset, error)
 data: func Flip() Transform
 data: func FromImage(img image.Image, size ImageSize) (*tensor.Tensor, error)
+data: func Func(n int, read func(i int) (Sample, error)) Dataset
 data: func ImageFolder(dir string, size ImageSize) (set Dataset, labels []string, err error)
 data: func InMemory(set Dataset) (Dataset, error)
+data: func Join(sets ...Dataset) (Dataset, error)
+data: func Light(amount float64) Transform
 data: func MNIST(imageFile, labelFile string) (Dataset, error)
 data: func MaskedTokens(tokens []int, steps, mask, entries int, share float64, rng *rand.Rand) (Dataset, error)
+data: func MixUp(set Dataset, classes int, alpha float64, rng *rand.Rand) (Dataset, error)
+data: func Moments(set Dataset) (mean, deviation []float32, err error)
 data: func NewVocabulary(tokenizer Tokenizer, texts []string, max int) (*Vocabulary, error)
 data: func NextTokens(tokens []int, steps, stride int) (Dataset, error)
 data: func Noise(deviation float64) Transform
 data: func Normalize(mean, deviation float64) Transform
+data: func OpenCSV(path string, cfg CSVConfig) (*CSVFile, error)
 data: func Pairs(source, target [][]int, sourceSteps, targetSteps, start, end int) (Dataset, error)
+data: func Parallel(set Dataset, workers int) Dataset
 data: func ReadImage(path string, size ImageSize) (*tensor.Tensor, error)
 data: func ReadTokenizer(path string) (*Vocabulary, error)
 data: func Reconstruction(set Dataset) Dataset
 data: func Regression(x, y *tensor.Tensor) (Dataset, error)
+data: func Rotate(degrees float64) Transform
 data: func SampleClasses(set Dataset) ([]int, error)
 data: func Shift(n int) Transform
 data: func Split(set Dataset, ratio float64, rng *rand.Rand) (first, second Dataset, err error)
 data: func Subset(set Dataset, indices []int) (Dataset, error)
 data: func Windows(series *tensor.Tensor, steps, ahead int, columns ...int) (Dataset, error)
 data: type: Batch struct {; X *tensor.Tensor; Classes []int; Y *tensor.Tensor; }
+data: type: CSVConfig struct {; Inputs []string; Targets []string; Class string; Comma rune; }
+data: type: CSVFile struct {; // contains filtered or unexported fields; }
 data: type: Dataset interface {; Len() int; Batch(indices []int) (Batch, error); }
 data: type: ImageSize struct {; Width, Height int; Gray bool; Crop bool; }
+data: type: Sample struct {; X *tensor.Tensor; Class int; Y []float32; }
 data: type: Tokenizer string
 data: type: Transform func(rng *rand.Rand, x *tensor.Tensor)
 data: type: Vocabulary struct {; // contains filtered or unexported fields; }
@@ -308,6 +334,7 @@ nn: func GRU(hidden int, opts ...RecurrentOption) Layer
 nn: func GlobalAvgPool() Layer
 nn: func GroupNorm(groups int) Layer
 nn: func Groups(n int) ConvOption
+nn: func Heads(heads ...Head) Loss
 nn: func Huber(delta float64) Loss
 nn: func IgnorePadding() AttentionOption
 nn: func Inputs(in ...Input) Layer
@@ -360,6 +387,7 @@ nn: type: EmbeddingOption func(*embedding)
 nn: type: EpochStats struct {; Epoch int `json:"epoch"`; LearningRate float64 `json:"learning_rate"`; TrainLoss float64 `json:"train_loss"`; ValLoss float64 `json:"val_loss"`; ValAccuracy float64 `json:"val_accuracy"`; Metrics map[string]float64 `json:"metrics,omitempty"`; HasVal bool `json:"has_val"`; Skipped int `json:"skipped,omitempty"`; Duration time.Duration `json:"duration"`; }
 nn: type: Evaluation struct {; Samples int `json:"samples"`; Loss float64 `json:"loss"`; Accuracy float64 `json:"accuracy"`; }
 nn: type: FitConfig struct {; Epochs int; BatchSize int; Optimizer Optimizer; LearningRate float64; Schedule Schedule; RateFor func(param string) float64; WarmupSteps int; WeightDecay float64; Loss Loss; Accumulate int; Average float64; Metrics []Metric; Monitor string; Patience int; MinDelta float64; Checkpoint Checkpoint; Rand *rand.Rand; ClipNorm float64; Workers int; CacheFrozen bool; Prefetch int; Progress io.Writer; OnStep func(StepStats) bool; OnEpoch func(EpochStats) bool; }
+nn: type: Head struct {; Outputs int; Classes bool; Weight float64; }
 nn: type: History struct {; Epochs []EpochStats `json:"epochs"`; BestEpoch int `json:"best_epoch"`; Stop StopReason `json:"stop"`; }
 nn: type: Input struct {; Shape []int; Layers []Layer; }
 nn: type: Layer interface {; Build(b *Builder, in []int) (out []int, err error); Forward(t *grad.Tape, x *grad.Var) *grad.Var; }

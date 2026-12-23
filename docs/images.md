@@ -27,7 +27,35 @@ train, val, err := data.Split(set, 0.1, rng)
 train = data.Apply(train, rng, data.Flip(), data.Shift(2))
 ```
 
-`Flip`, `Shift`, `Noise` and `Normalize` are built in. A transform of your own is a function `func(rng *rand.Rand, x *tensor.Tensor)` that changes one sample in place. If you normalize the training data, normalize the validation data and the images you predict in the same way.
+| Transform | Change |
+| --- | --- |
+| `Flip()` | Mirrors half of the images from left to right |
+| `Shift(2)` | Moves by up to 2 pixels |
+| `Crop(0.7)` | Enlarges a random part with at least 70 % of the width |
+| `Rotate(15)` | Turns by up to 15 degrees |
+| `Light(0.2)`, `Color(0.1)` | Other brightness, contrast and colors |
+| `Noise(0.05)` | Adds random values |
+
+Choose changes that also happen in reality: a mirrored digit is wrong, a mirrored cat is not. A transform of your own is a function `func(rng *rand.Rand, x *tensor.Tensor)` that changes one sample in place. If you normalize the training data, normalize the validation data and the images you predict in the same way.
+
+### Mix images
+
+`data.MixUp` blends every image with another one, `data.CutMix` pastes a part of it. The network has to name the shares of both classes, which reduces overfitting further. Both need a loss that understands shares:
+
+```go
+train, err = data.CutMix(train, len(labels), 1, rng)
+history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{Loss: nn.CrossEntropyWith(nn.CrossEntropyConfig{})})
+```
+
+## Many or large files
+
+```go
+set, labels, err := data.ImageFolder("photos", size)
+train := data.Apply(data.Parallel(set, 8), rng, data.Flip()) // decode with 8 goroutines
+history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{Prefetch: 2}) // while the network trains
+```
+
+Use `Parallel` inside of `Apply`, because random changes need a fixed order. For images that fit into memory, `InMemory` is the fastest.
 
 ## Layers
 
