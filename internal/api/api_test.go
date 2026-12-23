@@ -21,7 +21,7 @@ const file = "testdata/api.txt"
 
 func TestAPI(t *testing.T) {
 	var got []string
-	for _, pkg := range []string{"tensor", "grad", "data", "nn", "models", "persist"} {
+	for _, pkg := range []string{"tensor", "grad", "data", "nn", "models", "persist", "evaluation", "diagnose"} {
 		got = append(got, declarations(t, pkg)...)
 	}
 	if *update {

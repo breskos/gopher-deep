@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"math/rand/v2"
 	"runtime"
@@ -11,30 +12,8 @@ import (
 
 	"github.com/breskos/gopher-deep/data"
 	"github.com/breskos/gopher-deep/grad"
+	"github.com/breskos/gopher-deep/tensor"
 )
-
-// Loss compares the outputs of a network with the targets of a batch and
-// returns a single value on the tape.
-type Loss func(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var
-
-// CrossEntropy is the loss for classification. It needs Batch.Classes.
-func CrossEntropy(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var {
-	return t.CrossEntropy(out, b.Classes)
-}
-
-// MeanSquaredError is the loss for regression. It needs Batch.Y with as many
-// values as the network returns.
-func MeanSquaredError(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var {
-	return t.MSE(out, t.Reshape(t.Const(b.Y), out.Shape()...))
-}
-
-// defaultLoss chooses the loss from the targets of the batch.
-func defaultLoss(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var {
-	if b.Classes != nil {
-		return CrossEntropy(t, out, b)
-	}
-	return MeanSquaredError(t, out, b)
-}
 
 // Schedule returns the learning rate for an epoch (starting at 0) from the
 // base learning rate.
@@ -52,6 +31,21 @@ func StepDecay(every int, factor float64) Schedule {
 func CosineDecay(epochs int) Schedule {
 	return func(epoch int, base float64) float64 {
 		return base * 0.5 * (1 + math.Cos(math.Pi*float64(min(epoch, epochs))/float64(max(epochs, 1))))
+	}
+}
+
+// OneCycle raises the learning rate during the first 30 % of the epochs from a
+// 25th of base to base and lowers it to almost zero afterwards. It often needs
+// fewer epochs than a constant rate and allows a higher base.
+func OneCycle(epochs int) Schedule {
+	return func(epoch int, base float64) float64 {
+		peak := max(0.3*float64(epochs-1), 1)
+		e := float64(min(epoch, epochs-1))
+		wave := func(from, to, share float64) float64 { return to + (from-to)*0.5*(1+math.Cos(math.Pi*share)) }
+		if e < peak {
+			return wave(base/25, base, e/peak)
+		}
+		return wave(base, base/1000, (e-peak)/max(float64(epochs-1)-peak, 1))
 	}
 }
 
@@ -82,12 +76,33 @@ type FitConfig struct {
 	// Loss defaults to CrossEntropy for data with classes and to
 	// MeanSquaredError otherwise.
 	Loss Loss
-	// Patience stops training when the validation loss has not improved for
-	// this many epochs. Zero disables early stopping. It needs validation data.
+	// Accumulate adds up the gradients of this many batches before every step.
+	// The result is that of batches so many times larger, without their memory.
+	// Default 1.
+	Accumulate int
+	// Average keeps a running average of the weights over the last steps and
+	// uses it for validation and as the result, which is often a little better
+	// than the last weights. It is the share of the old average in every step,
+	// typically 0.99 to 0.999; zero disables it.
+	Average float64
+	// Metrics are computed on the validation data after every epoch, next to
+	// the loss. Package evaluation has the common ones.
+	Metrics []Metric
+	// Monitor is the name of the metric that selects the best epoch and decides
+	// about Patience. Empty uses the validation loss.
+	Monitor string
+	// Patience stops training when the validation loss, or the metric of
+	// Monitor, has not improved for this many epochs. Zero disables early
+	// stopping. It needs validation data.
 	Patience int
-	// MinDelta is the smallest decrease of the validation loss that counts as
-	// an improvement.
+	// MinDelta is the smallest change that counts as an improvement.
 	MinDelta float64
+	// Checkpoint saves the training after every epoch and continues from there
+	// if Fit is called again with the same network, data and configuration. The
+	// result is the same as without the interruption, bit for bit. A finished
+	// training is not repeated, but it continues with a larger number of
+	// Epochs. See persist.Checkpoint.
+	Checkpoint Checkpoint
 	// Rand shuffles the training data and drives dropout. Nil uses a randomly
 	// seeded source.
 	Rand *rand.Rand
@@ -104,8 +119,45 @@ type FitConfig struct {
 	// data.Apply. The results are kept in memory, and a Loss of your own sees
 	// them as Batch.X. See Network.Freeze.
 	CacheFrozen bool
+	// Prefetch is the number of batches that a second goroutine prepares while
+	// the network trains, which helps with data that is read from disk. The
+	// data must not share its random source with Rand. Zero disables it.
+	Prefetch int
+	// Progress receives one line per epoch, for example os.Stderr. A terminal
+	// also shows the course of the current epoch.
+	Progress io.Writer
+	// OnStep is called after every step. The gradients of the step are still in
+	// Network.Params. Returning false stops training after this step.
+	OnStep func(StepStats) bool
 	// OnEpoch is called after every epoch. Returning false stops training.
 	OnEpoch func(EpochStats) bool
+}
+
+// Metric measures the quality of a network on the validation data. Package
+// evaluation has the common ones.
+type Metric struct {
+	// Name identifies the metric, e.g. "macro f1".
+	Name string
+	// Higher reports whether larger values are better.
+	Higher bool
+	// Value computes the metric from the outputs for all samples and their
+	// targets. The first dimension of out are the samples; want has no X.
+	Value func(out *tensor.Tensor, want data.Batch) (float64, error)
+}
+
+// StepStats describes one step of the training.
+type StepStats struct {
+	// Epoch and Step count from 0. Steps is the number of steps per epoch.
+	Epoch, Step, Steps int
+	// Loss is the loss of the batch before the step.
+	Loss float64
+	// GradNorm is the L2 norm of all gradients before ClipNorm.
+	GradNorm float64
+	// LearningRate is the rate of this step, before RateFor.
+	LearningRate float64
+	// Skipped tells that the weights were not changed because Loss or GradNorm
+	// is NaN or infinite.
+	Skipped bool
 }
 
 // EpochStats describes one finished epoch.
@@ -123,6 +175,9 @@ type EpochStats struct {
 	// ValAccuracy is the share of right classes on the validation data. It is
 	// zero for regression.
 	ValAccuracy float64 `json:"val_accuracy"`
+	// Metrics holds the values of FitConfig.Metrics by name. A metric that is
+	// not defined for the data is left out.
+	Metrics map[string]float64 `json:"metrics,omitempty"`
 	// HasVal tells whether there was validation data.
 	HasVal bool `json:"has_val"`
 	// Skipped counts steps that were left out because the loss or a gradient
@@ -138,8 +193,8 @@ type StopReason string
 // The reasons why Fit ends.
 const (
 	StopEpochs   StopReason = "max epochs reached"
-	StopPatience StopReason = "validation loss stopped improving"
-	StopCallback StopReason = "stopped by OnEpoch"
+	StopPatience StopReason = "validation stopped improving"
+	StopCallback StopReason = "stopped by a callback"
 	StopDiverged StopReason = "loss diverged (NaN or infinite)"
 )
 
@@ -147,8 +202,8 @@ const (
 type History struct {
 	// Epochs has one entry per epoch.
 	Epochs []EpochStats `json:"epochs"`
-	// BestEpoch is the epoch with the lowest validation loss, or training loss
-	// without validation data. With validation data, its weights are in the
+	// BestEpoch is the epoch with the lowest validation loss or the best value
+	// of FitConfig.Monitor. Without validation data, the training loss counts. With validation data, its weights are in the
 	// network.
 	BestEpoch int `json:"best_epoch"`
 	// Stop tells why training ended.
@@ -167,10 +222,24 @@ func (c FitConfig) check() error {
 		"Epochs": float64(c.Epochs), "BatchSize": float64(c.BatchSize), "LearningRate": c.LearningRate,
 		"WarmupSteps": float64(c.WarmupSteps), "WeightDecay": c.WeightDecay, "Patience": float64(c.Patience),
 		"MinDelta": c.MinDelta, "ClipNorm": c.ClipNorm, "Workers": float64(c.Workers),
+		"Accumulate": float64(c.Accumulate), "Average": c.Average, "Prefetch": float64(c.Prefetch),
 	} {
 		if !(v >= 0) || !finite(v) {
 			return fmt.Errorf("nn: FitConfig.%s must not be negative or infinite, got %v", name, v)
 		}
+	}
+	if c.Average >= 1 {
+		return fmt.Errorf("nn: FitConfig.Average must be below 1, got %v", c.Average)
+	}
+	names := map[string]bool{"": true}
+	for _, m := range c.Metrics {
+		if m.Value == nil || names[m.Name] {
+			return fmt.Errorf("nn: metric %q needs a function and a name of its own", m.Name)
+		}
+		names[m.Name] = true
+	}
+	if !names[c.Monitor] {
+		return fmt.Errorf("nn: FitConfig.Monitor %q is not one of the Metrics", c.Monitor)
 	}
 	return nil
 }
@@ -198,31 +267,13 @@ func Fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig
 	if val != nil && val.Len() == 0 {
 		val = nil
 	}
-	if cfg.Patience > 0 && val == nil {
-		return nil, errors.New("nn: early stopping needs validation data")
+	if val == nil && (cfg.Patience > 0 || len(cfg.Metrics) > 0) {
+		return nil, errors.New("nn: early stopping and metrics need validation data")
 	}
-	if cfg.Epochs == 0 {
-		cfg.Epochs = 100
+	if _, ok := cfg.Optimizer.(StatefulOptimizer); cfg.Checkpoint != nil && cfg.Optimizer != nil && !ok {
+		return nil, errors.New("nn: a checkpoint needs an optimizer that implements StatefulOptimizer")
 	}
-	if cfg.BatchSize == 0 {
-		cfg.BatchSize = 32
-	}
-	if cfg.LearningRate == 0 {
-		cfg.LearningRate = 0.001
-	}
-	if cfg.Optimizer == nil {
-		cfg.Optimizer = DefaultAdam()
-	}
-	if cfg.Loss == nil {
-		cfg.Loss = defaultLoss
-	}
-	if cfg.Workers == 0 {
-		cfg.Workers = runtime.GOMAXPROCS(0)
-	}
-	if cfg.Rand == nil {
-		cfg.Rand = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	}
-
+	cfg.defaults()
 	if cfg.CacheFrozen {
 		layers := n.frozenLayers()
 		if layers == 0 {
@@ -240,59 +291,145 @@ func Fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig
 		n = n.from(layers)
 	}
 
+	return fit(ctx, n, train, val, cfg)
+}
+
+// fit trains with a complete configuration.
+func fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig) (*History, error) {
+	r := &run{stateInfo: stateInfo{History: &History{}}}
+	if cfg.Checkpoint != nil {
+		r.Seed = [2]uint64{cfg.Rand.Uint64(), cfg.Rand.Uint64()}
+		r.source = rand.NewPCG(0, 0)
+		cfg.Rand = rand.New(r.source)
+	}
 	tr := &trainer{n: n, cfg: cfg, tape: grad.NewTape(grad.Training(cfg.Rand), grad.Workers(cfg.Workers))}
-	h := &History{Stop: StopEpochs}
-	best, sinceBest := math.Inf(1), 0
-	var bestWeights [][]float32
-	restore := func() {
-		for i, w := range bestWeights {
-			copy(n.params[i].Value.Data(), w)
+	if cfg.Average > 0 {
+		tr.average = tr.snapshot(nil)
+	}
+	if cfg.Checkpoint != nil {
+		if err := r.load(cfg.Checkpoint, tr); err != nil {
+			return nil, err
 		}
 	}
-	for epoch := range cfg.Epochs {
-		start := time.Now()
-		stats := EpochStats{Epoch: epoch, LearningRate: cfg.LearningRate}
-		if cfg.Schedule != nil {
-			stats.LearningRate = cfg.Schedule(epoch, cfg.LearningRate)
-		}
-		if err := tr.epoch(ctx, train, &stats); err != nil {
-			return h, err
-		}
-		monitored := stats.TrainLoss
-		if val != nil {
-			e, err := evaluate(ctx, n, val, cfg.Loss, cfg.BatchSize, cfg.Workers)
-			if err != nil {
-				return h, fmt.Errorf("nn: validation: %w", err)
-			}
-			stats.ValLoss, stats.ValAccuracy, stats.HasVal = e.Loss, e.Accuracy, true
-			monitored = e.Loss
-		}
-		stats.Duration = time.Since(start)
-		h.Epochs = append(h.Epochs, stats)
-
-		if tr.skipped >= maxSkipped || !finite(monitored) {
-			h.Stop = StopDiverged
-			break
-		}
-		if monitored < best-cfg.MinDelta {
-			best, h.BestEpoch, sinceBest = monitored, epoch, 0
-			if val != nil {
-				bestWeights = tr.snapshot(bestWeights)
-			}
-		} else {
-			sinceBest++
-		}
-		if cfg.OnEpoch != nil && !cfg.OnEpoch(stats) {
-			h.Stop = StopCallback
-			break
-		}
-		if cfg.Patience > 0 && sinceBest >= cfg.Patience {
+	bar := newProgress(cfg)
+	h := r.History
+	h.Stop = StopEpochs
+	for ; r.Epoch < cfg.Epochs; r.Epoch++ {
+		if cfg.Patience > 0 && r.SinceBest >= cfg.Patience {
 			h.Stop = StopPatience
 			break
 		}
+		r.seed(r.Epoch)
+		start := time.Now()
+		stats := EpochStats{Epoch: r.Epoch, LearningRate: cfg.LearningRate}
+		if cfg.Schedule != nil {
+			stats.LearningRate = cfg.Schedule(r.Epoch, cfg.LearningRate)
+		}
+		goOn, err := tr.epoch(ctx, train, &stats, bar)
+		if err != nil {
+			return h, err
+		}
+		tr.swapAverage()
+		if val != nil {
+			if err := validate(ctx, n, val, cfg, &stats); err != nil {
+				tr.swapAverage()
+				return h, fmt.Errorf("nn: validation: %w", err)
+			}
+		}
+		stats.Duration = time.Since(start)
+		h.Epochs = append(h.Epochs, stats)
+		better, diverged := r.judge(cfg, stats)
+		if better && val != nil {
+			r.best = tr.snapshot(r.best)
+		}
+		tr.swapAverage()
+		bar.epoch(stats, better)
+		if diverged || tr.skipped >= maxSkipped {
+			h.Stop = StopDiverged
+			break
+		}
+		if cfg.Checkpoint != nil {
+			r.Epoch++
+			err := r.save(cfg.Checkpoint, tr)
+			r.Epoch--
+			if err != nil {
+				return h, err
+			}
+		}
+		if cfg.OnEpoch != nil && !cfg.OnEpoch(stats) || !goOn {
+			h.Stop = StopCallback
+			break
+		}
 	}
-	restore()
+	if cfg.Patience > 0 && r.SinceBest >= cfg.Patience && h.Stop == StopEpochs {
+		h.Stop = StopPatience
+	}
+	if r.best != nil {
+		restore(n.params, r.best)
+	} else {
+		tr.swapAverage()
+	}
 	return h, nil
+}
+
+// validate adds the results on the validation data to stats.
+func validate(ctx context.Context, n *Network, val data.Dataset, cfg FitConfig, stats *EpochStats) error {
+	var all *outputs
+	if len(cfg.Metrics) > 0 {
+		all = &outputs{}
+	}
+	e, err := evaluate(ctx, n, val, cfg.Loss, cfg.BatchSize, cfg.Workers, all)
+	if err != nil {
+		return err
+	}
+	stats.ValLoss, stats.ValAccuracy, stats.HasVal = e.Loss, e.Accuracy, true
+	if all == nil {
+		return nil
+	}
+	out, want, err := all.tensors()
+	if err != nil {
+		return err
+	}
+	stats.Metrics = map[string]float64{}
+	for _, m := range cfg.Metrics {
+		v, err := m.Value(out, want)
+		if err != nil {
+			return fmt.Errorf("%s: %w", m.Name, err)
+		}
+		if finite(v) {
+			stats.Metrics[m.Name] = v
+		}
+	}
+	return nil
+}
+
+// judge compares an epoch with the best one so far.
+func (r *run) judge(cfg FitConfig, stats EpochStats) (better, diverged bool) {
+	value, higher := stats.TrainLoss, false
+	if stats.HasVal {
+		value = stats.ValLoss
+	}
+	if !finite(value) {
+		return false, true
+	}
+	if cfg.Monitor != "" {
+		v, ok := stats.Metrics[cfg.Monitor]
+		if !ok {
+			r.SinceBest++
+			return false, false
+		}
+		value = v
+		for _, m := range cfg.Metrics {
+			higher = higher || m.Name == cfg.Monitor && m.Higher
+		}
+	}
+	better = r.Best == nil || !higher && value < *r.Best-cfg.MinDelta || higher && value > *r.Best+cfg.MinDelta
+	if better {
+		r.Best, r.SinceBest, r.History.BestEpoch = &value, 0, stats.Epoch
+	} else {
+		r.SinceBest++
+	}
+	return better, false
 }
 
 func finite(x float64) bool { return !math.IsNaN(x) && !math.IsInf(x, 0) }
@@ -301,56 +438,141 @@ type trainer struct {
 	n       *Network
 	cfg     FitConfig
 	tape    *grad.Tape
-	skipped int // consecutive unusable steps
-	steps   int // steps so far, for WarmupSteps
+	skipped int         // consecutive unusable steps
+	steps   int         // steps so far, for WarmupSteps
+	average [][]float32 // nil without FitConfig.Average
 }
 
-// epoch trains on all samples once in random order.
-func (tr *trainer) epoch(ctx context.Context, train data.Dataset, stats *EpochStats) error {
-	order := tr.cfg.Rand.Perm(train.Len())
-	var total float64
-	seen := 0
-	for start := 0; start < len(order) && tr.skipped < maxSkipped; start += tr.cfg.BatchSize {
-		if err := ctx.Err(); err != nil {
-			return err
+// swapAverage exchanges the weights and their running average.
+func (tr *trainer) swapAverage() {
+	for i, a := range tr.average {
+		for k, w := range tr.n.params[i].Value.Data() {
+			tr.n.params[i].Value.Data()[k], a[k] = a[k], w
 		}
-		indices := order[start:min(start+tr.cfg.BatchSize, len(order))]
-		b, err := train.Batch(indices)
-		if err != nil {
-			return err
-		}
-		loss, ok, err := tr.step(b, stats.LearningRate)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			tr.skipped++
-			stats.Skipped++
+	}
+}
+
+// updateAverage moves the running average towards the current weights.
+func (tr *trainer) updateAverage() {
+	// At the start, the average must forget the random weights quickly.
+	keep := float32(min(tr.cfg.Average, float64(1+tr.steps)/float64(10+tr.steps)))
+	for i, a := range tr.average {
+		p := tr.n.params[i]
+		if p.Buffer {
+			copy(a, p.Value.Data())
 			continue
 		}
-		tr.skipped = 0
-		total += loss * float64(len(indices))
-		seen += len(indices)
+		for k, w := range p.Value.Data() {
+			a[k] += (1 - keep) * (w - a[k])
+		}
 	}
-	stats.TrainLoss = total / float64(seen) // NaN if every step was skipped
-	return nil
 }
 
-// step trains on one batch. ok is false if the step was skipped because the
-// loss or a gradient is not finite.
-func (tr *trainer) step(b data.Batch, lr float64) (loss float64, ok bool, err error) {
-	if err := tr.n.checkBatch(b.X); err != nil {
-		return 0, false, err
+// epoch trains on all samples once in random order. goOn is false if OnStep
+// asked to stop.
+func (tr *trainer) epoch(ctx context.Context, train data.Dataset, stats *EpochStats, bar *progress) (goOn bool, err error) {
+	order := tr.cfg.Rand.Perm(train.Len())
+	next, stop := batches(train, order, tr.cfg.BatchSize, tr.cfg.Prefetch)
+	defer stop()
+	group := tr.cfg.BatchSize * tr.cfg.Accumulate
+	steps := (len(order) + group - 1) / group
+	var total float64
+	seen := 0
+	goOn = true
+	for step := 0; step < steps && tr.skipped < maxSkipped && goOn; step++ {
+		samples := min(group, len(order)-step*group)
+		s := StepStats{Epoch: stats.Epoch, Step: step, Steps: steps}
+		if err := tr.step(ctx, next, samples, stats.LearningRate, &s); err != nil {
+			return false, err
+		}
+		if s.Skipped {
+			tr.skipped++
+			stats.Skipped++
+		} else {
+			tr.skipped = 0
+			total += s.Loss * float64(samples)
+			seen += samples
+			if tr.average != nil {
+				tr.updateAverage()
+			}
+		}
+		bar.step(s, total/float64(seen))
+		if tr.cfg.OnStep != nil {
+			goOn = tr.cfg.OnStep(s)
+		}
 	}
+	stats.TrainLoss = total / float64(seen) // NaN if every step was skipped
+	return goOn, nil
+}
+
+// batches returns a function that returns the batches in the given order, and
+// one that ends the preparation.
+func batches(set data.Dataset, order []int, size, prefetch int) (next func() (data.Batch, error), stop func()) {
+	at := 0
+	load := func() (data.Batch, error) {
+		indices := order[at:min(at+size, len(order))]
+		at += len(indices)
+		b, err := set.Batch(indices)
+		if err == nil && b.X == nil {
+			err = errors.New("nn: the data set returned a batch without X")
+		}
+		return b, err
+	}
+	if prefetch == 0 {
+		return load, func() {}
+	}
+	type result struct {
+		b   data.Batch
+		err error
+	}
+	ready, done, ended := make(chan result, prefetch), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(ended)
+		for at < len(order) {
+			b, err := load()
+			select {
+			case ready <- result{b, err}:
+			case <-done:
+				return
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	return func() (data.Batch, error) { r := <-ready; return r.b, r.err }, func() { close(done); <-ended }
+}
+
+// step trains on the next batches, which have the given number of samples
+// together. It is skipped if the loss or a gradient is not finite.
+func (tr *trainer) step(ctx context.Context, next func() (data.Batch, error), samples int, lr float64, s *StepStats) error {
 	params := tr.n.params
 	for _, p := range params {
 		p.ZeroGrad()
 	}
 	t := tr.tape
-	t.Reset()
-	l := tr.cfg.Loss(t, tr.n.Forward(t, t.Const(b.X)), b)
-	if err := t.Backward(l); err != nil {
-		return 0, false, err
+	for left := samples; left > 0; {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		b, err := next()
+		if err != nil {
+			return err
+		}
+		if err := tr.n.checkBatch(b.X); err != nil {
+			return err
+		}
+		n := min(left, tr.cfg.BatchSize)
+		left -= n
+		t.Reset()
+		l := tr.cfg.Loss(t, tr.n.Forward(t, t.Const(b.X)), b)
+		if n != samples {
+			l = t.Scale(l, float64(n)/float64(samples))
+		}
+		if err := t.Backward(l); err != nil {
+			return err
+		}
+		s.Loss += l.Item()
 	}
 	var norm float64
 	for _, p := range params {
@@ -361,10 +583,22 @@ func (tr *trainer) step(b data.Batch, lr float64) (loss float64, ok bool, err er
 		}
 	}
 	norm = math.Sqrt(norm)
-	loss = l.Item()
-	if !finite(loss) || !finite(norm) {
-		return loss, false, nil
+	s.GradNorm, s.LearningRate = norm, lr
+	if !finite(s.Loss) || !finite(norm) {
+		s.Skipped = true
+		return nil
 	}
+	if tr.steps++; tr.steps < tr.cfg.WarmupSteps {
+		lr *= float64(tr.steps) / float64(tr.cfg.WarmupSteps)
+		s.LearningRate = lr
+	}
+	tr.update(lr, norm)
+	return nil
+}
+
+// update changes the weights by one step along the gradients.
+func (tr *trainer) update(lr, norm float64) {
+	params := tr.n.params
 	if c := tr.cfg.ClipNorm; c > 0 && norm > c {
 		for _, p := range params {
 			if p.Grad != nil {
@@ -374,9 +608,6 @@ func (tr *trainer) step(b data.Batch, lr float64) (loss float64, ok bool, err er
 				}
 			}
 		}
-	}
-	if tr.steps++; tr.steps < tr.cfg.WarmupSteps {
-		lr *= float64(tr.steps) / float64(tr.cfg.WarmupSteps)
 	}
 	for i, p := range params {
 		if p.Buffer || p.Frozen || p.Grad == nil {
@@ -394,7 +625,6 @@ func (tr *trainer) step(b data.Batch, lr float64) (loss float64, ok bool, err er
 		}
 		tr.cfg.Optimizer.Step(i, w, p.Grad.Data(), lr)
 	}
-	return loss, true, nil
 }
 
 // snapshot copies all parameters, reusing the memory of dst.
@@ -428,10 +658,57 @@ func Evaluate(ctx context.Context, n *Network, set data.Dataset) (Evaluation, er
 	if set == nil || set.Len() == 0 {
 		return Evaluation{}, errors.New("nn: no data to evaluate")
 	}
-	return evaluate(ctx, n, set, defaultLoss, 64, runtime.GOMAXPROCS(0))
+	return evaluate(ctx, n, set, defaultLoss, 64, runtime.GOMAXPROCS(0), nil)
 }
 
-func evaluate(ctx context.Context, n *Network, set data.Dataset, loss Loss, batchSize, workers int) (Evaluation, error) {
+// Outputs runs the network on a data set and returns the raw outputs for all
+// samples together with their targets. The first dimension of out are the
+// samples; want has no X. Package evaluation computes metrics from them.
+func Outputs(ctx context.Context, n *Network, set data.Dataset) (out *tensor.Tensor, want data.Batch, err error) {
+	if n == nil {
+		return nil, want, errNoNetwork
+	}
+	if set == nil || set.Len() == 0 {
+		return nil, want, errors.New("nn: no data to evaluate")
+	}
+	all := &outputs{}
+	if _, err := evaluate(ctx, n, set, nil, 64, runtime.GOMAXPROCS(0), all); err != nil {
+		return nil, want, err
+	}
+	return all.tensors()
+}
+
+// outputs collects the results of a network and the targets.
+type outputs struct {
+	out, y           []float32
+	outShape, yShape []int
+	classes          []int
+	samples          int
+}
+
+func (o *outputs) add(out *grad.Var, b data.Batch) {
+	o.samples += out.Dim(0)
+	o.out, o.outShape = append(o.out, out.Data()...), out.Shape()
+	o.classes = append(o.classes, b.Classes...)
+	if b.Y != nil {
+		o.y, o.yShape = append(o.y, b.Y.Data()...), b.Y.Shape()
+	}
+}
+
+func (o *outputs) tensors() (out *tensor.Tensor, want data.Batch, err error) {
+	want.Classes = o.classes
+	if o.y != nil {
+		o.yShape[0] = o.samples
+		if want.Y, err = tensor.FromSlice(o.y, o.yShape...); err != nil {
+			return nil, want, err
+		}
+	}
+	o.outShape[0] = o.samples
+	out, err = tensor.FromSlice(o.out, o.outShape...)
+	return out, want, err
+}
+
+func evaluate(ctx context.Context, n *Network, set data.Dataset, loss Loss, batchSize, workers int, all *outputs) (Evaluation, error) {
 	e := Evaluation{Samples: set.Len()}
 	t := grad.NewTape(grad.NoGrad(), grad.Workers(workers))
 	right, classes := 0, 0
@@ -453,11 +730,15 @@ func evaluate(ctx context.Context, n *Network, set data.Dataset, loss Loss, batc
 		}
 		t.Reset()
 		out := n.Forward(t, t.Const(b.X))
-		l := loss(t, out, b)
+		if loss != nil {
+			e.Loss += loss(t, out, b).Item() * float64(len(indices))
+		}
 		if err := t.Err(); err != nil {
 			return e, err
 		}
-		e.Loss += l.Item() * float64(len(indices))
+		if all != nil {
+			all.add(out, b)
+		}
 		width := out.Dim(-1)
 		for i, c := range b.Classes {
 			if c >= 0 && (i+1)*width <= len(out.Data()) {

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title>
+<style>
+:root { --text: #1c1e21; --soft: #5f6670; --line: #d9dde2; --back: #fff; --card: #f6f7f9; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root { --text: #e6e8eb; --soft: #a2a9b3; --line: #3a4048; --back: #16181b; --card: #1f2226; } }
+body { font: 15px/1.5 system-ui, sans-serif; color: var(--text); background: var(--back); max-width: 960px; margin: 2rem auto; padding: 0 1rem; }
+h1 { font-size: 1.6rem; } h2 { font-size: 1.15rem; margin-top: 2.2rem; }
+.finding { background: var(--card); border-radius: 6px; padding: .7rem 1rem; margin: .5rem 0; }
+.finding b { margin-right: .4rem; } .problem b { color: #d33a2c; } .warning b { color: #c77700; } .note b { color: #2b7cc4; }
+.finding p { margin: .2rem 0 0; color: var(--soft); }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 1.5rem; }
+figure { margin: 0; } figcaption { font-weight: 600; } svg { width: 100%; height: auto; }
+svg text { font-size: 11px; fill: var(--soft); } .grid { stroke: var(--line); } .best { stroke: var(--soft); stroke-dasharray: 4 4; }
+.legend span { margin-right: 1rem; white-space: nowrap; } .legend i { display: inline-block; width: .8rem; height: .8rem; border-radius: 2px; margin-right: .3rem; vertical-align: -1px; }
+.scroll { overflow-x: auto; } table { border-collapse: collapse; } th, td { padding: .3rem .7rem; text-align: right; border-bottom: 1px solid var(--line); }
+th:first-child, td:first-child { text-align: left; } th { font-weight: 600; } .soft { color: var(--soft); }
+</style>
+</head>
+<body>
+<h1>{{.Title}}</h1>
+{{with .History}}<p class="soft">{{len .Epochs}} epochs, best epoch {{inc .BestEpoch}} (dashed line). Training ended: {{.Stop}}.</p>{{end}}
+
+{{if .Findings}}<h2>Findings</h2>
+{{range .Findings}}<div class="finding {{.Severity}}"><b>{{.Severity}}</b>{{.Text}}<p>{{.Advice}}</p></div>
+{{end}}{{end}}
+
+{{if .Charts}}<h2>Course of the training</h2>
+<div class="charts">
+{{range .Charts}}<figure><figcaption>{{.Title}}</figcaption>{{.SVG}}<div class="legend">{{range .Legend}}<span><i style="{{.Color}}"></i>{{.Name}}</span>{{end}}</div></figure>
+{{end}}</div>{{end}}
+
+{{with .Classification}}<h2>Results on test data</h2>
+<p>Accuracy {{percent .Accuracy}}, balanced accuracy {{percent .BalancedAccuracy}}, macro F1 {{short .MacroF1}}, log loss {{short .LogLoss}}</p>
+<div class="scroll"><table><tr><th>label</th><th>samples</th><th>precision</th><th>recall</th><th>F1</th><th>AUC</th></tr>
+{{range $.Labels}}<tr><td>{{.Label}}</td><td>{{.Samples}}</td><td>{{percent .Precision}}</td><td>{{percent .Recall}}</td><td>{{short .F1}}</td><td>{{short .AUC}}</td></tr>
+{{end}}</table></div>
+<h2>Confusion matrix</h2>
+<div class="scroll"><table><tr><th>actual \ predicted</th>{{range .Labels}}<th>{{.}}</th>{{end}}</tr>
+{{range $.Labels}}<tr><td>{{.Label}}</td>{{range .Cells}}<td style="{{.Shade}}">{{.Count}}</td>{{end}}</tr>
+{{end}}</table></div>
+{{if $.Mistakes}}<h2>Most frequent mistakes</h2>
+<div class="scroll"><table><tr><th>actual</th><th>predicted</th><th>samples</th><th>share</th></tr>
+{{range $.Mistakes}}<tr><td>{{.Actual}}</td><td>{{.Predicted}}</td><td>{{.Count}}</td><td>{{percent .Share}}</td></tr>
+{{end}}</table></div>{{end}}
+<h2>Samples with the highest loss</h2>
+<p class="soft">Look at them: they show wrong labels, bad inputs and cases that the training data lacks.</p>
+<div class="scroll"><table><tr><th>sample</th><th>actual</th><th>predicted</th><th>probability</th><th>loss</th></tr>
+{{range $.Worst}}<tr><td>{{.Sample}}{{if .Step}}, step {{.Step}}{{end}}</td><td>{{.Actual}}</td><td>{{.Predicted}}</td><td>{{percent .Probability}}</td><td>{{short .Loss}}</td></tr>
+{{end}}</table></div>{{end}}
+
+{{with .Regression}}<h2>Results on test data</h2>
+<div class="scroll"><table>
+<tr><td>mean absolute error</td><td>{{short .MAE}}</td></tr><tr><td>root mean squared error</td><td>{{short .RMSE}}</td></tr>
+<tr><td>bias</td><td>{{short .Bias}}</td></tr><tr><td>R²</td><td>{{short .R2}}</td></tr></table></div>
+<h2>Largest errors</h2>
+<div class="scroll"><table><tr><th>sample</th><th>output</th><th>actual</th><th>predicted</th></tr>
+{{range .Worst 20}}<tr><td>{{.Sample}}</td><td>{{.Output}}</td><td>{{short .Actual}}</td><td>{{short .Predicted}}</td></tr>
+{{end}}</table></div>{{end}}
+
+{{with .Last}}<h2>Layers after the last epoch</h2>
+<p class="soft">Outputs and gradients for a few samples. Dead units are zero for all of them.</p>
+<div class="scroll"><table><tr><th>layer</th><th>output</th><th>mean</th><th>deviation</th><th>zeros</th><th>dead units</th><th>weights</th><th>gradients</th></tr>
+{{range .Layers}}<tr><td>{{.Name}} {{.Type}}</td><td>{{.Output}}</td><td>{{short .Mean}}</td><td>{{short .Deviation}}</td><td>{{percent .Zeros}}</td><td>{{.Dead}} of {{.Units}}</td><td>{{if .Params}}{{short .Weight}}{{end}}</td><td>{{if .Params}}{{short .Gradient}}{{end}}</td></tr>
+{{end}}</table></div>{{end}}
+</body>
+</html>

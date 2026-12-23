@@ -42,13 +42,46 @@ The zero value of `FitConfig` works: a field that is zero uses its default. Nega
 | `WarmupSteps` | 0 | Raises the learning rate slowly at the start; use 100 to 500 for transformers. |
 | `RateFor` | none | A factor for the learning rate per parameter, see [fine-tuning](finetuning.md). |
 | `CacheFrozen` | off | Computes frozen layers only once, see [fine-tuning](finetuning.md). |
-| `Optimizer` | `DefaultAdam` | `SGD` and `Momentum(0.9)` need higher learning rates. |
+| `Optimizer` | `DefaultAdam` | `SGD`, `Momentum(0.9)` and `Nesterov(0.9)` need higher learning rates. `RMSprop` and `Adagrad` exist too. |
+| `Accumulate` | 1 | Adds up the gradients of several batches: large batches with little memory. |
+| `Average` | off | A running average of the weights, 0.99 to 0.999, is often a little better than the last ones. |
+| `Metrics`, `Monitor` | loss, accuracy | Measures of your choice after every epoch, see [evaluation](evaluation.md). |
+| `Prefetch` | off | Reads the next batches while the network trains. |
+| `Progress` | none | `os.Stderr` shows one line per epoch and, in a terminal, a progress bar. |
+| `Checkpoint` | none | Continues after an interruption, see below. |
 | `Workers` | all cores | Limit the number of cores. The result does not depend on it. |
-| `Loss` | from the data | Cross-entropy for classes, mean squared error for values. Any function of type `nn.Loss` works. |
+| `Loss` | from the data | Cross-entropy for classes, mean squared error for values. See [losses](#losses). |
 
-Schedules change the learning rate from epoch to epoch: `nn.CosineDecay(epochs)` lowers it smoothly to almost zero, `nn.StepDecay(10, 0.5)` halves it every ten epochs. Any function `func(epoch int, base float64) float64` works.
+Schedules change the learning rate from epoch to epoch: `nn.CosineDecay(epochs)` lowers it smoothly to almost zero, `nn.StepDecay(10, 0.5)` halves it every ten epochs, and `nn.OneCycle(epochs)` raises it first and lowers it then, which often needs fewer epochs. Any function `func(epoch int, base float64) float64` works.
 
-With validation data, the network keeps the weights of the epoch with the lowest validation loss.
+With validation data, the network keeps the weights of the epoch with the lowest validation loss, or the best value of `Monitor`.
+
+**No idea which learning rate to use?** `FindLearningRate` tries rates from 1e-6 to 1 on a few batches and suggests one. It changes neither the network nor the optimizer:
+
+```go
+search, err := nn.FindLearningRate(ctx, net, train, 100, nn.FitConfig{})
+cfg.LearningRate = search.Best
+```
+
+## Continue after an interruption
+
+```go
+cfg.Checkpoint = persist.Checkpoint("run.checkpoint")
+```
+
+`Fit` then saves the weights, the state of the optimizer and the history after every epoch. If the program is stopped, start it again with the same network, data and configuration: it continues after the last complete epoch and ends with the same network as without the interruption, bit for bit. This does not cover the random changes of `data.Apply`, which has its own random source.
+
+A finished training is not repeated. To train longer, increase `Epochs`; to start again, delete the file.
+
+## Losses
+
+| Loss | Use it for |
+| --- | --- |
+| `CrossEntropy` | One class per sample; the default for data with classes |
+| `CrossEntropyWith(config)` | The same with class weights, for [rare classes](evaluation.md#rare-classes), or label smoothing |
+| `BinaryCrossEntropy` | [Several labels](evaluation.md#several-labels-per-sample) per sample |
+| `MeanSquaredError` | Values; the default for data without classes |
+| `MeanAbsoluteError`, `Huber(delta)` | Values with outliers in the targets |
 
 ## Result
 
@@ -58,7 +91,7 @@ With validation data, the network keeps the weights of the epoch with the lowest
 | --- | --- |
 | `StopEpochs` | All epochs are done |
 | `StopPatience` | The validation loss has stopped improving |
-| `StopCallback` | `OnEpoch` returned false |
+| `StopCallback` | `OnEpoch` or `OnStep` returned false |
 | `StopDiverged` | The loss or the gradients were NaN or infinite again and again |
 
 If `ctx` is cancelled, `Fit` returns its error.
@@ -87,7 +120,7 @@ total                 15770
 ## Evaluate and predict
 
 ```go
-e, err := nn.Evaluate(ctx, net, test)     // loss and accuracy on data that was not used for training
+e, err := nn.Evaluate(ctx, net, test)     // loss and accuracy; package evaluation has much more
 label, err := net.Classify(x)             // most likely class of one sample
 scores, err := net.Scores(x)              // probability of every class
 values, err := net.Predict(x)             // raw outputs, e.g. for regression
@@ -109,6 +142,8 @@ history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{Loss: loss})
 All operations are listed in [automatic differentiation](grad.md).
 
 ## Overfitting
+
+[Diagnosis](diagnose.md) recognizes overfitting and other common problems for you.
 
 If the training loss falls while the validation loss rises, the network learns the training samples by heart. What helps, roughly in this order: more data, `Patience`, `WeightDecay`, a `nn.Dropout(0.2)` layer, a smaller network.
 

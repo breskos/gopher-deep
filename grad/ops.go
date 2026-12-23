@@ -1,6 +1,7 @@
 package grad
 
 import (
+	"math"
 	"slices"
 
 	"github.com/breskos/gopher-deep/internal/kernels"
@@ -187,6 +188,75 @@ func (t *Tape) Log(x *Var) *Var { return t.apply("Log", kernels.Log, x) }
 
 // Sqrt returns the square root of x.
 func (t *Tape) Sqrt(x *Var) *Var { return t.apply("Sqrt", kernels.Sqrt, x) }
+
+// Abs returns the absolute value of x.
+func (t *Tape) Abs(x *Var) *Var { return t.apply("Abs", kernels.Abs, x) }
+
+// SiLU returns x·Sigmoid(x), also known as Swish, a smooth variant of ReLU.
+func (t *Tape) SiLU(x *Var) *Var { return t.apply("SiLU", kernels.SiLU, x) }
+
+// LeakyReLU returns x for positive values and slope·x for others, so that
+// negative values still pass on a gradient.
+func (t *Tape) LeakyReLU(x *Var, slope float64) *Var {
+	if !t.ready("LeakyReLU", x) {
+		return t.failed()
+	}
+	y := t.result(x.shape, x)
+	kernels.LeakyReLU(y.data, x.data, float32(slope))
+	if y.grad == nil {
+		return y
+	}
+	return t.record(y, func() { kernels.LeakyReLUGrad(x.grad, y.grad, x.data, float32(slope)) })
+}
+
+// Pow returns x to the power of a constant. For exponents that are not whole
+// numbers, x must not be negative.
+func (t *Tape) Pow(x *Var, exponent float64) *Var {
+	if !t.ready("Pow", x) {
+		return t.failed()
+	}
+	y := t.result(x.shape, x)
+	for i, v := range x.data {
+		y.data[i] = float32(math.Pow(float64(v), exponent))
+	}
+	if y.grad == nil {
+		return y
+	}
+	return t.record(y, func() {
+		if exponent == 0 {
+			return
+		}
+		for i, g := range y.grad {
+			x.grad[i] += g * float32(exponent*math.Pow(float64(x.data[i]), exponent-1))
+		}
+	})
+}
+
+// Clamp limits every value to the range from low to high. Values outside pass
+// on no gradient.
+func (t *Tape) Clamp(x *Var, low, high float64) *Var {
+	if !t.ready("Clamp", x) {
+		return t.failed()
+	}
+	lo, hi := float32(low), float32(high)
+	if !(lo <= hi) {
+		return t.fail("Clamp", ErrValue, "range from %v to %v", low, high)
+	}
+	y := t.result(x.shape, x)
+	for i, v := range x.data {
+		y.data[i] = min(max(v, lo), hi)
+	}
+	if y.grad == nil {
+		return y
+	}
+	return t.record(y, func() {
+		for i, v := range x.data {
+			if v >= lo && v <= hi {
+				x.grad[i] += y.grad[i]
+			}
+		}
+	})
+}
 
 // Reshape returns x with a new shape and the same number of values. One
 // dimension may be -1; it is computed from the others. No data is copied.

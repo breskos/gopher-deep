@@ -33,6 +33,20 @@ Mistakes that were ignored are now errors:
 - Large images are computed faster, and builds with SIMD are 3 to 10 % faster everywhere.
 - Tests that guard the exported names and load model files with every type of layer.
 
+## [0.8.0] unreleased
+
+Evaluation and diagnosis. See [docs/evaluation.md](docs/evaluation.md) and [docs/diagnose.md](docs/diagnose.md).
+
+### Added
+- **`evaluation`:** new package with confusion matrix, precision, recall, F1, AUC, top-k and more for classes, values and several labels per sample; the worst samples and the most frequent mistakes.
+- **`diagnose`:** new package that inspects every layer, finds the origin of NaN values, dead units, vanishing gradients and overfitting, and writes a report as one HTML file.
+- **`nn`:** `FitConfig.Metrics` and `Monitor` for metrics during training, `Progress`, `OnStep`, `Accumulate`, `Average` and `Prefetch`.
+- **`nn`:** `FitConfig.Checkpoint` continues a training after an interruption with the same result, bit for bit; `persist.Checkpoint` stores it in a file.
+- **`nn`:** losses `CrossEntropyWith` (class weights and label smoothing), `BinaryCrossEntropy`, `MeanAbsoluteError` and `Huber`; optimizers `Nesterov`, `RMSprop` and `Adagrad`; `OneCycle` and `FindLearningRate`.
+- **`nn`:** `Network.Layers`, `Network.Trace` and `Outputs`.
+- **`data`:** `ClassWeights`, `Balance` and `SampleClasses` for rare classes.
+- **`grad`:** `Concat`, `Slice`, `Transpose`, `MaxLast`, `Abs`, `Pow`, `Clamp`, `LeakyReLU`, `SiLU`, `SoftCrossEntropy`, `BinaryCrossEntropy` and `Huber`.
+
 ## [0.7.0] unreleased
 
 Small devices. See [docs/small-devices.md](docs/small-devices.md).

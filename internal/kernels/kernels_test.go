@@ -136,7 +136,7 @@ func TestApply(t *testing.T) {
 	for i, v := range x {
 		pos[i] = math.Abs(v) + 0.1
 	}
-	for _, f := range []Func{ReLU, Sigmoid, Tanh, Exp, Log, Sqrt, GELU} {
+	for _, f := range []Func{ReLU, Sigmoid, Tanh, Exp, Log, Sqrt, GELU, SiLU, Abs} {
 		in := x
 		if f == Log || f == Sqrt {
 			in = pos
@@ -273,5 +273,37 @@ func BenchmarkMatMul(b *testing.B) {
 				b.ReportMetric(2*n*n*float64(k)*float64(b.N)/b.Elapsed().Seconds()/1e9, "GFLOPS")
 			})
 		}
+	}
+}
+
+func TestTargetLosses(t *testing.T) {
+	rng := rand.New(rand.NewPCG(8, 1))
+	x, want := random(rng, 12), random(rng, 12)
+	for i := range want {
+		want[i] = math.Abs(want[i]) / 4
+	}
+	clear(want[4:8]) // a row without weight
+	in := [][]float64{x}
+	one := func(f func(gx []float64, g float64)) func(gy, _ []float64) [][]float64 {
+		return func(gy, _ []float64) [][]float64 {
+			g := zeros(x)
+			f(g, gy[0])
+			return [][]float64{g}
+		}
+	}
+	check(t, "SoftCrossEntropy", 1, in, func(y []float64) { y[0] = SoftCrossEntropy(x, want, 4) },
+		one(func(gx []float64, g float64) { SoftCrossEntropyGrad(gx, g, x, want, 4) }))
+	check(t, "BinaryCrossEntropy", 1, in, func(y []float64) { y[0] = BinaryCrossEntropy(x, want) },
+		one(func(gx []float64, g float64) { BinaryCrossEntropyGrad(gx, g, x, want) }))
+	check(t, "Huber", 1, in, func(y []float64) { y[0] = Huber(x, want, 0.7) },
+		one(func(gx []float64, g float64) { HuberGrad(gx, g, x, want, 0.7) }))
+	check(t, "LeakyReLU", 12, in, func(y []float64) { LeakyReLU(y, x, 0.1) },
+		func(gy, _ []float64) [][]float64 {
+			g := zeros(x)
+			LeakyReLUGrad(g, gy, x, 0.1)
+			return [][]float64{g}
+		})
+	if got := BinaryCrossEntropy([]float64{800, -800}, []float64{1, 0}); got != 0 {
+		t.Errorf("sure and right answers cost %g", got)
 	}
 }

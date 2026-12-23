@@ -19,10 +19,10 @@ A `Tape` records operations while they run. `Backward` walks the record in rever
 | Group | Operations |
 | --- | --- |
 | Arithmetic | `Add`, `Sub`, `Mul`, `Div`, `Scale`, `MatMul`, `Linear` |
-| Functions | `Exp`, `Log`, `Sqrt`, `ReLU`, `GELU`, `Sigmoid`, `Tanh`, `Softmax`, `LogSoftmax` |
-| Reduce | `Sum`, `Mean`, `MeanLast` |
-| Shape | `Reshape` |
-| Losses | `CrossEntropy`, `MSE` |
+| Functions | `Exp`, `Log`, `Sqrt`, `Pow`, `Abs`, `Clamp`, `ReLU`, `LeakyReLU`, `GELU`, `SiLU`, `Sigmoid`, `Tanh`, `Softmax`, `LogSoftmax` |
+| Reduce | `Sum`, `Mean`, `MeanLast`, `MaxLast` |
+| Shape | `Reshape`, `Concat`, `Slice`, `Transpose` |
+| Losses | `CrossEntropy`, `SoftCrossEntropy`, `BinaryCrossEntropy`, `MSE`, `Huber` |
 | Images | `Conv2D`, `MaxPool2D`, `AvgPool2D` |
 | Sequences | `Embedding`, `GRU`, `LSTM`, `Windows`, `Step`, `MeanSteps`, `MaxSteps`, `Attention` |
 | Normalization, training | `BatchNorm`, `LayerNorm`, `Normalize`, `Dropout` |
