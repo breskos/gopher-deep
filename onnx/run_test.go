@@ -450,12 +450,15 @@ func compute(t *testing.T, n slowOperator, in []slowArray) slowArray {
 // convolve handles any number of dimensions.
 func convolve(n slowOperator, in []slowArray) slowArray {
 	x, kernel, strides, pads := in[0], n.ints["kernel_shape"], n.ints["strides"], n.ints["pads"]
-	shape := slices.Clone(x.shape)
+	shape, gaps := slices.Clone(x.shape), n.ints["dilations"]
+	if gaps == nil {
+		gaps = slices.Repeat([]int{1}, len(kernel))
+	}
 	if n.op == "Conv" {
 		shape[1] = in[1].shape[0]
 	}
 	for d := range kernel {
-		shape[d+2] = (x.shape[d+2]+pads[d]+pads[d+len(kernel)]-kernel[d])/strides[d] + 1
+		shape[d+2] = (x.shape[d+2]+pads[d]+pads[d+len(kernel)]-(kernel[d]-1)*gaps[d]-1)/strides[d] + 1
 	}
 	groups := one(n, "group", 1)
 	return build(shape, func(at []int) float64 {
@@ -470,7 +473,7 @@ func convolve(n slowOperator, in []slowArray) slowArray {
 			from[1] = first + c
 			each(kernel, func(k []int) {
 				for d := range k {
-					from[d+2] = at[d+2]*strides[d] - pads[d] + k[d]
+					from[d+2] = at[d+2]*strides[d] - pads[d] + k[d]*gaps[d]
 					if from[d+2] < 0 || from[d+2] >= x.shape[d+2] {
 						return
 					}

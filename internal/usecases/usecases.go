@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"math"
+	"path/filepath"
 	"runtime"
 	"time"
 
@@ -55,6 +56,9 @@ func All() []Case {
 		{Name: "images/cifar10", Metric: "accuracy", Want: 0.9, Slow: true, run: cifar},
 		{Name: "sequences/bike-demand", Metric: "mean absolute error in bikes", Lower: true, Want: 42, run: bikeDemand},
 		{Name: "sensors/machine-faults", Metric: "accuracy", Want: 0.82, run: machineFaults},
+		{Name: "sensors/machine-faults/unusual", Metric: "area under the ROC curve, trained without faults", Want: 0.79, run: func(ctx context.Context, dir string) (Result, error) {
+			return unusual(ctx, filepath.Dir(dir))
+		}},
 		{Name: "sensors/activity", Metric: "accuracy", Want: 0.9, run: activity},
 		{Name: "text/reviews", Metric: "accuracy", Want: 0.8, run: reviews},
 		{Name: "text/fairy-tales", Metric: "accuracy of the next character", Want: 0.55, run: fairyTales},

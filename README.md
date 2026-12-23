@@ -81,6 +81,9 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 | Mark regions in images | `models.UNet` | [Images](docs/images.md#a-class-for-every-pixel) | |
 | Find unusual images | `models.Autoencoder` | [Images](docs/images.md#without-labels) | |
 | Forecast time series | `data.Windows`, `models.GRU` | [Sequences](docs/sequences.md) | [forecast](examples/forecast) |
+| Follow a stream of measurements | `models.TCN`, `Network.NewStepper` | [Signals](docs/signals.md) | |
+| Recognize words and sounds | `sound.Folder`, `models.TCN` | [Signals](docs/signals.md#sound) | [words](examples/words) |
+| Notice unusual measurements | `detect.Train` | [Signals](docs/signals.md#unusual-signals) | |
 | Classify short texts | `data.Vocabulary`, `models.TextCNN` | [Sequences](docs/sequences.md) | [sentiment](examples/sentiment) |
 | Generate text | `models.LanguageModel`, `models.Generate` | [Transformers](docs/transformers.md) | [textgen](examples/textgen) |
 | Turn a sequence into another | `models.Translator`, `models.Translate` | [Transformers](docs/transformers.md#turn-one-sequence-into-another) | |
@@ -109,7 +112,7 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 
 The last one does not pay off. [Results](docs/results.md) explains how far you can trust these numbers and how to repeat them; the data is in [gopher-deep-data](https://github.com/breskos/gopher-deep-data).
 
-More guides: [results](docs/results.md), [data](docs/data.md), [explanations](docs/explain.md), [experiments](docs/experiments.md), [production](docs/production.md), [safe operation](docs/operation.md), [ONNX](docs/onnx.md), [training](docs/training.md), [saving and loading](docs/persist.md), [performance](docs/performance.md), [comparison with PyTorch](docs/pytorch.md), [compatibility](docs/compatibility.md).
+More guides: [results](docs/results.md), [data](docs/data.md), [explanations](docs/explain.md), [experiments](docs/experiments.md), [production](docs/production.md), [safe operation](docs/operation.md), [ONNX](docs/onnx.md), [signals](docs/signals.md), [training](docs/training.md), [saving and loading](docs/persist.md), [performance](docs/performance.md), [comparison with PyTorch](docs/pytorch.md), [compatibility](docs/compatibility.md).
 
 ## Packages
 
@@ -118,6 +121,8 @@ More guides: [results](docs/results.md), [data](docs/data.md), [explanations](do
 | `nn` | Layers, optimizers, training with `Fit`, predictions without allocations |
 | `models` | Ready-made architectures |
 | `data` | Data sets, images, time series, texts, augmentation |
+| `sound` | WAV files, the strength of frequencies over time, listening to a stream |
+| `detect` | Unusual signals, learned from normal data only |
 | `evaluation` | Confusion matrix, precision, recall, AUC, errors of a regression, worst samples, comparison of two networks |
 | `explain` | Which pixels, words or columns mattered; maps of the samples, similarity search |
 | `tune` | Search for settings, cross-validation, a log of runs, TensorBoard |

@@ -108,6 +108,12 @@ func TestSequenceLayerErrors(t *testing.T) {
 		"GRU without":     {sequence, []Layer{GRU(0)}, "at least one value"},
 		"GRU twice":       {sequence, []Layer{g, g}, ErrBuilt.Error()},
 		"conv on a row":   {row, []Layer{Conv1D(1, 3)}, "[steps, values]"},
+		"long gaps":       {sequence, []Layer{Conv1D(1, 3, Dilation(9), Padding(0))}, "longer than the sequence"},
+		"negative gap":    {sequence, []Layer{Conv1D(1, 3, Dilation(-1))}, "Dilation -1"},
+		"past and pad":    {sequence, []Layer{Conv1D(1, 3, PastOnly(), Padding(1))}, "sets the padding itself"},
+		"wide padding":    {sequence, []Layer{Conv1D(1, 3, Padding(3))}, "smaller than the 3 steps"},
+		"gaps in images":  {[]int{1, 6, 6}, []Layer{Conv(1, 3, Dilation(2))}, "options for Conv1D"},
+		"negative border": {sequence, []Layer{Conv1D(1, 3, Padding(-1))}, "invalid convolution"},
 		"no filters":      {sequence, []Layer{Conv1D(0, 3)}, "invalid convolution"},
 		"long filter":     {sequence, []Layer{Conv1D(1, 9, Padding(0))}, "longer than the sequence"},
 		"conv twice":      {sequence, []Layer{c, c}, ErrBuilt.Error()},
@@ -137,5 +143,44 @@ func TestSequencePredictorDoesNotAllocate(t *testing.T) {
 	_, _ = p.Predict(x)
 	if a := testing.AllocsPerRun(20, func() { _, _ = p.Predict(x) }); a != 0 {
 		t.Errorf("Predict allocates %v times", a)
+	}
+}
+
+// Filters with gaps that see only the past, compared with loops, and a step in
+// the future must not matter.
+func TestPastOnly(t *testing.T) {
+	const steps, values, filters, size, gap = 9, 2, 3, 3, 2
+	n := mustNew(t, []int{steps, values}, Conv1D(filters, size, PastOnly(), Dilation(gap)))
+	x := random(t, seeded(3), steps, values)
+	w, b := n.Params()[0].Value.Data(), n.Params()[1].Value.Data()
+	b[1] = 0.5
+	want := make([]float32, steps*filters)
+	for s := range steps {
+		for f := range filters {
+			sum := b[f]
+			for k := range size {
+				if at := s - (size-1-k)*gap; at >= 0 {
+					for v := range values {
+						sum += w[(f*size+k)*values+v] * x.Data()[at*values+v]
+					}
+				}
+			}
+			want[s*filters+f] = sum
+		}
+	}
+	got, err := n.Predict(x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !near(got, want, 1e-5) {
+		t.Errorf("%v\n%v", got, want)
+	}
+	x.Data()[(steps-1)*values]++
+	changed, err := n.Predict(x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := (steps - 1) * filters; !near(changed[:last], got[:last], 0) || near(changed[last:], got[last:], 1e-3) {
+		t.Errorf("a new last step changes %v to %v", got, changed)
 	}
 }

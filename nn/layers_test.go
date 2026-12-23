@@ -208,6 +208,9 @@ func TestStepper(t *testing.T) {
 			Residual(LayerNorm(), Attention(4, Causal(), Rotary())), Skip(Dense(3), GELU()), Dense(9),
 		}},
 		"recurrent": {[]int{6, 3}, []Layer{Normalize([]float32{1, 2, 3}, []float32{1, 2, 4}), GRU(5), Residual(LSTM(4)), Parallel(Dense(2), Sequential(Dense(3), LeakyReLU(0.1)))}},
+		"past":      {[]int{6, 3}, []Layer{Conv1D(4, 3, PastOnly()), ReLU(), Residual(Conv1D(4, 2, PastOnly(), Dilation(3), NoBias()), Tanh()), Conv1D(3, 1, PastOnly())}},
+		"mean":      {[]int{6, 3}, []Layer{Conv1D(4, 3, PastOnly(), Dilation(2)), MeanSteps(), Dense(2)}},
+		"max":       {[]int{6, 3}, []Layer{GRU(3), MaxSteps(), ReLU(), Dense(2)}},
 		"last":      {[]int{6, 3}, []Layer{LSTM(5), LastStep(), Dense(2), Tanh()}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -249,6 +252,9 @@ func TestStepperErrors(t *testing.T) {
 		"attention":     mustNew(t, []int{4, 4}, Attention(2)),
 		"bidirectional": mustNew(t, []int{4, 4}, Residual(GRU(2, Bidirectional()))),
 		"mean":          mustNew(t, []int{4, 4}, MeanSteps()),
+		"future":        mustNew(t, []int{4, 4}, Conv1D(2, 3)),
+		"stride":        mustNew(t, []int{4, 4}, Conv1D(2, 3, PastOnly(), Stride(2))),
+		"after mean":    mustNew(t, []int{4, 4}, Dense(4), MeanSteps(), Reshape(2, 2), GRU(2)),
 		"after last":    mustNew(t, []int{4, 4}, LastStep(), Reshape(2, 2), GRU(2)),
 	} {
 		if _, err := n.NewStepper(); !errors.Is(err, ErrNoStepper) {

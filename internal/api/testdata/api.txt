@@ -76,6 +76,7 @@ grad: func (t *Tape) Sigmoid(x *Var) *Var
 grad: func (t *Tape) Slice(x *Var, dim, from, to int) *Var
 grad: func (t *Tape) SoftCrossEntropy(x, want *Var) *Var
 grad: func (t *Tape) Softmax(x *Var) *Var
+grad: func (t *Tape) SpacedWindows(x *Var, size, spacing, stride, before, after int) *Var
 grad: func (t *Tape) Sqrt(x *Var) *Var
 grad: func (t *Tape) Step(x *Var, step int) *Var
 grad: func (t *Tape) Sub(a, b *Var) *Var
@@ -243,6 +244,7 @@ nn: func CrossEntropy(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var
 nn: func CrossEntropyWith(cfg CrossEntropyConfig) Loss
 nn: func DefaultAdam() Optimizer
 nn: func Dense(outputs int) Layer
+nn: func Dilation(n int) ConvOption
 nn: func Distill(teacher *Network, temperature, share float64) Loss
 nn: func Dropout(rate float64) Layer
 nn: func Embedding(entries, size int, opts ...EmbeddingOption) Layer
@@ -282,6 +284,7 @@ nn: func Outputs(ctx context.Context, n *Network, set data.Dataset) (out *tensor
 nn: func Padding(n int) ConvOption
 nn: func Parallel(branches ...Layer) Layer
 nn: func Part(from, to int, layers ...Layer) Layer
+nn: func PastOnly() ConvOption
 nn: func Positions() Layer
 nn: func RMSprop(decay float64) Optimizer
 nn: func ReLU() Layer
@@ -345,6 +348,7 @@ models: const: ResNet34Head = "38"
 models: const: ResNet50Head = "38"
 models: func Autoencoder(input []int, code int) []nn.Layer
 models: func CNN(classes int) []nn.Layer
+models: func DenseAutoencoder(input []int, code int) []nn.Layer
 models: func GRU(outputs, hidden int) []nn.Layer
 models: func Generate(net *nn.Network, prompt []int, cfg GenerateConfig) ([]int, error)
 models: func LanguageModel(entries int, cfg TransformerConfig) []nn.Layer
@@ -358,6 +362,7 @@ models: func ResNet34(classes int) []nn.Layer
 models: func ResNet34Names(head bool) func(param string) string
 models: func ResNet50(classes int) []nn.Layer
 models: func ResNet50Names(head bool) func(param string) string
+models: func TCN(outputs, width, levels int) []nn.Layer
 models: func TextCNN(entries, classes int) []nn.Layer
 models: func TextTransformer(entries, classes int, cfg TransformerConfig) []nn.Layer
 models: func TransformerBlock(width, heads int, dropout float64, opts ...nn.AttentionOption) nn.Layer

@@ -30,6 +30,14 @@ Predicts a generated electricity demand three hours ahead with a GRU and draws t
 go run ./examples/forecast
 ```
 
+## Words
+
+Learns to recognize spoken words and listens to a stream of them, step by step. Without arguments it uses artificial words; pass a folder with one subfolder of WAV files per word with `-data`. See [docs/signals.md](../docs/signals.md).
+
+```
+go run ./examples/words
+```
+
 ## Sentiment
 
 Classifies short generated reviews, where a "not" or "but" changes the meaning. Saves and loads the network together with its vocabulary.

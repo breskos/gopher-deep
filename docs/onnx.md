@@ -52,7 +52,7 @@ Anything else is refused with `onnx.ErrUnsupported` and the name of the operator
 
 | Group | Operators |
 | --- | --- |
-| Layers | `Conv` and `ConvTranspose` (one and two dimensions), `Gemm`, `MatMul`, `GRU`, `LSTM`, `MaxPool`, `AveragePool`, `GlobalAveragePool`, `GlobalMaxPool`, `BatchNormalization`, `InstanceNormalization`, `GroupNormalization`, `LayerNormalization` |
+| Layers | `Conv` (one and two dimensions; gaps between the steps only for one), `ConvTranspose` (two dimensions), `Gemm`, `MatMul`, `GRU`, `LSTM`, `MaxPool`, `AveragePool`, `GlobalAveragePool`, `GlobalMaxPool`, `BatchNormalization`, `InstanceNormalization`, `GroupNormalization`, `LayerNormalization` |
 | Functions | `Relu`, `LeakyRelu`, `Clip`, `Sigmoid`, `HardSigmoid`, `HardSwish`, `Tanh`, `Gelu`, `Erf`, `Exp`, `Log`, `Sqrt`, `Abs`, `Neg`, `Reciprocal`, `Softmax`, `LogSoftmax`, `Dropout` |
 | Two values | `Add`, `Sub`, `Mul`, `Div`, `Pow`, `Max`, `Min`, `Sum`, `Where`, `Equal`, `Less`, `Greater`, `LessOrEqual`, `GreaterOrEqual`, `And`, `Or`, `Not` |
 | Summaries | `ReduceMean`, `ReduceSum`, `ReduceMax`, `ReduceMin`, `ReduceL2` |

@@ -42,7 +42,7 @@ func examples() map[string]example {
 		}},
 		"reshape": {input: []int{6}, layers: []nn.Layer{nn.Dense(12), nn.Reshape(3, 2, 2), nn.Conv(2, 1), nn.Flatten()}},
 		"steps": {input: []int{7, 3}, layers: []nn.Layer{
-			nn.Normalize([]float32{1, 2, 3}, []float32{1, 2, 1}), nn.GRU(4), nn.LSTM(5), nn.Conv1D(4, 3, nn.Stride(2)), nn.Parallel(nn.LastStep(), nn.MeanSteps(), nn.MaxSteps()), nn.Dense(2),
+			nn.Normalize([]float32{1, 2, 3}, []float32{1, 2, 1}), nn.GRU(4), nn.LSTM(5), nn.Conv1D(4, 3, nn.Stride(2)), nn.Conv1D(4, 3, nn.PastOnly(), nn.Dilation(2)), nn.Parallel(nn.LastStep(), nn.MeanSteps(), nn.MaxSteps()), nn.Dense(2),
 		}},
 		"both": {input: []int{5, 3}, layers: []nn.Layer{nn.GRU(4, nn.Bidirectional()), nn.LSTM(3, nn.Bidirectional()), nn.Steps(1, 4), nn.Flatten()}},
 		"text": {input: []int{6}, tokens: 5, layers: []nn.Layer{

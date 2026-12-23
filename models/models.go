@@ -54,6 +54,26 @@ func GRU(outputs, hidden int) []nn.Layer {
 	return []nn.Layer{nn.GRU(hidden), nn.LastStep(), nn.Dense(outputs)}
 }
 
+// TCN returns a temporal convolutional network for sequences [steps, values],
+// such as sound or measurements. Every level looks twice as far into the past as
+// the one before, so the result depends on the last 4·2^levels-3 steps; choose
+// levels so that they cover what matters. width is the number of values per
+// step, for example 32.
+//
+// It trains faster than GRU, because it computes all steps at the same time, and
+// nn.Stepper runs it value by value. It reads outputs values from the last step,
+// for a forecast or as class scores.
+func TCN(outputs, width, levels int) []nn.Layer {
+	layers := []nn.Layer{nn.Dense(width)}
+	for level := range levels {
+		layers = append(layers, nn.Residual(
+			nn.LayerNorm(), nn.Conv1D(width, 3, nn.PastOnly(), nn.Dilation(1<<min(level, 20))), nn.ReLU(),
+			nn.Dropout(0.1), nn.Conv1D(width, 3, nn.PastOnly(), nn.Dilation(1<<min(level, 20))),
+		))
+	}
+	return append(layers, nn.LayerNorm(), nn.ReLU(), nn.LastStep(), nn.Dense(outputs))
+}
+
 // TextCNN returns a convolutional network that classifies short texts of token
 // numbers. entries is the size of the vocabulary. It looks for groups of up to
 // five neighboring tokens anywhere in the text and is faster than GRU.
@@ -95,6 +115,22 @@ func convTwice(width int) nn.Layer {
 		nn.Conv(width, 3, nn.NoBias()), nn.BatchNorm(), nn.ReLU(),
 		nn.Conv(width, 3, nn.NoBias()), nn.BatchNorm(), nn.ReLU(),
 	)
+}
+
+// DenseAutoencoder returns a network that squeezes a sample of any shape, such as
+// some steps of a few sensors, into code values and draws it again from them.
+// Package detect uses it to find unusual signals. Autoencoder is better for
+// images.
+func DenseAutoencoder(input []int, code int) []nn.Layer {
+	size := 1
+	for _, d := range input {
+		size *= d
+	}
+	hidden := min(max(4*code, size/2), 256)
+	return []nn.Layer{
+		nn.Flatten(), nn.Dense(hidden), nn.ReLU(), nn.Dense(code),
+		nn.Dense(hidden), nn.ReLU(), nn.Dense(size), nn.Reshape(input...),
+	}
 }
 
 // AutoencoderCode is the name of the layer of Autoencoder that returns the

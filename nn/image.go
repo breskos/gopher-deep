@@ -19,7 +19,7 @@ func Stride(n int) ConvOption { return func(c *conv) { c.stride = n } }
 // Padding sets the width of the border around the image. The default for
 // filters is (size-1)/2, so that those of odd size keep width and height, and
 // zero for pooling.
-func Padding(n int) ConvOption { return func(c *conv) { c.pad = n } }
+func Padding(n int) ConvOption { return func(c *conv) { c.pad, c.padSet = n, true } }
 
 // NoBias leaves out the bias, which is redundant before BatchNorm.
 func NoBias() ConvOption { return func(c *conv) { c.noBias = true } }
@@ -29,10 +29,21 @@ func NoBias() ConvOption { return func(c *conv) { c.noBias = true } }
 // many groups as channels, it is called a depthwise convolution.
 func Groups(n int) ConvOption { return func(c *conv) { c.groups = n } }
 
+// Dilation leaves gaps in the filters of Conv1D: they look at every n-th step.
+// With the same number of weights, they cover n times as much time.
+func Dilation(n int) ConvOption { return func(c *conv) { c.dilation = n } }
+
+// PastOnly lets the filters of Conv1D look only at the current and earlier
+// steps. Forecasts need it, and a Stepper can compute such a network value by
+// value.
+func PastOnly() ConvOption { return func(c *conv) { c.past = true } }
+
 type conv struct {
 	filters, size, stride, pad int
 	groups                     int // 0 or 1 for a usual convolution
 	noBias                     bool
+	dilation                   int // 0 or 1 for filters without gaps
+	past, padSet               bool
 	weight, bias               *grad.Param
 }
 
@@ -52,9 +63,6 @@ func (c *conv) check() error {
 	if c.filters < 1 || c.size < 1 || c.stride < 1 || c.pad < 0 {
 		return fmt.Errorf("invalid convolution: %d filters, size %d, stride %d, padding %d", c.filters, c.size, c.stride, c.pad)
 	}
-	if c.pad >= c.size {
-		return fmt.Errorf("padding %d must be smaller than the filter size %d", c.pad, c.size)
-	}
 	if c.groups < 0 || c.groups > 1 && c.filters%c.groups != 0 {
 		return fmt.Errorf("%d filters cannot be divided into %d groups", c.filters, c.groups)
 	}
@@ -70,6 +78,12 @@ func (c *conv) Build(b *Builder, in []int) ([]int, error) {
 	}
 	if err := c.check(); err != nil {
 		return nil, err
+	}
+	if c.dilation != 0 || c.past {
+		return nil, errors.New("Dilation and PastOnly are options for Conv1D")
+	}
+	if c.pad >= c.size {
+		return nil, fmt.Errorf("padding %d must be smaller than the filter size %d", c.pad, c.size)
 	}
 	h, w := in[1]+2*c.pad-c.size, in[2]+2*c.pad-c.size
 	if h < 0 || w < 0 {
@@ -120,7 +134,7 @@ func MaxPool(size int, opts ...ConvOption) Layer {
 	for _, o := range opts {
 		o(&c)
 	}
-	return pool{size, c.stride, c.pad, true, c.noBias || c.groups != 0}
+	return pool{size, c.stride, c.pad, true, c.noBias || c.groups != 0 || c.dilation != 0 || c.past}
 }
 
 // AvgPool returns a layer that computes the mean of every size×size values,
@@ -137,7 +151,7 @@ func (p pool) Build(_ *Builder, in []int) ([]int, error) {
 		return nil, errImage(in)
 	}
 	if p.wrong {
-		return nil, errors.New("NoBias and Groups are options for convolutions, not for pooling")
+		return nil, errors.New("pooling has only the options Stride and Padding")
 	}
 	if p.size < 1 || p.stride < 1 || p.pad < 0 || p.pad > p.size/2 || min(in[1], in[2])+2*p.pad < p.size {
 		return nil, fmt.Errorf("invalid window size %d with stride %d and padding %d", p.size, p.stride, p.pad)

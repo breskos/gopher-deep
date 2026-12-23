@@ -12,6 +12,7 @@ import (
 type windows struct {
 	size, stride  []int
 	before, after []int
+	spacing       int // between the steps of a filter over a sequence
 }
 
 // windows reads and checks the settings of windows that slide over the
@@ -25,11 +26,14 @@ func (r *importer) windows(o operator, x value, kernel []int) (windows, error) {
 	if s, ok := o.ints("strides"); ok {
 		w.stride = s
 	}
+	w.spacing = 1
 	dilations, _ := o.ints("dilations")
-	if slices.ContainsFunc(dilations, func(d int) bool { return d != 1 }) {
+	if o.op == "Conv" && len(dilations) == 1 && n == 1 {
+		w.spacing = dilations[0]
+	} else if slices.ContainsFunc(dilations, func(d int) bool { return d != 1 }) {
 		return w, unsupported("windows with gaps (dilations %v)", dilations)
 	}
-	if len(w.stride) != n {
+	if len(w.stride) != n || w.spacing < 1 || w.spacing > 1<<16 {
 		return w, ErrFormat
 	}
 	for i := range n {
@@ -52,7 +56,7 @@ func (r *importer) windows(o operator, x value, kernel []int) (windows, error) {
 		}
 		for i := range n {
 			size := x.inner[i+1]
-			total := max(((size+w.stride[i]-1)/w.stride[i]-1)*w.stride[i]+w.size[i]-size, 0)
+			total := max(((size+w.stride[i]-1)/w.stride[i]-1)*w.stride[i]+w.reach(i)-size, 0)
 			w.before[i], w.after[i] = total/2, total-total/2
 			if auto == "SAME_LOWER" {
 				w.before[i], w.after[i] = w.after[i], w.before[i]
@@ -65,12 +69,15 @@ func (r *importer) windows(o operator, x value, kernel []int) (windows, error) {
 		if min(w.before[i], w.after[i]) < 0 || max(w.before[i], w.after[i]) > 1<<16 {
 			return w, unsupported("borders of %v and %v", w.before, w.after)
 		}
-		if o.op != "ConvTranspose" && x.inner[i+1]+w.before[i]+w.after[i] < w.size[i] {
+		if o.op != "ConvTranspose" && x.inner[i+1]+w.before[i]+w.after[i] < w.reach(i) {
 			return w, unsupported("windows of %v that are larger than the input %v", w.size, x.inner)
 		}
 	}
 	return w, nil
 }
+
+// reach returns the length of the windows with their gaps.
+func (w windows) reach(i int) int { return (w.size[i]-1)*w.spacing + 1 }
 
 // square reports whether the windows are the same in both directions.
 func (w windows) square() bool {
@@ -140,10 +147,15 @@ func (r *importer) conv(o operator, in []value) (value, error) {
 		grow := func(n int) int { return (n-1)*w.stride[0] + w.size[0] - 2*pad }
 		return r.layer(nn.ConvTranspose(filters, w.size[0], append(opts, nn.Padding(pad))...), x, []int{filters, grow(x.inner[1]), grow(x.inner[2])}, params), nil
 	}
-	if !even || pad >= w.size[0] {
-		x, pad = r.border(x, w, 0), 0
+	steps := (x.inner[1]+w.before[0]+w.after[0]-w.reach(0))/w.stride[0] + 1
+	if len(w.size) == 1 && w.before[0] == w.reach(0)-1 && w.after[0] == 0 {
+		opts = append(opts, nn.PastOnly())
+	} else {
+		if !even || pad >= w.reach(0) {
+			x, pad = r.border(x, w, 0), 0
+		}
+		opts = append(opts, nn.Padding(pad))
 	}
-	opts = append(opts, nn.Padding(pad))
 	size := func(i int) int { return (x.inner[i]+2*pad-w.size[0])/w.stride[0] + 1 }
 	if len(w.size) == 2 {
 		if groups > 1 {
@@ -157,7 +169,10 @@ func (r *importer) conv(o operator, in []value) (value, error) {
 	}
 	// Conv1D expects the steps before the values.
 	params["weight"] = weight.permute([]int{0, 2, 1}).float32s()
-	y := r.layer(nn.Conv1D(filters, w.size[0], opts...), r.permute(x, []int{1, 0}), []int{size(1), filters}, params)
+	if w.spacing > 1 {
+		opts = append(opts, nn.Dilation(w.spacing))
+	}
+	y := r.layer(nn.Conv1D(filters, w.size[0], opts...), r.permute(x, []int{1, 0}), []int{steps, filters}, params)
 	return r.permute(y, []int{1, 0}), nil
 }
 

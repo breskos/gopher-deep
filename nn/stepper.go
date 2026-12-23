@@ -19,8 +19,8 @@ var (
 )
 
 // Stepper runs a network for sequences one step at a time and remembers what it
-// needs of the earlier ones: the state of GRU and LSTM, the keys and values of
-// Attention. So a new step costs little, however many came before. Use it to
+// needs of the earlier ones: the state of GRU and LSTM, the last inputs of
+// Conv1D, the keys and values of Attention. So a new step costs little, however many came before. Use it to
 // write texts or to follow a stream of measurements. The results are those of
 // Predict for the same step, except for rounding errors.
 //
@@ -32,19 +32,25 @@ type Stepper struct {
 	shape  []int // of one step with batch and step dimensions
 	steps  int
 	memory map[Layer][][]float32
+	sums   []float64 // of MeanSteps or MaxSteps
 }
 
 // NewStepper returns a Stepper for a network whose steps do not depend on later
 // ones: Embedding, Positions, Dense, activations, Dropout, LayerNorm, Normalize, GRU, LSTM
-// and Attention with Causal, also inside Sequential, Residual, Skip and
-// Parallel. A final LastStep is possible, too.
+// Attention with Causal and Conv1D with PastOnly, also inside Sequential,
+// Residual, Skip and Parallel. LastStep, MeanSteps and MaxSteps are possible,
+// too, with layers behind them that need no sequence: they give the result for
+// all steps so far.
+//
+// All these layers but Attention and Positions need the same memory and time
+// for every step, so they can follow a stream that never ends.
 func (n *Network) NewStepper() (*Stepper, error) {
 	if len(n.input) > 2 {
 		return nil, fmt.Errorf("%w: it does not read sequences", ErrNoStepper)
 	}
 	for i, l := range n.body.layers {
-		if s, ok := l.(steps); ok && s.name == "laststep" && i > 0 {
-			// Every step is the last one so far. What follows has no steps.
+		if s, ok := l.(steps); ok && s.name != "meantokens" && i > 0 {
+			// The steps so far are the sequence. What follows has no steps.
 			for _, l := range n.body.layers[i+1:] {
 				if !stepwise(l) || remembers(l) {
 					return nil, fmt.Errorf("%w: %s", ErrNoStepper, layerName(l))
@@ -92,6 +98,8 @@ func stepwise(l Layer) bool {
 		return !l.both
 	case *attention:
 		return l.causal && !l.ignorePadding && !l.cross
+	case *conv1d:
+		return l.past && l.stride == 1
 	}
 	return false
 }
@@ -100,7 +108,7 @@ func stepwise(l Layer) bool {
 // position.
 func remembers(l Layer) bool {
 	switch l.(type) {
-	case *recurrent, *attention, *positions, *embedding:
+	case *recurrent, *attention, *positions, *embedding, *conv1d:
 		return true
 	}
 	return slices.ContainsFunc(inner(l), remembers)
@@ -129,7 +137,8 @@ func (s *Stepper) Step(values ...float32) ([]float32, error) {
 	s.tape.Reset()
 	y := s.tape.Const(x)
 	for _, l := range s.n.body.layers {
-		if _, ok := l.(steps); ok {
+		if l, ok := l.(steps); ok {
+			y = s.summary(l, y)
 			continue
 		}
 		y = s.run(l, y)
@@ -182,6 +191,8 @@ func (s *Stepper) run(l Layer, x *grad.Var) *grad.Var {
 		return l.output.Forward(t, t.AttentionWith(q, s.append(l, 0, k), s.append(l, 1, v), grad.AttentionConfig{Heads: l.heads}))
 	case *recurrent:
 		return s.recurrent(l, x)
+	case *conv1d:
+		return s.convolve(l, x)
 	}
 	return l.Forward(t, x)
 }
@@ -213,6 +224,50 @@ func (s *Stepper) constant(v []float32, shape ...int) *grad.Var {
 		return s.tape.Fail(err)
 	}
 	return s.tape.Const(x)
+}
+
+// convolve keeps as many inputs as the filters of l cover, the oldest first.
+func (s *Stepper) convolve(l *conv1d, x *grad.Var) *grad.Var {
+	t, size := s.tape, x.Dim(-1)
+	m, keep := s.slots(l, 1), l.reach()*size
+	if len(m[0]) == 0 {
+		m[0] = append(m[0], make([]float32, keep)...) // zeros before the first step
+	}
+	m[0] = append(m[0], x.Data()...)
+	y := t.SpacedWindows(s.constant(m[0], 1, l.reach()+1, size), l.size, l.spacing(), 1, 0, 0)
+	copy(m[0], m[0][size:])
+	m[0] = m[0][:keep]
+	var bias *grad.Var
+	if l.bias != nil {
+		bias = t.Param(l.bias)
+	}
+	return t.Linear(y, t.Param(l.weight), bias)
+}
+
+// summary returns the mean or the largest values of all steps so far.
+func (s *Stepper) summary(l steps, x *grad.Var) *grad.Var {
+	if l.name == "laststep" || s.tape.Err() != nil {
+		return x
+	}
+	if s.sums == nil {
+		s.sums = make([]float64, len(x.Data()))
+	}
+	y := make([]float32, len(x.Data()))
+	for i, v := range x.Data() {
+		switch {
+		case s.steps == 0:
+			s.sums[i] = float64(v)
+		case l.name == "maxsteps":
+			s.sums[i] = max(s.sums[i], float64(v))
+		default:
+			s.sums[i] += float64(v)
+		}
+		y[i] = float32(s.sums[i])
+		if l.name == "meansteps" {
+			y[i] = float32(s.sums[i] / float64(s.steps+1))
+		}
+	}
+	return s.constant(y, x.Shape()...)
 }
 
 // recurrent computes the next state of a GRU or LSTM with the formulas of the

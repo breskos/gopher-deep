@@ -11,6 +11,7 @@ What can you expect from gopher-deep? These are measurements on data that the ne
 | Next character of fairy tales | real | | 56.9 % right | **60.9 %**, counting what follows the last 7 characters | **no** |
 | Digits | generated | 2,000 | 100 % right | 73.0 %, most similar mean image | yes |
 | Machine faults from vibration | generated | 1,000 | 85.3 % right | 46.8 %, mean and strength of the signal | yes |
+| Unusual machines, trained without any fault | generated | 1,000 | 82.5 % of pairs in the right order | 80.6 %, strength of the signal | a little |
 
 The ants and bees come from a pretrained ResNet-18 of which only the last layer was trained, see [fine-tuning](finetuning.md). All other networks were trained from scratch, in 1 to 30 seconds on an Apple M4.
 
@@ -26,10 +27,6 @@ The ants and bees come from a pretrained ResNet-18 of which only the last layer 
 - Accuracy on a large, well-known benchmark such as CIFAR-10
 - Fine-tuning a real pretrained model with LoRA; it was tested with generated digits only
 - `ResNet34`, `ResNet50` and `MobileNet` with their public weights; the tests check their structure and names
-
-## Speed
-
-Small networks train about twice as fast as in PyTorch on the same CPU. Large ones are slower: ResNet-18 takes 5 times as long for a photo, a small transformer twice as long to train. For large models, use PyTorch or [GoMLX](https://github.com/gomlx/gomlx). See [performance](performance.md).
 
 ## Repeat them
 

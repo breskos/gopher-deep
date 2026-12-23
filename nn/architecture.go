@@ -41,6 +41,8 @@ type spec struct {
 
 	Nodes   []nodeSpec `json:"nodes,omitempty"`
 	Epsilon float64    `json:"epsilon,omitempty"`
+
+	Dilation int `json:"dilation,omitempty"`
 }
 
 // specifier is implemented by all built-in layers.
@@ -104,7 +106,15 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 		case "flatten":
 			out[i] = Flatten()
 		case "conv", "conv1d":
-			opts := []ConvOption{Stride(s.Stride), Padding(s.Pad)}
+			opts := []ConvOption{Stride(s.Stride)}
+			if s.Causal {
+				opts = append(opts, PastOnly())
+			} else {
+				opts = append(opts, Padding(s.Pad))
+			}
+			if s.Dilation != 0 {
+				opts = append(opts, Dilation(s.Dilation))
+			}
 			if s.NoBias {
 				opts = append(opts, NoBias())
 			}

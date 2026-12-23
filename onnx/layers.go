@@ -30,6 +30,7 @@ type layer struct {
 	From          int     `json:"from"`
 	To            int     `json:"to"`
 	Shape         []int   `json:"shape"`
+	Dilation      int     `json:"dilation"`
 	Epsilon       float64 `json:"epsilon"`
 	Nodes         []struct {
 		Op   string    `json:"op"`
@@ -389,8 +390,14 @@ func (g *graph) conv1d(l layer, path string, x result) (result, error) {
 		}
 		in = append(in, bias)
 	}
-	y := g.add("Conv", in, attribute{"kernel_shape", []int{l.Kernel}}, attribute{"strides", []int{l.Stride}}, attribute{"pads", []int{l.Pad, l.Pad}})
-	return result{name: g.transpose(y, 0, 2, 1), shape: []int{(x.shape[0]+2*l.Pad-l.Kernel)/l.Stride + 1, l.Size}}, nil
+	spacing := max(l.Dilation, 1)
+	reach, before, after := (l.Kernel-1)*spacing, l.Pad, l.Pad
+	if l.Causal {
+		before, after = reach, 0
+	}
+	y := g.add("Conv", in, attribute{"kernel_shape", []int{l.Kernel}}, attribute{"strides", []int{l.Stride}},
+		attribute{"dilations", []int{spacing}}, attribute{"pads", []int{before, after}})
+	return result{name: g.transpose(y, 0, 2, 1), shape: []int{(x.shape[0]+before+after-reach-1)/l.Stride + 1, l.Size}}, nil
 }
 
 const epsilon = 1e-5 // of all normalizations

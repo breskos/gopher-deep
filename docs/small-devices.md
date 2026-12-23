@@ -42,6 +42,26 @@ The program in [examples/embedded](../examples/embedded) contains a network that
 - Prefer `Conv` with a `Stride`, `GlobalAvgPool` and small images. The size of the image counts more than the number of parameters.
 - Predictions may differ between types of processors in the last digits.
 
+## Measure your device
+
+The tests and benchmarks can run on a device without Go. Build them on your computer, here for a 64-bit Raspberry Pi:
+
+```
+GOOS=linux GOARCH=arm64 go test -c -o models.test ./models
+GOOS=linux GOARCH=arm64 go test -c -o kernels.test ./internal/kernels
+GOOS=linux GOARCH=arm64 go build -o embedded ./examples/embedded
+```
+
+Copy the files to the device and run them there:
+
+```
+./kernels.test -test.short                 # are the calculations right?
+./embedded                                 # accuracy and time per image
+./models.test -test.run '^$' -test.bench 'Predict|Generate' -test.benchmem
+```
+
+For a 32-bit system, use `GOARCH=arm GOARM=7`. Results of real devices are welcome as an issue.
+
 ## Tested platforms
 
 CI runs the tests on 64-bit and 32-bit x86, on emulated ARMv7 and RISC-V, and as WebAssembly in Node.js. Speed on real small devices has not been measured yet.

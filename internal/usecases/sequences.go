@@ -132,31 +132,7 @@ func span(from, to int) []int {
 
 // machineFaults recognizes the state of a machine from its vibration.
 func machineFaults(ctx context.Context, dir string) (Result, error) {
-	load := func(name string) (*tensor.Tensor, []string, error) {
-		f, err := os.Open(filepath.Join(dir, name))
-		if err != nil {
-			return nil, nil, err
-		}
-		defer func() { _ = f.Close() }()
-		rows, err := csv.NewReader(f).ReadAll()
-		if err != nil {
-			return nil, nil, err
-		}
-		var states []string
-		var v []float32
-		for _, r := range rows[1:] {
-			states = append(states, r[0])
-			for _, s := range r[1:] {
-				f, err := strconv.ParseFloat(s, 32)
-				if err != nil {
-					return nil, nil, err
-				}
-				v = append(v, float32(f))
-			}
-		}
-		x, err := tensor.FromSlice(v, len(states), len(rows[0])-1, 1)
-		return x, states, err
-	}
+	load := func(name string) (*tensor.Tensor, []string, error) { return vibrations(filepath.Join(dir, name)) }
 	x, states, err := load("train.csv")
 	if err != nil {
 		return Result{}, err
@@ -168,6 +144,33 @@ func machineFaults(ctx context.Context, dir string) (Result, error) {
 	classes, _ := data.Classes(states)
 	tclasses, _ := data.Classes(tstates)
 	return signals(ctx, x, tx, classes, tclasses)
+}
+
+// vibrations reads recordings [samples, steps, 1] and the state of the machine.
+func vibrations(path string) (*tensor.Tensor, []string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { _ = f.Close() }()
+	rows, err := csv.NewReader(f).ReadAll()
+	if err != nil {
+		return nil, nil, err
+	}
+	var states []string
+	var v []float32
+	for _, r := range rows[1:] {
+		states = append(states, r[0])
+		for _, s := range r[1:] {
+			f, err := strconv.ParseFloat(s, 32)
+			if err != nil {
+				return nil, nil, err
+			}
+			v = append(v, float32(f))
+		}
+	}
+	x, err := tensor.FromSlice(v, len(states), len(rows[0])-1, 1)
+	return x, states, err
 }
 
 // activity recognizes movements from the sensors of a smartphone.

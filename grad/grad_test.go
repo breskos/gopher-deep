@@ -124,6 +124,7 @@ func TestOperations(t *testing.T) {
 	checkOp(t, "LayerNorm", func(tp *Tape, v vars) *Var { return tp.LayerNorm(v[0], v[1], v[2]) }, p(2, 3, 5), p(5), p(5))
 	checkOp(t, "GELU", func(tp *Tape, v vars) *Var { return tp.GELU(v[0]) }, p(6))
 	checkOp(t, "Windows", func(tp *Tape, v vars) *Var { return tp.Windows(v[0], 3, 2, 1, 4) }, p(2, 5, 2))
+	checkOp(t, "SpacedWindows", func(tp *Tape, v vars) *Var { return tp.SpacedWindows(v[0], 3, 2, 2, 3, 1) }, p(2, 6, 2))
 	checkOp(t, "Step", func(tp *Tape, v vars) *Var { return tp.Add(tp.Step(v[0], -1), tp.Step(v[0], 1)) }, p(2, 4, 3))
 	checkOp(t, "MeanSteps", func(tp *Tape, v vars) *Var { return tp.MeanSteps(v[0]) }, p(2, 4, 3))
 	checkOp(t, "value used twice", func(tp *Tape, v vars) *Var { return tp.Mul(tp.Tanh(v[0]), v[0]) }, p(5))
@@ -267,6 +268,8 @@ func TestErrors(t *testing.T) {
 		{"GRU", ErrShape, func(tp *Tape, a, b *Var) *Var { return tp.GRU(a, a, a, b, b) }},
 		{"LSTM", ErrShape, func(tp *Tape, a, b *Var) *Var { return tp.LSTM(a, a, a, b, b) }},
 		{"Windows", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.Windows(a, 1, 1, 0, 0) }},
+		{"Windows", ErrShape, func(tp *Tape, a, _ *Var) *Var { return tp.SpacedWindows(tp.Reshape(a, 1, 4, 3), 3, 2, 1, 0, 0) }},
+		{"Windows", ErrValue, func(tp *Tape, a, _ *Var) *Var { return tp.SpacedWindows(a, 1, 0, 1, 0, 0) }},
 		{"Windows", ErrValue, func(tp *Tape, a, _ *Var) *Var { return tp.Windows(a, 0, 1, 0, 0) }},
 		{"Attention", ErrShape, func(tp *Tape, a, b *Var) *Var { return tp.Attention(a, a, b, 1, false) }},
 		{"Attention", ErrValue, func(tp *Tape, a, _ *Var) *Var { a = tp.Reshape(a, 1, 4, 3); return tp.Attention(a, a, a, 2, false) }},

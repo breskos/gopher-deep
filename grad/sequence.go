@@ -151,25 +151,42 @@ func (t *Tape) recurrentTraining(r kernels.Recurrent, y, x *Var, w kernels.Weigh
 // sequences are extended by before and after steps of zeros. Followed by
 // Linear, this is a one-dimensional convolution.
 func (t *Tape) Windows(x *Var, size, stride, before, after int) *Var {
+	return t.SpacedWindows(x, size, 1, stride, before, after)
+}
+
+// SpacedWindows is Windows with steps that are not neighbors but spacing steps
+// apart, so that few steps cover a long time. With Linear, it is a dilated
+// convolution.
+func (t *Tape) SpacedWindows(x *Var, size, spacing, stride, before, after int) *Var {
 	if !t.ready("Windows", x) {
 		return t.failed()
 	}
-	if size < 1 || stride < 1 || before < 0 || after < 0 {
-		return t.fail("Windows", ErrValue, "size %d, stride %d, padding %d and %d", size, stride, before, after)
+	const largest = 1 << 30
+	if size < 1 || spacing < 1 || stride < 1 || before < 0 || after < 0 || max(size, spacing, before, after) > largest {
+		return t.fail("Windows", ErrValue, "size %d, spacing %d, stride %d, padding %d and %d", size, spacing, stride, before, after)
 	}
-	if len(x.shape) != 3 || x.shape[1]+before+after < size {
-		return t.fail("Windows", ErrShape, "input %v and size %d", x.shape, size)
+	reach := (size-1)*spacing + 1 // steps from the first to the last one
+	if len(x.shape) != 3 || x.shape[1]+before+after < reach {
+		return t.fail("Windows", ErrShape, "input %v and size %d", x.shape, reach)
 	}
 	n, steps, values := x.shape[0], x.shape[1], x.shape[2]
-	count := (steps+before+after-size)/stride + 1
+	count := (steps+before+after-reach)/stride + 1
 	y := t.newVar(x.shape)
 	y.shape[1], y.shape[2] = count, size*values
 	y.data, y.owned = t.buffer(n*count*size*values), true
 	for i := range n {
 		for w := range count {
-			if from, to, first := overlap(w, size, stride, before, steps); from < to {
-				row := part(y.data, i*count+w, size*values)
-				copy(row[from*values:to*values], x.data[(i*steps+first+from)*values:])
+			row, first := part(y.data, i*count+w, size*values), w*stride-before
+			if spacing == 1 {
+				if from, to := max(0, -first), min(size, steps-first); from < to {
+					copy(row[from*values:to*values], x.data[(i*steps+first+from)*values:])
+				}
+				continue
+			}
+			for k := range size {
+				if at := first + k*spacing; at >= 0 && at < steps {
+					copy(row[k*values:(k+1)*values], x.data[(i*steps+at)*values:])
+				}
 			}
 		}
 	}
@@ -180,20 +197,21 @@ func (t *Tape) Windows(x *Var, size, stride, before, after int) *Var {
 	return t.record(y, func() {
 		for i := range n {
 			for w := range count {
-				if from, to, first := overlap(w, size, stride, before, steps); from < to {
-					row := part(y.grad, i*count+w, size*values)
-					kernels.Axpy(1, row[from*values:to*values], x.grad[(i*steps+first+from)*values:])
+				row, first := part(y.grad, i*count+w, size*values), w*stride-before
+				if spacing == 1 {
+					if from, to := max(0, -first), min(size, steps-first); from < to {
+						kernels.Axpy(1, row[from*values:to*values], x.grad[(i*steps+first+from)*values:])
+					}
+					continue
+				}
+				for k := range size {
+					if at := first + k*spacing; at >= 0 && at < steps {
+						kernels.Axpy(1, row[k*values:(k+1)*values], x.grad[(i*steps+at)*values:])
+					}
 				}
 			}
 		}
 	})
-}
-
-// overlap returns the part of window w that lies on the sequence, and the step
-// at which the window starts.
-func overlap(w, size, stride, before, steps int) (from, to, first int) {
-	first = w*stride - before
-	return max(0, -first), min(size, steps-first), first
 }
 
 // Step returns one step of the sequences x [batch, steps, values] as

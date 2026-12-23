@@ -165,13 +165,31 @@ type conv1d struct{ conv }
 
 // Conv1D returns a convolution over sequences [steps, values]: every filter
 // looks at size neighboring steps with all their values. The result has the
-// shape [steps, filters]. It takes the options of Conv.
+// shape [steps, filters]. It takes the options Stride, Padding, NoBias, Dilation
+// and PastOnly.
 func Conv1D(filters, size int, opts ...ConvOption) Layer {
-	c := &conv1d{conv{filters: filters, size: size, stride: 1, pad: (size - 1) / 2}}
+	c := &conv1d{conv{filters: filters, size: size, stride: 1}}
 	for _, o := range opts {
 		o(&c.conv)
 	}
 	return c
+}
+
+// spacing returns the distance between the steps of a filter.
+func (c *conv1d) spacing() int { return max(c.dilation, 1) }
+
+// reach returns how many steps before the current one a filter covers.
+func (c *conv1d) reach() int { return (c.size - 1) * c.spacing() }
+
+// border returns the steps of zeros before and after the sequence.
+func (c *conv1d) border() (before, after int) {
+	switch {
+	case c.past:
+		return c.reach(), 0
+	case c.padSet:
+		return c.pad, c.pad
+	}
+	return c.reach() / 2, c.reach() / 2
 }
 
 func (c *conv1d) Build(b *Builder, in []int) ([]int, error) {
@@ -187,9 +205,20 @@ func (c *conv1d) Build(b *Builder, in []int) ([]int, error) {
 	if c.groups != 0 {
 		return nil, errors.New("Conv1D has no Groups")
 	}
-	free := in[0] + 2*c.pad - c.size
+	const largest = 1 << 20
+	if c.dilation < 0 || c.size > largest || c.dilation > largest {
+		return nil, fmt.Errorf("invalid filters of size %d with Dilation %d", c.size, c.dilation)
+	}
+	if c.past && c.padSet {
+		return nil, errors.New("PastOnly sets the padding itself")
+	}
+	if c.pad > c.reach() {
+		return nil, fmt.Errorf("padding %d must be smaller than the %d steps of a filter", c.pad, c.reach()+1)
+	}
+	before, after := c.border()
+	free := in[0] + before + after - c.reach() - 1
 	if free < 0 {
-		return nil, fmt.Errorf("filters of size %d are longer than the sequence", c.size)
+		return nil, fmt.Errorf("filters over %d steps are longer than the sequence", c.reach()+1)
 	}
 	n := c.size * in[1]
 	c.weight = b.Weights("weight", n, c.filters*c.size, c.filters, n)
@@ -204,12 +233,19 @@ func (c *conv1d) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 	if c.bias != nil {
 		bias = t.Param(c.bias)
 	}
-	return t.Linear(t.Windows(x, c.size, c.stride, c.pad, c.pad), t.Param(c.weight), bias)
+	before, after := c.border()
+	return t.Linear(t.SpacedWindows(x, c.size, c.spacing(), c.stride, before, after), t.Param(c.weight), bias)
 }
 
 func (c *conv1d) spec() spec {
 	s := c.conv.spec()
-	s.Type = "conv1d"
+	s.Type, s.Causal = "conv1d", c.past
+	if c.dilation > 1 {
+		s.Dilation = c.dilation
+	}
+	if !c.past {
+		s.Pad, _ = c.border()
+	}
 	return s
 }
 

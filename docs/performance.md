@@ -23,10 +23,6 @@ One epoch over 60,000 images, the size of MNIST, takes about 3 seconds with the 
 go test -run='^$' -bench=. ./models ./internal/kernels
 ```
 
-## Compared with PyTorch
-
-On the same computer, small networks for images, time series, sensors and short texts train 1.7 to 2.5 times as fast as in PyTorch 2.8 on the CPU. Large matrices are slower: a small transformer takes twice as long to train, and ResNet-18 takes 54 ms per photo on one core against 11 ms.
-
 ## What makes it fast
 
 - **Matrix kernels** compute tiles of 4×16 or 4×4 results. All multiply-add units of the CPU stay busy, and every loaded value is used several times: about 110 GFLOPS on one core with assembly, 28 in plain Go.

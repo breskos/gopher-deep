@@ -54,7 +54,8 @@ jobs:
           - { name: FuzzReadIDX, pkg: ./data/ }
           - { name: FuzzReadTokenizer, pkg: ./data/ }
           - { name: FuzzRead, pkg: ./onnx/ }
-    name: fuzz (${{ matrix.target.name }})
+          - { name: FuzzRead, pkg: ./sound/ }
+    name: fuzz (${{ matrix.target.name }} ${{ matrix.target.pkg }})
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

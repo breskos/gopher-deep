@@ -3,7 +3,7 @@
 //
 //	go run ./internal/cmd/usecases -data ../gopher-deep-data [name...]
 //
-// images/cifar10 trains for about half an hour and only runs if it is named.
+// images/cifar10 trains for about an hour and only runs if it is named.
 package main
 
 import (

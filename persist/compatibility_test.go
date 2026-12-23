@@ -60,6 +60,7 @@ func TestOldFiles(t *testing.T) {
 				nn.Node{Op: "layer", In: []int{6}, Layer: nn.LayerNorm()}, nn.Node{Op: "concat", In: []int{7, 3}, Dims: []int{-1}},
 			), nn.Flatten(), nn.Dense(2),
 		}},
+		"v1.4-past":    {input: []int{8, 3}, layers: []nn.Layer{nn.Conv1D(4, 3, nn.PastOnly(), nn.Dilation(2)), nn.ReLU(), nn.Conv1D(4, 3, nn.Dilation(2), nn.Stride(2)), nn.LastStep(), nn.Dense(2)}},
 		"v1.3-epsilon": {input: []int{3, 4}, layers: []nn.Layer{nn.LayerNorm(nn.Epsilon(1e-12)), nn.LayerNorm(), nn.MeanSteps(), nn.Dense(2)}},
 		"v1-maxsteps":  {input: []int{6, 3}, layers: []nn.Layer{nn.MaxSteps(), nn.Dense(2)}},
 		"v1-laststep":  {input: []int{6, 3}, layers: []nn.Layer{nn.LastStep(), nn.Dense(2)}},

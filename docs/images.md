@@ -117,6 +117,8 @@ net, err := nn.New(nn.Config{Input: size.Shape(), Layers: models.Autoencoder(siz
 history, err := nn.Fit(ctx, net, data.Reconstruction(set), nil, nn.FitConfig{})
 ```
 
+[Package detect](signals.md#unusual-signals) also chooses the limit and tells you what is unusual.
+
 With `data.Apply(data.Reconstruction(set), rng, data.Noise(0.2))`, it learns to remove noise.
 
 The complete program for digits is in [examples/digits](../examples/digits).

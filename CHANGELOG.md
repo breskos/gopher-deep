@@ -1,6 +1,19 @@
 # Change Log
 All notable changes to this project will be documented in this file.
 
+## [1.4.0] unreleased
+
+Signals and streams: networks follow sensors and microphones value by value. See [docs/signals.md](docs/signals.md).
+
+### Added
+- `nn.PastOnly` and `nn.Dilation` for `Conv1D`; `NewStepper` works with it and with a final `MeanSteps` or `MaxSteps`
+- `models.TCN`, a convolutional network for long signals and streams, and `models.DenseAutoencoder`
+- package `sound`: WAV files, other rates, the strength of frequencies over time (mel), `Folder` as a data set, `Delay` and `Mask` as variations, `Stream` for sound that arrives in pieces
+- package `detect`: finds unusual samples and values after learning only from normal data
+- `Tape.SpacedWindows`
+- `onnx` reads and writes convolutions over sequences with gaps
+- example `words`
+
 ## [1.3.0] unreleased
 
 Models from elsewhere: networks in the ONNX format and pretrained text encoders can be used, trained and served like your own. See [docs/onnx.md](docs/onnx.md).

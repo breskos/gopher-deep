@@ -70,13 +70,14 @@ for values := range measurements {
 }
 ```
 
-It works for networks whose steps do not depend on later ones: `GRU`, `LSTM`, `Attention` with `Causal`, `Dense`, activations and similar layers, and `LastStep`.
+It works for networks whose steps do not depend on later ones: `GRU`, `LSTM`, `Conv1D` with `PastOnly`, `Attention` with `Causal`, `Dense`, activations and similar layers. [Signals and streams](signals.md) has more, also about sound and unusual measurements.
 
 ## Architectures
 
 | Function | Use it for |
 | --- | --- |
 | `models.GRU(outputs, hidden)` | Forecasts and classification of time series |
+| `models.TCN(outputs, width, levels)` | Long signals and streams; trains faster than `GRU` |
 | `models.TextCNN(entries, classes)` | Classification of short texts |
 
 In a quality test, generated reviews such as "the soup was not good but the staff was friendly" have to be classified. `TextCNN`, GRU and LSTM get all 1,000 test reviews right; a network that ignores the order of the words reaches 75 %. Real texts are much harder.
