@@ -88,7 +88,7 @@ func GroupNorm[T Float](y, x, gain, shift []T, groups int) {
 	c := len(gain)
 	size, n := len(x)/c, len(x)/groups
 	for g := range groups {
-		mean, inv := normOf(x[g*n : (g+1)*n])
+		mean, inv := normOf(x[g*n:(g+1)*n], NormEps)
 		for ch := g * c / groups; ch < (g+1)*c/groups; ch++ {
 			for i := ch * size; i < (ch+1)*size; i++ {
 				y[i] = (x[i]-mean)*inv*gain[ch] + shift[ch]
@@ -102,7 +102,7 @@ func GroupNormGrad[T Float](gx, gg, gs, gy, x, gain []T, groups int) {
 	c := len(gain)
 	size, n := len(x)/c, len(x)/groups
 	for g := range groups {
-		mean, inv := normOf(x[g*n : (g+1)*n])
+		mean, inv := normOf(x[g*n:(g+1)*n], NormEps)
 		var sum, dot float64 // of the gradient before gain, and with the normalized x
 		for ch := g * c / groups; ch < (g+1)*c/groups; ch++ {
 			var s, d float64

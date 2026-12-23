@@ -39,7 +39,8 @@ type spec struct {
 	To            int   `json:"to,omitempty"`
 	Shape         []int `json:"shape,omitempty"`
 
-	Nodes []nodeSpec `json:"nodes,omitempty"`
+	Nodes   []nodeSpec `json:"nodes,omitempty"`
+	Epsilon float64    `json:"epsilon,omitempty"`
 }
 
 // specifier is implemented by all built-in layers.
@@ -190,7 +191,7 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 			}
 			out[i] = g
 		case "layernorm":
-			out[i] = LayerNorm()
+			out[i] = LayerNorm(Epsilon(s.Epsilon))
 		case "positions":
 			out[i] = Positions()
 		case "gelu":

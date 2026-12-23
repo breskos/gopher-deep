@@ -27,7 +27,7 @@ gopher-deep computes the same as PyTorch, up to the rounding of float32. Weights
 | `optim.AdamW(weight_decay=0.01)` | `nn.FitConfig{WeightDecay: 0.01}` |
 | `clip_grad_norm_` | `FitConfig.ClipNorm` |
 | `torch.save(model.state_dict())` | `persist.SaveNetwork`, which also stores the architecture |
-| `torch.onnx.export` | [`onnx.Save`](production.md#other-programs-onnx) |
+| `torch.onnx.export` | [`onnx.Save`, `onnx.Load`](onnx.md) |
 | `nn.utils.prune` | [`net.Prune`](production.md#smaller-files) with `FitConfig.KeepZeros` |
 | `torch.profiler` | [`diagnose.Profile`](production.md#where-does-the-time-go) |
 | `SummaryWriter` | [`tune.WriteTensorBoard`](experiments.md#tensorboard) |

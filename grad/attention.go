@@ -150,6 +150,13 @@ func (t *Tape) Padding() []bool { return t.padding }
 // multiplies by gain and adds shift. Both have one value per element of the
 // last dimension.
 func (t *Tape) LayerNorm(x, gain, shift *Var) *Var {
+	return t.LayerNormWith(x, gain, shift, kernels.NormEps)
+}
+
+// LayerNormWith is LayerNorm with another small number that is added to the
+// variance, so that rows of equal values do not divide by zero. LayerNorm uses
+// 1e-5.
+func (t *Tape) LayerNormWith(x, gain, shift *Var, epsilon float64) *Var {
 	if !t.ready("LayerNorm", x, gain, shift) {
 		return t.failed()
 	}
@@ -157,20 +164,23 @@ func (t *Tape) LayerNorm(x, gain, shift *Var) *Var {
 	if len(gain.data) != n || len(shift.data) != n {
 		return t.fail("LayerNorm", ErrShape, "input %v, gain %v, shift %v", x.shape, gain.shape, shift.shape)
 	}
+	if !(epsilon > 0) {
+		return t.fail("LayerNorm", ErrValue, "epsilon %v", epsilon)
+	}
 	rows := len(x.data) / n
 	y := t.result(x.shape, x, gain, shift)
 	if t.run.Serial(rows, 5*n) {
-		kernels.LayerNorm(y.data, x.data, gain.data, shift.data, n)
+		kernels.LayerNorm(y.data, x.data, gain.data, shift.data, n, epsilon)
 	} else {
 		t.run.Do(rows, 5*n, func(lo, hi int) {
-			kernels.LayerNorm(y.data[lo*n:hi*n], x.data[lo*n:hi*n], gain.data, shift.data, n)
+			kernels.LayerNorm(y.data[lo*n:hi*n], x.data[lo*n:hi*n], gain.data, shift.data, n, epsilon)
 		})
 	}
 	if y.grad == nil {
 		return y
 	}
 	return t.record(y, func() {
-		kernels.LayerNormGrad(x.grad, gain.grad, shift.grad, y.grad, x.data, gain.data, n)
+		kernels.LayerNormGrad(x.grad, gain.grad, shift.grad, y.grad, x.data, gain.data, n, epsilon)
 	})
 }
 

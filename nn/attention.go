@@ -192,16 +192,36 @@ func (p *part) spec() spec {
 	return spec{Type: "part", From: p.from, To: p.to, Layers: specsOf(p.body.layers)}
 }
 
-type layerNorm struct{ gain, shift *grad.Param }
+type layerNorm struct {
+	gain, shift *grad.Param
+	epsilon     float64 // 0 for the default
+}
+
+// NormOption changes the defaults of LayerNorm.
+type NormOption func(*layerNorm)
+
+// Epsilon sets the small number that LayerNorm adds to the variance, so that
+// equal values do not divide by zero. The default is 1e-5. Only networks with
+// weights from elsewhere need another one; BERT uses 1e-12.
+func Epsilon(e float64) NormOption { return func(n *layerNorm) { n.epsilon = e } }
 
 // LayerNorm returns a layer that normalizes the last dimension, for example
 // the values of every step, to mean 0 and deviation 1. Unlike BatchNorm it does
 // not depend on the other samples of a batch.
-func LayerNorm() Layer { return &layerNorm{} }
+func LayerNorm(opts ...NormOption) Layer {
+	n := &layerNorm{}
+	for _, o := range opts {
+		o(n)
+	}
+	return n
+}
 
 func (n *layerNorm) Build(b *Builder, in []int) ([]int, error) {
 	if n.gain != nil {
 		return nil, ErrBuilt
+	}
+	if n.epsilon < 0 || !finite(n.epsilon) {
+		return nil, fmt.Errorf("epsilon must be positive, got %v", n.epsilon)
 	}
 	size := in[len(in)-1]
 	n.gain, n.shift = b.Constant("gain", 1, size), b.Constant("shift", 0, size)
@@ -209,9 +229,12 @@ func (n *layerNorm) Build(b *Builder, in []int) ([]int, error) {
 }
 
 func (n *layerNorm) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
+	if n.epsilon > 0 {
+		return t.LayerNormWith(x, t.Param(n.gain), t.Param(n.shift), n.epsilon)
+	}
 	return t.LayerNorm(x, t.Param(n.gain), t.Param(n.shift))
 }
-func (n *layerNorm) spec() spec { return spec{Type: "layernorm"} }
+func (n *layerNorm) spec() spec { return spec{Type: "layernorm", Epsilon: n.epsilon} }
 
 type positions struct{ table *grad.Param }
 

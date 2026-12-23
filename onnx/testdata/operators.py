@@ -325,6 +325,7 @@ case("activations", [N("Transpose", ["x"], ["t"], perm=[1, 0, 2]), N("LSTM", ["t
 case("inner state", [N("Transpose", ["x"], ["t"], perm=[1, 0, 2]), N("LSTM", ["t", "w", "r"], ["", "", "y"], hidden_size=4)], [5, 3], {"w": w(1, 16, 3), "r": w(1, 16, 4)}, refused="inner state")
 case("clip of a state", [N("Transpose", ["x"], ["t"], perm=[1, 0, 2]), N("LSTM", ["t", "w", "r"], ["y"], hidden_size=4, clip=1.0)], [5, 3], {"w": w(1, 16, 3), "r": w(1, 16, 4)}, refused="settings")
 case("MaxPool, positions", [N("MaxPool", ["x"], ["a", "b"], kernel_shape=[2, 2]), N("Cast", ["b"], ["y"], to=T.FLOAT)], [2, 4, 4], refused="positions")
+case("BatchNormalization, training", [N("BatchNormalization", ["x", "g", "s", "m", "v"], ["y", "", ""], training_mode=1)], [3, 2, 2], {"g": w(3), "s": w(3), "m": w(3), "v": abs(w(3))}, refused="training mode")
 
 folder = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(folder, "operators.json"), "w") as f:

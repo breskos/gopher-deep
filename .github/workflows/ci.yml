@@ -53,6 +53,7 @@ jobs:
           - { name: FuzzReadModel, pkg: ./persist/ }
           - { name: FuzzReadIDX, pkg: ./data/ }
           - { name: FuzzReadTokenizer, pkg: ./data/ }
+          - { name: FuzzRead, pkg: ./onnx/ }
     name: fuzz (${{ matrix.target.name }})
     steps:
       - uses: actions/checkout@v7

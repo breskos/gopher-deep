@@ -254,7 +254,8 @@ func (r *importer) resize(o operator, in []value) (value, error) {
 		return x, unsupported("the mode %s", mode)
 	}
 	how, rounding := o.text("coordinate_transformation_mode", "half_pixel"), o.text("nearest_mode", "round_prefer_floor")
-	if o.op == "Resize" && !(how == "asymmetric" && rounding == "floor" || how == "half_pixel" && rounding != "floor" && rounding != "ceil") {
+	repeats := how == "asymmetric" && rounding == "floor" || how == "half_pixel" && rounding != "floor" && rounding != "ceil"
+	if o.op == "Resize" && !repeats {
 		return x, unsupported("the mode %s with %s", how, rounding)
 	}
 	factor := 0
@@ -298,7 +299,10 @@ func (r *importer) resize(o operator, in []value) (value, error) {
 
 func (r *importer) batchNorm(o operator, in []value) (value, error) {
 	x := in[0]
-	if x.at != 0 || x.known != nil || len(x.inner) == 0 || o.int("training_mode", 0) != 0 {
+	if o.int("training_mode", 0) != 0 {
+		return x, unsupported("the training mode; export the model for predictions")
+	}
+	if x.at != 0 || x.known != nil || len(x.inner) == 0 {
 		return x, unsupported("the shape %v", shapes(in[:1]))
 	}
 	params := map[string][]float32{}
@@ -355,8 +359,12 @@ func (r *importer) norm(o operator, in []value) (value, error) {
 		if err != nil {
 			return x, err
 		}
-		if first == last && usual && fits(x.inner[last]) {
-			return r.layer(nn.LayerNorm(), x, x.inner, params), nil
+		if first == last && e > 0 && fits(x.inner[last]) {
+			var opts []nn.NormOption
+			if !usual {
+				opts = append(opts, nn.Epsilon(e))
+			}
+			return r.layer(nn.LayerNorm(opts...), x, x.inner, params), nil
 		}
 		var dims []int
 		for d := first; d <= last; d++ {

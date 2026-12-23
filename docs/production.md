@@ -101,8 +101,4 @@ With a share of 1, it needs no classes, so all the samples without labels can be
 err := onnx.Save("model.onnx", net)
 ```
 
-[ONNX](https://onnx.ai) models run in other languages, in browsers, on phones and on special hardware. All layers of package `nn` can be exported, layers of your own cannot. The input `input` has a free batch size; it holds `int64` tokens if the network starts with an `Embedding`, float32 values otherwise. The output `output` has the values of `Predict`. The labels are in the metadata.
-
-The files use operators of version 13. The tests compute every kind of layer with a separate interpreter and compare it with the network. The official checker of ONNX accepts the files; they have not been run with ONNX Runtime yet, so compare a few predictions first.
-
-gopher-deep cannot read ONNX files. For weights from Python, see [fine-tuning](finetuning.md).
+[ONNX](https://onnx.ai) models run in other languages, in browsers, on phones and on special hardware. `onnx.Load` reads such files, also those of other programs. [Models in the ONNX format](onnx.md) lists what works.

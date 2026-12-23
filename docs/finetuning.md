@@ -72,6 +72,28 @@ Five seeds for the last layer, three for the new networks. With few photos, the 
 
 The complete program is in [examples/photos](../examples/photos).
 
+## Classify texts with a pretrained encoder
+
+Text encoders such as BERT have learned from millions of texts what words mean. `persist.LoadTextEncoder` reads one from a folder of the Hugging Face hub with `config.json`, `model.safetensors` and `tokenizer.json`:
+
+```go
+words, err := data.ReadTokenizer("minilm/tokenizer.json")
+net, err := persist.LoadTextEncoder("minilm", persist.TextEncoderConfig{
+	Steps: 64, // tokens per text
+	Head:  []nn.Layer{nn.Dense(2)}, Labels: []string{"bad", "good"},
+})
+train, err := words.Texts(texts, classes, 64)
+history, err := nn.Fit(ctx, net, train, nil, nn.FitConfig{Epochs: 3, BatchSize: 8, LearningRate: 0.00005})
+```
+
+Without `Head`, the network returns one row of values per text. Texts with a similar meaning have similar rows, so `explain.NewIndex` finds them.
+
+It knows the architectures BERT, RoBERTa and XLM-RoBERTa. `data.ReadTokenizer` reads the vocabularies of the first two. For multilingual models with SentencePiece, get the token numbers from [gopher-embed](https://github.com/breskos/gopher-embed), which is also the better choice if you only want to compare texts and not train.
+
+Checked with `multilingual-e5-small` (118 million parameters): for 45 German texts, the vectors differ from those of the original software by at most 0.0000003.
+
+Networks in the ONNX format can be fine-tuned too, see [ONNX](onnx.md#train-it-for-your-own-task).
+
 ## Choose what to train
 
 | Method | Code | Use it when |

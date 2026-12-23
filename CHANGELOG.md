@@ -1,6 +1,20 @@
 # Change Log
 All notable changes to this project will be documented in this file.
 
+## [1.3.0] unreleased
+
+Models from elsewhere: networks in the ONNX format and pretrained text encoders can be used, trained and served like your own. See [docs/onnx.md](docs/onnx.md).
+
+### Added
+- `onnx.Load` and `Read` for files of other programs, with `Config` for open shapes, other outputs and a new last layer
+- `persist.LoadTextEncoder` for BERT, RoBERTa and XLM-RoBERTa from the Hugging Face hub
+- `nn.Graph` and `Node`: a layer with any connections between operations, saved with the network
+- `nn.Epsilon` for `LayerNorm`
+- `Tape.Expand`, `Permute`, `Select`, `Erf` and `LayerNormWith`
+
+### Changed
+- The exported ONNX files were run with ONNX Runtime 1.19.2: ten networks give the same results.
+
 ## [1.2.0] unreleased
 
 Safe operation: a model can be replaced, tried and taken back while the server runs. See [docs/operation.md](docs/operation.md).

@@ -86,6 +86,8 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 | Turn a sequence into another | `models.Translator`, `models.Translate` | [Transformers](docs/transformers.md#turn-one-sequence-into-another) | |
 | Adapt a trained network | `persist.LoadPretrained`, `AddLoRA` | [Fine-tuning](docs/finetuning.md) | [finetune](examples/finetune) |
 | Predict from numbers | `data.OpenCSV`, `nn.Dense` | [Data](docs/data.md) | [spirals](examples/spirals) |
+| Classify texts with a pretrained encoder | `persist.LoadTextEncoder` | [Fine-tuning](docs/finetuning.md#classify-texts-with-a-pretrained-encoder) | |
+| Use a model from another program | `onnx.Load` | [ONNX](docs/onnx.md) | |
 | Judge a network | `evaluation.Classify` | [Evaluation](docs/evaluation.md) | |
 | Understand a prediction | `explain.GradCAM` | [Explanations](docs/explain.md) | |
 | Find good settings | `tune.Search` | [Experiments](docs/experiments.md) | |
@@ -107,7 +109,7 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 
 The last one does not pay off. [Results](docs/results.md) explains how far you can trust these numbers and how to repeat them; the data is in [gopher-deep-data](https://github.com/breskos/gopher-deep-data).
 
-More guides: [results](docs/results.md), [data](docs/data.md), [explanations](docs/explain.md), [experiments](docs/experiments.md), [production](docs/production.md), [safe operation](docs/operation.md), [training](docs/training.md), [saving and loading](docs/persist.md), [performance](docs/performance.md), [comparison with PyTorch](docs/pytorch.md), [compatibility](docs/compatibility.md).
+More guides: [results](docs/results.md), [data](docs/data.md), [explanations](docs/explain.md), [experiments](docs/experiments.md), [production](docs/production.md), [safe operation](docs/operation.md), [ONNX](docs/onnx.md), [training](docs/training.md), [saving and loading](docs/persist.md), [performance](docs/performance.md), [comparison with PyTorch](docs/pytorch.md), [compatibility](docs/compatibility.md).
 
 ## Packages
 
@@ -120,7 +122,7 @@ More guides: [results](docs/results.md), [data](docs/data.md), [explanations](do
 | `explain` | Which pixels, words or columns mattered; maps of the samples, similarity search |
 | `tune` | Search for settings, cross-validation, a log of runs, TensorBoard |
 | `serve` | Predictions over HTTP in batches, models replaced while running, candidates, corrections, warnings |
-| `onnx` | Export for other programs |
+| `onnx` | Read and write models of other programs |
 | `diagnose` | A look inside the layers, findings in words, training report as HTML |
 | `persist` | Save and load models as safetensors files, with version, checksum and self-test |
 | `grad` | Automatic differentiation |

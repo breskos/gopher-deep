@@ -1,6 +1,7 @@
 package onnx
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -22,13 +23,14 @@ type layer struct {
 	Deviation []float32 `json:"deviation"`
 	Layers    []layer   `json:"layers"`
 
-	Groups        int   `json:"groups"`
-	Bidirectional bool  `json:"bidirectional"`
-	Padding       bool  `json:"padding"`
-	Rotary        bool  `json:"rotary"`
-	From          int   `json:"from"`
-	To            int   `json:"to"`
-	Shape         []int `json:"shape"`
+	Groups        int     `json:"groups"`
+	Bidirectional bool    `json:"bidirectional"`
+	Padding       bool    `json:"padding"`
+	Rotary        bool    `json:"rotary"`
+	From          int     `json:"from"`
+	To            int     `json:"to"`
+	Shape         []int   `json:"shape"`
+	Epsilon       float64 `json:"epsilon"`
 	Nodes         []struct {
 		Op   string    `json:"op"`
 		In   []int     `json:"in"`
@@ -426,7 +428,7 @@ func (g *graph) norm(l layer, path string, x result) (string, error) {
 		last := []attribute{{"axes", []int{-1}}, {"keepdims", 1}}
 		d := g.add("Sub", []string{y, g.add("ReduceMean", []string{y}, last...)})
 		variance := g.add("ReduceMean", []string{g.add("Mul", []string{d, d})}, last...)
-		y = g.add("Div", []string{d, g.add("Sqrt", []string{g.add("Add", []string{variance, g.scalar(epsilon)})})})
+		y = g.add("Div", []string{d, g.add("Sqrt", []string{g.add("Add", []string{variance, g.scalar(cmp.Or(l.Epsilon, epsilon))})})})
 	}
 	gain, err := g.use(path, "gain", shape...)
 	if err != nil {

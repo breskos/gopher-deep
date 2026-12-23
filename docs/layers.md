@@ -24,6 +24,21 @@ nn: layer 2 (dense): input [128]: outputs must be positive, got 0
 
 The last layer returns raw values. Do not add a softmax: the loss and `Scores` take care of it.
 
+## Any connections
+
+`nn.Graph` is a layer whose steps can use the result of every earlier step. Use it if `Residual`, `Skip` and `Parallel` are not enough:
+
+```go
+nn.Graph(
+	nn.Node{Op: "layer", In: []int{0}, Layer: nn.Dense(8)}, // 1: 0 is the input
+	nn.Node{Op: "sigmoid", In: []int{1}},                   // 2
+	nn.Node{Op: "layer", In: []int{0}, Layer: nn.Dense(8)}, // 3
+	nn.Node{Op: "multiply", In: []int{2, 3}},               // 4: the output
+)
+```
+
+It is saved and exported like the other layers, and [`onnx.Load`](onnx.md) uses it for networks of other programs. The documentation of the function lists all operations.
+
 ## Your own layers
 
 A layer has two methods. `Build` creates the parameters and returns the output shape, `Forward` computes the output. Gradients are automatic.

@@ -156,11 +156,11 @@ func AttentionBackward[T Float](a Attention, gq, gk, gv, gy, q, k, v, weights, s
 }
 
 // LayerNorm normalizes every row of n values of x to mean 0 and deviation 1,
-// then multiplies by gain and adds shift.
-func LayerNorm[T Float](y, x, gain, shift []T, n int) {
+// then multiplies by gain and adds shift. e is added to the variance.
+func LayerNorm[T Float](y, x, gain, shift []T, n int, e float64) {
 	for o := 0; o < len(x); o += n {
 		row, out := x[o:o+n], y[o:o+n]
-		mean, inv := normOf(row)
+		mean, inv := normOf(row, e)
 		for i, v := range row {
 			out[i] = (v-mean)*inv*gain[i] + shift[i]
 		}
@@ -168,21 +168,21 @@ func LayerNorm[T Float](y, x, gain, shift []T, n int) {
 }
 
 // normOf returns the mean and one divided by the deviation of a row.
-func normOf[T Float](row []T) (mean, inv T) {
+func normOf[T Float](row []T, e float64) (mean, inv T) {
 	m := Sum(row) / float64(len(row))
 	var q float64
 	for _, v := range row {
 		d := float64(v) - m
 		q += d * d
 	}
-	return T(m), T(1 / math.Sqrt(q/float64(len(row))+NormEps))
+	return T(m), T(1 / math.Sqrt(q/float64(len(row))+e))
 }
 
 // LayerNormGrad adds the gradients of LayerNorm. gx, gg and gs may be nil.
-func LayerNormGrad[T Float](gx, gg, gs, gy, x, gain []T, n int) {
+func LayerNormGrad[T Float](gx, gg, gs, gy, x, gain []T, n int, e float64) {
 	for o := 0; o < len(x); o += n {
 		row, g := x[o:o+n], gy[o:o+n]
-		mean, inv := normOf(row)
+		mean, inv := normOf(row, e)
 		var sum, dot float64 // of the gradient, and of it with the normalized row
 		for i, v := range row {
 			z, d := (v-mean)*inv, g[i]*gain[i]

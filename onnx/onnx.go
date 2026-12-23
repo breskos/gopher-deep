@@ -1,10 +1,17 @@
-// Package onnx exports networks to the ONNX format, so that other programs can
-// run them: ONNX Runtime on servers, phones and in browsers, or tools for
-// special hardware.
+// Package onnx reads and writes networks in the ONNX format, which most programs
+// for deep learning know.
+//
+// Load turns a file into an ordinary network that can predict, learn, be saved
+// and be served. Operators that it does not know are an error.
+//
+//	net, err := onnx.Load("model.onnx", onnx.Config{})
+//
+// Save lets other programs run a network: ONNX Runtime on servers, phones and in
+// browsers, or tools for special hardware.
 //
 //	err := onnx.Save("model.onnx", net)
 //
-// The model has the input "input" with a free batch size as first dimension, and
+// A written model has the input "input" with a free batch size as first dimension, and
 // the output "output" with the same values as nn.Network.PredictBatch. The input
 // contains whole numbers of type int64 if the network starts with an Embedding,
 // float32 values otherwise. Labels and temperature are in the metadata.

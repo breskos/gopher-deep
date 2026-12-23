@@ -43,10 +43,10 @@ func TestLayerNorm(t *testing.T) {
 	rng := rand.New(rand.NewPCG(5, 5))
 	x, gain, shift := random(rng, m*n), random(rng, n), random(rng, n)
 	check(t, "LayerNorm", m*n, [][]float64{x, gain, shift},
-		func(y []float64) { LayerNorm(y, x, gain, shift, n) },
+		func(y []float64) { LayerNorm(y, x, gain, shift, n, 0.01) },
 		func(gy, _ []float64) [][]float64 {
 			gx, gg, gs := zeros(x), zeros(gain), zeros(shift)
-			LayerNormGrad(gx, gg, gs, gy, x, gain, n)
+			LayerNormGrad(gx, gg, gs, gy, x, gain, n, 0.01)
 			return [][]float64{gx, gg, gs}
 		})
 }

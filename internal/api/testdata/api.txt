@@ -44,6 +44,7 @@ grad: func (t *Tape) GroupedConv2D(x, w, b *Var, stride, pad, groups int) *Var
 grad: func (t *Tape) Huber(x, want *Var, delta float64) *Var
 grad: func (t *Tape) LSTM(x, wx, wh, bx, bh *Var) *Var
 grad: func (t *Tape) LayerNorm(x, gain, shift *Var) *Var
+grad: func (t *Tape) LayerNormWith(x, gain, shift *Var, epsilon float64) *Var
 grad: func (t *Tape) LeakyReLU(x *Var, slope float64) *Var
 grad: func (t *Tape) Linear(x, w, b *Var) *Var
 grad: func (t *Tape) Log(x *Var) *Var
@@ -245,6 +246,7 @@ nn: func Dense(outputs int) Layer
 nn: func Distill(teacher *Network, temperature, share float64) Loss
 nn: func Dropout(rate float64) Layer
 nn: func Embedding(entries, size int, opts ...EmbeddingOption) Layer
+nn: func Epsilon(e float64) NormOption
 nn: func Evaluate(ctx context.Context, n *Network, set data.Dataset) (Evaluation, error)
 nn: func FindLearningRate(ctx context.Context, n *Network, train data.Dataset, steps int, cfg FitConfig) (*RateSearch, error)
 nn: func Fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig) (*History, error)
@@ -261,7 +263,7 @@ nn: func IgnorePadding() AttentionOption
 nn: func Inputs(in ...Input) Layer
 nn: func LSTM(hidden int, opts ...RecurrentOption) Layer
 nn: func LastStep() Layer
-nn: func LayerNorm() Layer
+nn: func LayerNorm(opts ...NormOption) Layer
 nn: func LeakyReLU(slope float64) Layer
 nn: func MarkPadding(pad int) EmbeddingOption
 nn: func MaxPool(size int, opts ...ConvOption) Layer
@@ -317,6 +319,7 @@ nn: type: Loss func(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var
 nn: type: Metric struct {; Name string; Higher bool; Value func(out *tensor.Tensor, want data.Batch) (float64, error); }
 nn: type: Network struct {; // contains filtered or unexported fields; }
 nn: type: Node struct {; Op string; In []int; Layer Layer; Dims []int; Args []float64; Values []float32; }
+nn: type: NormOption func(*layerNorm)
 nn: type: Optimizer interface {; Step(key int, params, grads []float32, learningRate float64); }
 nn: type: Predictor struct {; // contains filtered or unexported fields; }
 nn: type: RateSearch struct {; Rates []float64 `json:"rates"`; Losses []float64 `json:"losses"`; Best float64 `json:"best"`; }
@@ -368,6 +371,7 @@ persist: func Checkpoint(path string) nn.Checkpoint
 persist: func LoadModel(path string) (*Model, error)
 persist: func LoadNetwork(path string) (*nn.Network, error)
 persist: func LoadPretrained(path string, n *nn.Network, names func(param string) string) (missing []string, err error)
+persist: func LoadTextEncoder(dir string, cfg TextEncoderConfig) (*nn.Network, error)
 persist: func LoadWeights(path string, n *nn.Network) error
 persist: func ReadModel(r io.ReaderAt, size int64) (*Model, error)
 persist: func ReadNetwork(r io.ReaderAt, size int64) (*nn.Network, error)
@@ -384,6 +388,7 @@ persist: func WriteNetwork(w io.Writer, n *nn.Network) error
 persist: func WriteWeights(w io.Writer, n *nn.Network) error
 persist: type: Model struct {; Network *nn.Network; Version string; Created time.Time; Data string; Metrics map[string]float64; Notes string; Samples []*tensor.Tensor; }
 persist: type: Tensor struct {; Name string; DType string; Shape []int; }
+persist: type: TextEncoderConfig struct {; Steps int; Head []nn.Layer; Labels []string; Dropout float64; Rand *rand.Rand; }
 persist: var: ErrFormat = errors.New("persist: invalid model file")
 persist: var: ErrMismatch = errors.New("persist: weights do not fit the network")
 persist: var: ErrSelfTest = errors.New("persist: the model does not compute what it should")
