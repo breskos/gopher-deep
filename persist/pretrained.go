@@ -2,6 +2,7 @@ package persist
 
 import (
 	"fmt"
+	"io"
 	"slices"
 
 	"github.com/breskos/gopher-deep/internal/safetensors"
@@ -46,6 +47,20 @@ func LoadPretrained(path string, n *nn.Network, names func(param string) string)
 		return nil, formatError(err)
 	}
 	defer func() { _ = f.Close() }()
+	return readPretrained(f, n, names)
+}
+
+// ReadPretrained is LoadPretrained for a file of the given size in r, for
+// example a bytes.Reader over an embedded file.
+func ReadPretrained(r io.ReaderAt, size int64, n *nn.Network, names func(param string) string) (missing []string, err error) {
+	f, err := safetensors.Read(r, size)
+	if err != nil {
+		return nil, formatError(err)
+	}
+	return readPretrained(f, n, names)
+}
+
+func readPretrained(f *safetensors.File, n *nn.Network, names func(string) string) (missing []string, err error) {
 	params := n.Params()
 	loaded := make([][]float32, len(params))
 	for i, p := range params {

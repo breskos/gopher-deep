@@ -1,6 +1,7 @@
 package grad
 
 import (
+	"math"
 	"slices"
 
 	"github.com/breskos/gopher-deep/internal/kernels"
@@ -53,16 +54,17 @@ func (t *Tape) Div(a, b *Var) *Var {
 }
 
 // Scale returns x multiplied by a constant.
-func (t *Tape) Scale(x *Var, factor float32) *Var {
+func (t *Tape) Scale(x *Var, factor float64) *Var {
 	if !t.ready("Scale", x) {
 		return t.failed()
 	}
+	f := float32(factor)
 	y := t.result(x.shape, x)
-	kernels.Axpy(factor, x.data, y.data)
+	kernels.Axpy(f, x.data, y.data)
 	if y.grad == nil {
 		return y
 	}
-	return t.record(y, func() { kernels.Axpy(factor, y.grad, x.grad) })
+	return t.record(y, func() { kernels.Axpy(f, y.grad, x.grad) })
 }
 
 // MatMul returns the matrix product of a [..., m, k] and b. If b is a matrix
@@ -84,6 +86,7 @@ func (t *Tape) MatMul(a, b *Var) *Var {
 		m = len(a.data) / k // one product covers all matrices of a
 	}
 	y := t.result(append(slices.Clone(a.shape[:da-1]), n), a, b)
+	t.work += int64(batch) * int64(m) * int64(k) * int64(n)
 	for i := range batch {
 		kernels.Product(t.run, part(y.data, i, m*n), part(a.data, i, m*k), part(b.data, i, k*n), m, k, n)
 	}
@@ -133,6 +136,7 @@ func (t *Tape) Linear(x, w, b *Var) *Var {
 	if x.grad != nil || w.grad != nil || b != nil && b.grad != nil {
 		y.grad = t.buffer(m * out)
 	}
+	t.work += int64(m) * int64(in) * int64(out)
 	kernels.Linear(t.run, y.data, x.data, w.data, bias, m, in, out)
 	if y.grad == nil {
 		return y
@@ -186,6 +190,75 @@ func (t *Tape) Log(x *Var) *Var { return t.apply("Log", kernels.Log, x) }
 
 // Sqrt returns the square root of x.
 func (t *Tape) Sqrt(x *Var) *Var { return t.apply("Sqrt", kernels.Sqrt, x) }
+
+// Abs returns the absolute value of x.
+func (t *Tape) Abs(x *Var) *Var { return t.apply("Abs", kernels.Abs, x) }
+
+// SiLU returns x·Sigmoid(x), also known as Swish, a smooth variant of ReLU.
+func (t *Tape) SiLU(x *Var) *Var { return t.apply("SiLU", kernels.SiLU, x) }
+
+// LeakyReLU returns x for positive values and slope·x for others, so that
+// negative values still pass on a gradient.
+func (t *Tape) LeakyReLU(x *Var, slope float64) *Var {
+	if !t.ready("LeakyReLU", x) {
+		return t.failed()
+	}
+	y := t.result(x.shape, x)
+	kernels.LeakyReLU(y.data, x.data, float32(slope))
+	if y.grad == nil {
+		return y
+	}
+	return t.record(y, func() { kernels.LeakyReLUGrad(x.grad, y.grad, x.data, float32(slope)) })
+}
+
+// Pow returns x to the power of a constant. For exponents that are not whole
+// numbers, x must not be negative.
+func (t *Tape) Pow(x *Var, exponent float64) *Var {
+	if !t.ready("Pow", x) {
+		return t.failed()
+	}
+	y := t.result(x.shape, x)
+	for i, v := range x.data {
+		y.data[i] = float32(math.Pow(float64(v), exponent))
+	}
+	if y.grad == nil {
+		return y
+	}
+	return t.record(y, func() {
+		if exponent == 0 {
+			return
+		}
+		for i, g := range y.grad {
+			x.grad[i] += g * float32(exponent*math.Pow(float64(x.data[i]), exponent-1))
+		}
+	})
+}
+
+// Clamp limits every value to the range from low to high. Values outside pass
+// on no gradient.
+func (t *Tape) Clamp(x *Var, low, high float64) *Var {
+	if !t.ready("Clamp", x) {
+		return t.failed()
+	}
+	lo, hi := float32(low), float32(high)
+	if !(lo <= hi) {
+		return t.fail("Clamp", ErrValue, "range from %v to %v", low, high)
+	}
+	y := t.result(x.shape, x)
+	for i, v := range x.data {
+		y.data[i] = min(max(v, lo), hi)
+	}
+	if y.grad == nil {
+		return y
+	}
+	return t.record(y, func() {
+		for i, v := range x.data {
+			if v >= lo && v <= hi {
+				x.grad[i] += y.grad[i]
+			}
+		}
+	})
+}
 
 // Reshape returns x with a new shape and the same number of values. One
 // dimension may be -1; it is computed from the others. No data is copied.
@@ -257,13 +330,13 @@ func (t *Tape) Dropout(x *Var, rate float64) *Var {
 	if !(rate >= 0 && rate < 1) {
 		return t.fail("Dropout", ErrValue, "rate must be in [0, 1), got %v", rate)
 	}
-	if t.rng == nil || rate == 0 {
+	if t.drop == nil || rate == 0 {
 		return x
 	}
 	mask := t.result(x.shape)
 	keep := float32(1 / (1 - rate))
 	for i := range mask.data {
-		if t.rng.Float64() >= rate {
+		if t.drop.Float64() >= rate {
 			mask.data[i] = keep
 		}
 	}

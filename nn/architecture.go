@@ -1,6 +1,7 @@
 package nn
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,6 +30,14 @@ type spec struct {
 	Mean      []float32 `json:"mean,omitempty"`
 	Deviation []float32 `json:"deviation,omitempty"`
 	Layers    []spec    `json:"layers,omitempty"`
+
+	Groups        int   `json:"groups,omitempty"`
+	Bidirectional bool  `json:"bidirectional,omitempty"`
+	Padding       bool  `json:"padding,omitempty"`
+	Rotary        bool  `json:"rotary,omitempty"`
+	From          int   `json:"from,omitempty"`
+	To            int   `json:"to,omitempty"`
+	Shape         []int `json:"shape,omitempty"`
 }
 
 // specifier is implemented by all built-in layers.
@@ -71,9 +80,12 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 	}
 	out := make([]Layer, len(specs))
 	for i, s := range specs {
-		inner, err := layersFrom(s.Layers, depth+1)
-		if err != nil {
-			return nil, err
+		var inner []Layer
+		if s.Type != "inputs" {
+			var err error
+			if inner, err = layersFrom(s.Layers, depth+1); err != nil {
+				return nil, err
+			}
 		}
 		switch s.Type {
 		case "dense":
@@ -93,19 +105,24 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 			if s.NoBias {
 				opts = append(opts, NoBias())
 			}
+			if s.Groups != 0 {
+				opts = append(opts, Groups(s.Groups))
+			}
 			if s.Type == "conv1d" {
 				out[i] = Conv1D(s.Size, s.Kernel, opts...)
 			} else {
 				out[i] = Conv(s.Size, s.Kernel, opts...)
 			}
-		case "maxpool":
+		case "maxpool", "avgpool":
 			opts := []ConvOption{Padding(s.Pad)}
 			if s.Stride != 0 {
 				opts = append(opts, Stride(s.Stride))
 			}
-			out[i] = MaxPool(s.Size, opts...)
-		case "avgpool":
-			out[i] = AvgPool(s.Size)
+			if s.Type == "maxpool" {
+				out[i] = MaxPool(s.Size, opts...)
+			} else {
+				out[i] = AvgPool(s.Size, opts...)
+			}
 		case "globalavgpool":
 			out[i] = GlobalAvgPool()
 		case "normalize":
@@ -113,17 +130,57 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 		case "batchnorm":
 			out[i] = BatchNorm()
 		case "embedding":
-			out[i] = Embedding(s.Entries, s.Size)
-		case "gru":
-			out[i] = GRU(s.Size)
-		case "lstm":
-			out[i] = LSTM(s.Size)
-		case "attention":
-			var opts []AttentionOption
-			if s.Causal {
-				opts = append(opts, Causal())
+			out[i] = &embedding{entries: s.Entries, size: s.Size, padding: s.Padding, pad: s.Pad}
+		case "gru", "lstm":
+			out[i] = &recurrent{lstm: s.Type == "lstm", hidden: s.Size, both: s.Bidirectional}
+		case "attention", "crossattention":
+			out[i] = &attention{
+				heads: s.Heads, causal: s.Causal, ignorePadding: s.Padding, rotary: s.Rotary,
+				cross: s.Type == "crossattention", source: s.To,
 			}
-			out[i] = Attention(s.Heads, opts...)
+		case "steps":
+			out[i] = Steps(s.From, s.To)
+		case "part":
+			out[i] = Part(s.From, s.To, inner...)
+		case "groupnorm":
+			out[i] = GroupNorm(s.Groups)
+		case "upsample":
+			out[i] = Upsample(s.Size)
+		case "convtranspose":
+			opts := []ConvOption{Stride(s.Stride), Padding(s.Pad)}
+			if s.NoBias {
+				opts = append(opts, NoBias())
+			}
+			out[i] = ConvTranspose(s.Size, s.Kernel, opts...)
+		case "leakyrelu":
+			out[i] = LeakyReLU(s.Rate)
+		case "relu6":
+			out[i] = ReLU6()
+		case "channelslast":
+			out[i] = ChannelsLast()
+		case "silu":
+			out[i] = SiLU()
+		case "meantokens":
+			out[i] = MeanTokens()
+		case "reshape":
+			out[i] = Reshape(s.Shape...)
+		case "parallel":
+			out[i] = Parallel(inner...)
+		case "skip":
+			out[i] = Skip(inner...)
+		case "inputs":
+			inputs := make([]Input, len(s.Layers))
+			for k, l := range s.Layers {
+				if l.Type != "input" {
+					return nil, fmt.Errorf("nn: unknown input type %q", l.Type)
+				}
+				layers, err := layersFrom(l.Layers, depth+1)
+				if err != nil {
+					return nil, err
+				}
+				inputs[k] = Input{Shape: l.Shape, Layers: layers}
+			}
+			out[i] = Inputs(inputs...)
 		case "layernorm":
 			out[i] = LayerNorm()
 		case "positions":
@@ -148,11 +205,11 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 }
 
 type architecture struct {
-	Input     []int     `json:"input"`
-	Mean      []float32 `json:"mean,omitempty"`
-	Deviation []float32 `json:"deviation,omitempty"`
-	Layers    []spec    `json:"layers"`
-	Labels    []string  `json:"labels,omitempty"`
+	Input  []int    `json:"input"`
+	Layers []spec   `json:"layers"`
+	Labels []string `json:"labels,omitempty"`
+
+	Temperature float64 `json:"temperature,omitempty"`
 }
 
 // Architecture returns the layers, input shape and labels as JSON, without the
@@ -166,7 +223,7 @@ func (n *Network) Architecture() ([]byte, error) {
 	if !complete(specs) {
 		return nil, ErrCustomLayer
 	}
-	return json.Marshal(architecture{Input: n.input, Layers: specs, Labels: n.labels})
+	return json.Marshal(architecture{Input: n.input, Layers: specs, Labels: n.labels, Temperature: n.temperature})
 }
 
 // Source returns the saved values of a parameter with the given name and
@@ -178,7 +235,10 @@ type Source func(name string, shape []int) ([]float32, error)
 // so a damaged file cannot make it allocate more than the file contains.
 func Restore(data []byte, source Source) (*Network, error) {
 	var a architecture
-	if err := json.Unmarshal(data, &a); err != nil {
+	// Ignoring settings of newer versions would give wrong predictions.
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&a); err != nil {
 		return nil, fmt.Errorf("nn: architecture: %w", err)
 	}
 	if _, err := tensor.Size(a.Input); err != nil || len(a.Input) == 0 {
@@ -188,5 +248,9 @@ func Restore(data []byte, source Source) (*Network, error) {
 	if err != nil {
 		return nil, err
 	}
-	return build(Config{Input: a.Input, Layers: layers, Labels: a.Labels}, &Builder{source: source})
+	n, err := build(Config{Input: a.Input, Layers: layers, Labels: a.Labels}, &Builder{source: source})
+	if err != nil || a.Temperature == 0 {
+		return n, err
+	}
+	return n, n.SetTemperature(a.Temperature)
 }

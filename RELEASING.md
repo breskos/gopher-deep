@@ -1,0 +1,46 @@
+# Releasing gopher-deep
+
+Every step of a release, in order.
+
+## 1. Before
+
+- The changelog lists every visible change, and the guides describe it.
+- All checks pass on `main`:
+
+  ```
+  gofmt -l .          # prints nothing
+  make vet test race lint
+  GOPHER_DEEP_DATA=$PWD/../gopher-deep-data go test ./internal/usecases
+  ```
+
+## 2. Release pull request
+
+- `CHANGELOG.md`: replace "unreleased" by the date.
+- `ROADMAP.md`: the version is "released".
+- For the first release: remove the status note and "there is no release yet" from the README.
+
+Merge with a merge commit when CI is green.
+
+## 3. Tag
+
+```
+git switch main && git pull
+git tag -a vX.Y.Z -m "vX.Y.Z: <theme>"
+git push origin refs/tags/vX.Y.Z
+```
+
+Published tags are never moved or deleted, because the Go module proxy keeps them forever. A mistake gets a new patch version.
+
+## 4. Publish
+
+```
+GOPROXY=https://proxy.golang.org go list -m github.com/breskos/gopher-deep@vX.Y.Z
+```
+
+Afterwards [pkg.go.dev](https://pkg.go.dev/github.com/breskos/gopher-deep) shows the version. Create the GitHub release from the tag, with the section of the changelog as its text.
+
+## Only once: make the repositories public
+
+1. Make [gopher-deep-data](https://github.com/breskos/gopher-deep-data) public first, because the guides link to it.
+2. Make gopher-deep public. The badges in the README work from then on.
+3. In the settings of gopher-deep, turn on private vulnerability reporting, which [SECURITY.md](SECURITY.md) relies on, and add topics such as `go`, `deep-learning`, `neural-network` and `pure-go`.

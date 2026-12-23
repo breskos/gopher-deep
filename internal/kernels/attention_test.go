@@ -50,3 +50,26 @@ func TestLayerNorm(t *testing.T) {
 			return [][]float64{gx, gg, gs}
 		})
 }
+
+func TestGroupNorm(t *testing.T) {
+	rng := rand.New(rand.NewPCG(12, 1))
+	x, gain, shift := random(rng, 24), random(rng, 4), random(rng, 4)
+	check(t, "GroupNorm", 24, [][]float64{x, gain, shift},
+		func(y []float64) { GroupNorm(y, x, gain, shift, 2) },
+		func(gy, _ []float64) [][]float64 {
+			gx, gg, gs := zeros(x), zeros(gain), zeros(shift)
+			GroupNormGrad(gx, gg, gs, gy, x, gain, 2)
+			return [][]float64{gx, gg, gs}
+		})
+}
+
+func TestRotate(t *testing.T) {
+	x := random(rand.New(rand.NewPCG(13, 1)), 24)
+	check(t, "Rotate", 24, [][]float64{x},
+		func(y []float64) { Rotate(y, x, 8, 2, 5, false) },
+		func(gy, _ []float64) [][]float64 {
+			gx := zeros(x)
+			Rotate(gx, gy, 8, 2, 5, true)
+			return [][]float64{gx}
+		})
+}

@@ -1,6 +1,9 @@
 package nn
 
-import "math"
+import (
+	"fmt"
+	"math"
+)
 
 // Optimizer turns gradients into updates of the parameters.
 //
@@ -10,6 +13,17 @@ type Optimizer interface {
 	// Step updates params in place from the mean gradients of a batch. key
 	// identifies the parameter and is stable across calls.
 	Step(key int, params, grads []float32, learningRate float64)
+}
+
+// StatefulOptimizer is an Optimizer whose state can be saved, which
+// FitConfig.Checkpoint needs. All optimizers of this package implement it.
+type StatefulOptimizer interface {
+	Optimizer
+	// State returns the state under names of its own choice. The slices are not
+	// copies.
+	State() map[string][]float32
+	// SetState replaces the state by one that State has returned.
+	SetState(state map[string][]float32) error
 }
 
 type sgd struct{}
@@ -23,38 +37,108 @@ func (sgd) Step(_ int, params, grads []float32, lr float64) {
 	}
 }
 
+func (sgd) State() map[string][]float32 { return nil }
+
+func (sgd) SetState(state map[string][]float32) error {
+	if len(state) > 0 {
+		return errState
+	}
+	return nil
+}
+
+var errState = fmt.Errorf("nn: the saved state belongs to another optimizer")
+
+// slots holds the state of an optimizer: for every parameter several rows of
+// values, each as long as the parameter or a single number.
+type slots struct {
+	names []string
+	rows  map[string]map[int][]float32
+}
+
+func newSlots(names ...string) slots {
+	s := slots{names: names, rows: map[string]map[int][]float32{}}
+	for _, n := range names {
+		s.rows[n] = map[int][]float32{}
+	}
+	return s
+}
+
+// get returns a row of n values, zeros at first.
+func (s slots) get(name string, key, n int) []float32 {
+	row := s.rows[name][key]
+	if len(row) != n {
+		row = make([]float32, n)
+		s.rows[name][key] = row
+	}
+	return row
+}
+
+func (s slots) State() map[string][]float32 {
+	out := map[string][]float32{}
+	for name, rows := range s.rows {
+		for key, row := range rows {
+			out[fmt.Sprintf("%s.%d", name, key)] = row
+		}
+	}
+	return out
+}
+
+func (s slots) SetState(state map[string][]float32) error {
+	fresh := newSlots(s.names...)
+	for id, row := range state {
+		found := false
+		for _, name := range s.names {
+			var key int
+			if n, err := fmt.Sscanf(id, name+".%d", &key); n == 1 && err == nil && id == fmt.Sprintf("%s.%d", name, key) {
+				fresh.rows[name][key], found = append([]float32(nil), row...), true
+			}
+		}
+		if !found {
+			return errState
+		}
+	}
+	for name := range s.rows {
+		s.rows[name] = fresh.rows[name]
+	}
+	return nil
+}
+
 type momentum struct {
+	slots
 	beta     float32
-	velocity map[int][]float32
+	nesterov bool
 }
 
 // Momentum returns gradient descent with momentum: the update keeps a share
 // beta (typically 0.9) of the previous update, which smooths and speeds up
 // training.
 func Momentum(beta float64) Optimizer {
-	return &momentum{beta: float32(beta), velocity: map[int][]float32{}}
+	return &momentum{slots: newSlots("velocity"), beta: float32(beta)}
+}
+
+// Nesterov returns Momentum that looks ahead: it corrects the step by the
+// change that the momentum is about to make, which often converges a little
+// faster.
+func Nesterov(beta float64) Optimizer {
+	return &momentum{slots: newSlots("velocity"), beta: float32(beta), nesterov: true}
 }
 
 func (m *momentum) Step(key int, params, grads []float32, lr float64) {
-	v := m.velocity[key]
-	if len(v) != len(params) {
-		v = make([]float32, len(params))
-		m.velocity[key] = v
-	}
+	v := m.get("velocity", key, len(params))
 	for i, g := range grads {
-		v[i] = m.beta*v[i] - float32(lr)*g
-		params[i] += v[i]
+		step := float32(lr) * g
+		v[i] = m.beta*v[i] - step
+		if m.nesterov {
+			params[i] += m.beta*v[i] - step
+		} else {
+			params[i] += v[i]
+		}
 	}
-}
-
-type moments struct {
-	m, v  []float32
-	steps int
 }
 
 type adam struct {
+	slots
 	beta1, beta2, eps float64
-	state             map[int]*moments
 }
 
 // Adam returns the Adam optimizer with the given decay rates for the first and
@@ -62,7 +146,7 @@ type adam struct {
 // DefaultAdam uses the common values. Together with FitConfig.WeightDecay it
 // is the optimizer known as AdamW.
 func Adam(beta1, beta2, eps float64) Optimizer {
-	return &adam{beta1: beta1, beta2: beta2, eps: eps, state: map[int]*moments{}}
+	return &adam{slots: newSlots("mean", "square", "steps"), beta1: beta1, beta2: beta2, eps: eps}
 }
 
 // DefaultAdam returns Adam with beta1 = 0.9, beta2 = 0.999 and eps = 1e-8. It
@@ -70,22 +154,55 @@ func Adam(beta1, beta2, eps float64) Optimizer {
 func DefaultAdam() Optimizer { return Adam(0.9, 0.999, 1e-8) }
 
 func (a *adam) Step(key int, params, grads []float32, lr float64) {
-	s := a.state[key]
-	if s == nil || len(s.m) != len(params) {
-		s = &moments{m: make([]float32, len(params)), v: make([]float32, len(params))}
-		a.state[key] = s
-	}
-	s.steps++
-	t := float64(s.steps)
+	n := len(params)
+	steps := a.get("steps", key, 1)
+	steps[0]++
+	t := float64(steps[0])
 	root := math.Sqrt(1 - math.Pow(a.beta2, t))
 	rate := float32(lr * root / (1 - math.Pow(a.beta1, t)))
 	eps := float32(a.eps * root)
 	b1, b2 := float32(a.beta1), float32(a.beta2)
-	m, v := s.m[:len(grads)], s.v[:len(grads)]
+	m, v := a.get("mean", key, n)[:len(grads)], a.get("square", key, n)[:len(grads)]
 	params = params[:len(grads)]
 	for i, g := range grads {
 		m[i] = b1*m[i] + (1-b1)*g
 		v[i] = b2*v[i] + (1-b2)*g*g
 		params[i] -= rate * m[i] / (float32(math.Sqrt(float64(v[i]))) + eps)
+	}
+}
+
+type rmsprop struct {
+	slots
+	decay, eps float32
+}
+
+// RMSprop returns an optimizer that divides every step by a running average of
+// the size of the gradients. decay is typically 0.99, and learning rates
+// around 0.001 work well. It is common for recurrent networks; Adam adds
+// momentum to the same idea.
+func RMSprop(decay float64) Optimizer {
+	return &rmsprop{slots: newSlots("square"), decay: float32(decay), eps: 1e-8}
+}
+
+func (r *rmsprop) Step(key int, params, grads []float32, lr float64) {
+	v := r.get("square", key, len(params))
+	for i, g := range grads {
+		v[i] = r.decay*v[i] + (1-r.decay)*g*g
+		params[i] -= float32(lr) * g / (float32(math.Sqrt(float64(v[i]))) + r.eps)
+	}
+}
+
+type adagrad struct{ slots }
+
+// Adagrad returns an optimizer whose steps shrink for values that have already
+// changed a lot. It suits rare inputs such as the rows of an Embedding.
+// Learning rates around 0.01 work well.
+func Adagrad() Optimizer { return &adagrad{newSlots("square")} }
+
+func (a *adagrad) Step(key int, params, grads []float32, lr float64) {
+	v := a.get("square", key, len(params))
+	for i, g := range grads {
+		v[i] += g * g
+		params[i] -= float32(lr) * g / (float32(math.Sqrt(float64(v[i]))) + 1e-10)
 	}
 }

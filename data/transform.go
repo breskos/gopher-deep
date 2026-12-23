@@ -48,11 +48,24 @@ func (t *transformed) Batch(indices []int) (Batch, error) {
 	return b, nil
 }
 
+type reconstruction struct{ Dataset }
+
+// Reconstruction returns a data set whose targets are the inputs, for
+// autoencoders such as models.Autoencoder. Apply changes only the inputs, so
+// with Noise a network learns to remove it.
+func Reconstruction(set Dataset) Dataset { return reconstruction{set} }
+
+func (r reconstruction) Batch(indices []int) (Batch, error) {
+	b, err := r.Dataset.Batch(indices)
+	return Batch{X: b.X, Y: b.X}, err
+}
+
 // Normalize subtracts mean from every value and divides it by deviation.
-func Normalize(mean, deviation float32) Transform {
+func Normalize(mean, deviation float64) Transform {
+	m, d := float32(mean), float32(deviation)
 	return func(_ *rand.Rand, x *tensor.Tensor) {
 		for i, v := range x.Data() {
-			x.Data()[i] = (v - mean) / deviation
+			x.Data()[i] = (v - m) / d
 		}
 	}
 }
@@ -106,17 +119,20 @@ func Noise(deviation float64) Transform {
 	}
 }
 
-// Load reads all samples of a data set into memory. It speeds up training on
+// InMemory reads all samples of a data set into memory. It speeds up training on
 // data that is read from disk. Call it before Apply, or random changes happen
 // only once.
-func Load(set Dataset) (Dataset, error) {
+func InMemory(set Dataset) (Dataset, error) {
+	if set == nil {
+		return nil, errNoSet
+	}
 	all := make([]int, set.Len())
 	for i := range all {
 		all[i] = i
 	}
 	b, err := set.Batch(all)
 	if err != nil {
-		return nil, fmt.Errorf("data: load: %w", err)
+		return nil, fmt.Errorf("data: read into memory: %w", err)
 	}
 	if b.Y != nil {
 		return Regression(b.X, b.Y)

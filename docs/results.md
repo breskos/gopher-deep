@@ -1,0 +1,44 @@
+# Results on real data
+
+What can you expect from gopher-deep? These are measurements on data that the networks have not seen, compared with a simple method that needs no network. The settings were chosen once and not tuned. Data, sources and licenses are in [gopher-deep-data](https://github.com/breskos/gopher-deep-data).
+
+| Task | Data | Test samples | gopher-deep | Simple method | Worth it? |
+| --- | --- | ---: | ---: | --- | --- |
+| Ants or bees, 244 photos for training | real | 153 | 94.1 % right | 45.8 %, most frequent class of the training data | yes |
+| Movements from smartphone sensors | real | 2,947 | 93.5 % right | 72.7 %, mean and strength of the signals | yes |
+| Rented bikes, three hours ahead | real | 91 days | off by 37 bikes | off by 76, same hour one week before | yes |
+| Positive or negative reviews | real | 593 | 84.1 % right | 81.1 %, counting words | a little |
+| Next character of fairy tales | real | | 56.9 % right | **60.9 %**, counting what follows the last 7 characters | **no** |
+| Digits | generated | 2,000 | 100 % right | 73.0 %, most similar mean image | yes |
+| Machine faults from vibration | generated | 1,000 | 85.3 % right | 46.8 %, mean and strength of the signal | yes |
+
+The ants and bees come from a pretrained ResNet-18 of which only the last layer was trained, see [fine-tuning](finetuning.md). All other networks were trained from scratch, in 1 to 45 seconds on an Apple M4.
+
+## How to read them
+
+- **The calculations are right.** With the same weights, ResNet-18 gives the same probabilities as PyTorch, up to one millionth, see the [comparison](pytorch.md).
+- **Small tests are uncertain.** 94.1 % of the photos are 144 of 153. The true value can be anywhere between 89 % and 97 %. For the reviews it is 81 % to 87 %, so the lead of three points can partly be luck.
+- **Generated data is easy.** The digits and machine faults show that everything works, not how good a network is on yours.
+- **A network is not always the answer.** Half a million characters are not enough for a transformer, and counting is better. Try a simple method first.
+
+## Not shown yet
+
+- Accuracy on a large, well-known benchmark such as CIFAR-10
+- Fine-tuning a real pretrained model with LoRA; it was tested with generated digits only
+- `ResNet34`, `ResNet50` and `MobileNet` with their public weights; the tests check their structure and names
+
+## Speed
+
+Small networks train as fast as in PyTorch on the same CPU or a little faster. Large ones are slower: ResNet-18 takes 13 times as long for a photo, a small transformer 3 times as long to train. For large models, use PyTorch or [GoMLX](https://github.com/gomlx/gomlx). See [performance](performance.md).
+
+## Repeat them
+
+```
+git clone https://github.com/breskos/gopher-deep
+git clone https://github.com/breskos/gopher-deep-data
+(cd gopher-deep-data && ./fetch.sh photos && ./fetch.sh activity) # optional, 155 MB
+cd gopher-deep
+go run ./internal/cmd/usecases -data ../gopher-deep-data
+```
+
+It takes about two minutes and prints the scores next to the simple methods. All seeds are fixed. The code of every task is in [internal/usecases](../internal/usecases).

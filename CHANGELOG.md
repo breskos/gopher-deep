@@ -1,6 +1,105 @@
 # Change Log
 All notable changes to this project will be documented in this file.
 
+## [1.0.0] unreleased
+
+A stable API. See [docs/compatibility.md](docs/compatibility.md) for what is guaranteed.
+
+### Changed
+These changes break programs written for the development versions:
+
+| Before | Now |
+| --- | --- |
+| `data.Load(set)` | `data.InMemory(set)` |
+| `data.LoadMNIST(images, labels)` | `data.MNIST(images, labels)` |
+| `models.LanguageModel(entries, 64, 4, 2)` | `models.LanguageModel(entries, models.TransformerConfig{Width: 64, Heads: 4, Blocks: 2})` |
+| `models.TextTransformer(entries, classes, 64, 4, 2)` | `models.TextTransformer(entries, classes, models.TransformerConfig{...})` |
+| `tape.AvgPool2D(x, size)` | `tape.AvgPool2D(x, size, stride, pad)`, like `MaxPool2D` |
+| `tape.Scale(x, factor)` and `data.Normalize` with `float32` | `float64`, like all other single numbers |
+
+Mistakes that were ignored are now errors:
+- negative, infinite or NaN numbers in `nn.FitConfig`
+- the same label twice in `nn.Config`; `Scores` lost one of them
+- `NoBias` for pooling layers, and `Normalize` with invalid numbers
+- settings in a model file that this version does not know
+
+`Fit`, `Evaluate`, `Generate`, `Split`, `Cut` and `Subset` return an error for a missing network or data set instead of a panic. `grad.Training(nil)` uses a random seed; before, it turned training off.
+
+### Added
+- **`models`:** `TransformerConfig` with defaults and a setting for dropout.
+- **`nn`:** `AvgPool` takes `Stride` and `Padding`; `Predictor.Scores`.
+- **`persist`:** `WriteWeights`, `ReadWeights` and `ReadPretrained` for storage other than files.
+- [docs/results.md](docs/results.md): what to expect on real data, and how to repeat it.
+- Seven use cases on real and generated data, compared with simple methods, in [gopher-deep-data](https://github.com/breskos/gopher-deep-data).
+- Large images are computed faster, and builds with SIMD are 3 to 10 % faster everywhere.
+- Tests that guard the exported names and load model files with every type of layer.
+- Runnable examples for every package, [SECURITY.md](SECURITY.md) and [RELEASING.md](RELEASING.md).
+
+## [0.12.0] unreleased
+
+From experiments to operation. See [docs/experiments.md](docs/experiments.md) and [docs/production.md](docs/production.md).
+
+### Added
+- **`tune`:** `Search` for good settings that stops bad trials early; `Folds`, `CrossValidate` and `CrossPredict`; a log of runs with `Append`, `Runs` and `Compare`; `WriteTensorBoard`.
+- **`serve`:** `Handler` answers predictions over HTTP, `Batcher` computes requests together, `Drift` warns when the inputs change. New example `server`.
+- **`onnx`:** `Save` and `Write` export networks with all built-in layers.
+- **`diagnose`:** `Profile` measures time, multiply-adds and memory of every layer.
+- **`nn`:** `Network.Prune` with `FitConfig.KeepZeros`, and `Distill` for small networks that learn from large ones.
+- **`grad`:** `Tape.Work` counts multiply-adds.
+
+## [0.11.0] unreleased
+
+Why a network decides as it does, and how far to trust it. See [docs/explain.md](docs/explain.md) and [docs/evaluation.md](docs/evaluation.md).
+
+### Added
+- **`explain`:** `Saliency`, `IntegratedGradients`, `GradCAM`, `Occlusion`, `Permutation` and `Attention`; `Overlay` draws the result on the image.
+- **`explain`:** `Features` reads the output of a layer; `PCA`, `TSNE` and `WriteMap` draw a map of the samples; `Index` finds similar ones.
+- **`evaluation`:** `Calibration`, `Temperature`, `BestThreshold`, `Uncertainty` and `Suspects` for labels that are probably wrong.
+- **`nn`:** `Network.SetTemperature`, saved with the network.
+- **`data`:** `Analyze` finds missing, extreme and constant values, rare classes, copies and contradictory labels.
+- **`grad`:** `Tape.Track` for gradients of the input, `FixedParams` and `ActiveDropout`.
+
+## [0.10.0] unreleased
+
+Data from more sources, several inputs and outputs. See [docs/data.md](docs/data.md).
+
+### Added
+- **`data`:** the transforms `Crop`, `Rotate`, `Light` and `Color`; `MixUp` and `CutMix`.
+- **`data`:** `OpenCSV` for files of any size, `Func` for sources of your own, `Parallel` for reading with several goroutines.
+- **`data`:** `Moments` computes mean and deviation for `nn.Normalize`, which now also works for sequences.
+- **`data`, `nn`:** `Join` and `Inputs` for networks with several inputs, `Heads` for several tasks at once.
+
+## [0.9.0] unreleased
+
+More layers, better transformers and new architectures.
+
+### Added
+- **`nn`:** layers `GroupNorm`, `ConvTranspose`, `Upsample`, `LeakyReLU`, `SiLU`, `ReLU6`, `Reshape`, `ChannelsLast`, `Parallel` and `Skip`; `Groups` for `Conv`; `Bidirectional` for `GRU` and `LSTM`.
+- **`nn`:** `CrossAttention`, `Part` and `Steps` for networks that turn one sequence into another; `Rotary` and `IgnorePadding` for `Attention`; `MarkPadding` for `Embedding`; `MeanTokens`.
+- **`nn`:** `Stepper` runs a network step by step and remembers what it needs, for text generation and live data.
+- **`models`:** `ResNet34`, `ResNet50` and `MobileNet` with names for public weights, `UNet`, `Autoencoder`, `Translator` with `Translate`, and `MaskedLanguageModel`.
+- **`models`:** `TopK`, `TopP`, `Stop` and `Never` for `Generate`.
+- **`data`:** the tokenizer `Subwords`, learned from your texts; `ReadTokenizer` for WordPiece and byte-level BPE from the Hugging Face hub; `Vocabulary.WithSpecial`, `Token` and `Padding`; the data sets `Pairs`, `MaskedTokens` and `Reconstruction`.
+- **`grad`:** `AttentionWith`, `WatchAttention`, `Rotary`, `GroupNorm`, `GroupedConv2D`, `ConvTranspose2D`, `Upsample2D` and `ReverseSteps`.
+
+### Changed
+- **`models`:** `Generate` remembers earlier tokens and is many times faster. When the input is full, it forgets the oldest quarter instead of one token, so long texts differ from before.
+- **`models`:** `TextTransformer` leaves out the padding. Saved models are not affected.
+
+## [0.8.0] unreleased
+
+Evaluation and diagnosis. See [docs/evaluation.md](docs/evaluation.md) and [docs/diagnose.md](docs/diagnose.md).
+
+### Added
+- **`evaluation`:** new package with confusion matrix, precision, recall, F1, AUC, top-k and more for classes, values and several labels per sample; the worst samples and the most frequent mistakes.
+- **`diagnose`:** new package that inspects every layer, finds the origin of NaN values, dead units, vanishing gradients and overfitting, and writes a report as one HTML file.
+- **`nn`:** `FitConfig.Metrics` and `Monitor` for metrics during training, `Progress`, `OnStep`, `Accumulate`, `Average` and `Prefetch`.
+- **`nn`:** `FitConfig.Checkpoint` continues a training after an interruption with the same result, bit for bit; `persist.Checkpoint` stores it in a file.
+- **`nn`:** losses `CrossEntropyWith` (class weights and label smoothing), `BinaryCrossEntropy`, `MeanAbsoluteError` and `Huber`; optimizers `Nesterov`, `RMSprop` and `Adagrad`; `OneCycle` and `FindLearningRate`.
+- **`nn`:** `Network.Layers`, `Network.Trace` and `Outputs`.
+- **`data`:** `ClassWeights`, `Balance` and `SampleClasses` for rare classes.
+- **`grad`:** `Concat`, `Slice`, `Transpose`, `MaxLast`, `Abs`, `Pow`, `Clamp`, `LeakyReLU`, `SiLU`, `SoftCrossEntropy`, `BinaryCrossEntropy` and `Huber`.
+
 ## [0.7.0] unreleased
 
 Small devices. See [docs/small-devices.md](docs/small-devices.md).

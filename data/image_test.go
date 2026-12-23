@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -52,7 +53,7 @@ func TestImageFolder(t *testing.T) {
 	if set.Len() != 2 || !slices.Equal(labels, []string{"blue", "red"}) {
 		t.Fatalf("%d images, labels %v", set.Len(), labels)
 	}
-	memory, err := Load(set)
+	memory, err := InMemory(set)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +75,7 @@ func TestImageFolder(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "red", "a.png"), []byte("broken"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load(set); err == nil {
+	if _, err := InMemory(set); err == nil {
 		t.Error("broken image: no error")
 	}
 	if _, _, err := ImageFolder(t.TempDir(), size); !errors.Is(err, ErrData) {
@@ -116,7 +117,7 @@ func TestFromImage(t *testing.T) {
 	}
 }
 
-func TestLoadMNIST(t *testing.T) {
+func TestMNIST(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name string, b []byte) string {
 		path := filepath.Join(dir, name)
@@ -135,7 +136,7 @@ func TestLoadMNIST(t *testing.T) {
 	images := []byte{0, 0, 8, 3, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 2, 0, 255, 51, 0}
 	good := write("images.gz", images)
 	labels := write("labels", []byte{0, 0, 8, 1, 0, 0, 0, 2, 7, 3})
-	set, err := LoadMNIST(good, labels)
+	set, err := MNIST(good, labels)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,11 +155,11 @@ func TestLoadMNIST(t *testing.T) {
 		"missing":     filepath.Join(dir, "none"),
 		"other count": write("g", []byte{0, 0, 8, 3, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 5}),
 	} {
-		if _, err := LoadMNIST(path, labels); err == nil {
+		if _, err := MNIST(path, labels); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 	}
-	if _, err := LoadMNIST(good, good); err == nil {
+	if _, err := MNIST(good, good); err == nil {
 		t.Error("images as labels: no error")
 	}
 }
@@ -204,7 +205,7 @@ func TestTransforms(t *testing.T) {
 		t.Error("missing sample: no error")
 	}
 	r, _ := Regression(rows(t, 2, 1), rows(t, 2, 1))
-	if l, err := Load(r); err != nil || l.Len() != 2 {
+	if l, err := InMemory(r); err != nil || l.Len() != 2 {
 		t.Errorf("Load: %v", err)
 	}
 }
@@ -234,5 +235,41 @@ func TestCrop(t *testing.T) {
 				t.Errorf("%d×%d: pixel %d is %v, want %v", tc.w, tc.h, i, 255*v, tc.want[i])
 			}
 		}
+	}
+}
+
+// BenchmarkParallel reads 64 photos of 640×480 pixels per operation.
+func BenchmarkParallel(b *testing.B) {
+	dir := b.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "a"), 0o700); err != nil {
+		b.Fatal(err)
+	}
+	img := image.NewRGBA(image.Rect(0, 0, 640, 480))
+	for i := range img.Pix {
+		img.Pix[i] = uint8(i * i / 1000)
+	}
+	indices := make([]int, 64)
+	for i := range indices {
+		indices[i] = i
+		f, err := os.Create(filepath.Join(dir, "a", fmt.Sprintf("%d.png", i)))
+		if err != nil {
+			b.Fatal(err)
+		}
+		if err := errors.Join(png.Encode(f, img), f.Close()); err != nil {
+			b.Fatal(err)
+		}
+	}
+	set, _, err := ImageFolder(dir, ImageSize{Width: 64, Height: 64})
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, workers := range []int{1, 4, 8} {
+		b.Run(fmt.Sprint(workers), func(b *testing.B) {
+			for range b.N {
+				if _, err := Parallel(set, workers).Batch(indices); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }

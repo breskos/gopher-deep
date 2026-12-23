@@ -95,6 +95,7 @@ func TestPyTorch(t *testing.T) {
 		"conv_stride":        {nn.Conv(4, 5, nn.Stride(2), nn.Padding(1), nn.NoBias())},
 		"maxpool":            {nn.MaxPool(3, nn.Stride(2), nn.Padding(1))},
 		"avgpool":            {nn.AvgPool(2)},
+		"avgpool_stride":     {nn.AvgPool(3, nn.Stride(2), nn.Padding(1))},
 		"globalavgpool":      {nn.GlobalAvgPool()},
 		"batchnorm":          {nn.BatchNorm()},
 		"batchnorm_predict":  {nn.BatchNorm()},
@@ -104,6 +105,14 @@ func TestPyTorch(t *testing.T) {
 		"embedding":          {nn.Embedding(7, 4), nn.Positions()},
 		"layernorm":          {nn.LayerNorm()},
 		"transformer":        {TransformerBlock(8, 2, 0)},
+		"silu":               {nn.Dense(4), nn.SiLU()},
+		"leakyrelu":          {nn.Dense(4), nn.LeakyReLU(0.1)},
+		"groupnorm":          {nn.GroupNorm(2)},
+		"conv_groups":        {nn.Conv(6, 3, nn.Stride(2), nn.Groups(2))},
+		"convtranspose":      {nn.ConvTranspose(4, 4, nn.Stride(2))},
+		"upsample":           {nn.Upsample(2)},
+		"gru_both":           {nn.GRU(5, nn.Bidirectional())},
+		"lstm_both":          {nn.LSTM(5, nn.Bidirectional())},
 		"transformer_causal": {TransformerBlock(8, 2, 0, nn.Causal())},
 	} {
 		t.Run(name, func(t *testing.T) {

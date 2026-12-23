@@ -43,10 +43,10 @@ func load(dir string) (train, test data.Dataset, err error) {
 		return train, test, err
 	}
 	file := func(name string) string { return filepath.Join(dir, name) }
-	if train, err = data.LoadMNIST(file("train-images-idx3-ubyte.gz"), file("train-labels-idx1-ubyte.gz")); err != nil {
+	if train, err = data.MNIST(file("train-images-idx3-ubyte.gz"), file("train-labels-idx1-ubyte.gz")); err != nil {
 		return nil, nil, err
 	}
-	test, err = data.LoadMNIST(file("t10k-images-idx3-ubyte.gz"), file("t10k-labels-idx1-ubyte.gz"))
+	test, err = data.MNIST(file("t10k-images-idx3-ubyte.gz"), file("t10k-labels-idx1-ubyte.gz"))
 	return train, test, err
 }
 

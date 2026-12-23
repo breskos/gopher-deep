@@ -64,6 +64,14 @@ Teaches a pretrained ResNet-18 to tell your own classes of photos apart. It need
 go run ./examples/photos -weights model.safetensors -data pets unknown.jpg
 ```
 
+## Server
+
+Answers predictions over HTTP, with counters and a warning if the inputs change. See [docs/production.md](../docs/production.md).
+
+```
+go run ./examples/server
+```
+
 ## Embedded
 
 One program that contains a trained network of 54 KB. It also runs on ARM boards or as WebAssembly. See [docs/small-devices.md](../docs/small-devices.md).

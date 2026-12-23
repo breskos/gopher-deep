@@ -96,11 +96,13 @@ const (
 	Log
 	Sqrt
 	GELU
+	SiLU
+	Abs
 )
 
 // Work returns the approximate cost of f in multiply-adds.
 func (f Func) Work() int {
-	if f == ReLU || f == Sqrt {
+	if f == ReLU || f == Sqrt || f == Abs {
 		return 1
 	}
 	return 30
@@ -137,6 +139,14 @@ func Apply[T Float](f Func, y, x []T) {
 	case GELU:
 		for i, v := range x {
 			y[i] = T(float64(v) * normal(float64(v)))
+		}
+	case SiLU:
+		for i, v := range x {
+			y[i] = v * T(1/(1+math.Exp(-float64(v))))
+		}
+	case Abs:
+		for i, v := range x {
+			y[i] = max(v, -v)
 		}
 	}
 }
@@ -181,6 +191,37 @@ func ApplyGrad[T Float](f Func, gx, gy, x, y []T) {
 			}
 			gx[i] += g * T(p+v*math.Exp(-v*v/2)/math.Sqrt(2*math.Pi))
 		}
+	case SiLU:
+		for i, g := range gy {
+			p := 1 / (1 + math.Exp(-float64(x[i])))
+			gx[i] += g * T(p+float64(x[i])*p*(1-p))
+		}
+	case Abs:
+		for i, g := range gy {
+			switch {
+			case x[i] > 0:
+				gx[i] += g
+			case x[i] < 0:
+				gx[i] -= g
+			}
+		}
+	}
+}
+
+// LeakyReLU computes y = x for positive values and slope·x for others.
+func LeakyReLU[T Float](y, x []T, slope T) {
+	for i, v := range x {
+		y[i] = max(v, 0) + slope*min(v, 0)
+	}
+}
+
+// LeakyReLUGrad adds the gradient of LeakyReLU to gx.
+func LeakyReLUGrad[T Float](gx, gy, x []T, slope T) {
+	for i, g := range gy {
+		if x[i] <= 0 {
+			g *= slope
+		}
+		gx[i] += g
 	}
 }
 

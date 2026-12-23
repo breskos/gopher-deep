@@ -66,3 +66,57 @@ func TextCNN(entries, classes int) []nn.Layer {
 		nn.Dense(classes),
 	}
 }
+
+// UNet returns a network that assigns one of the classes to every pixel of an
+// image. It shrinks the image levels times by half to recognize large shapes,
+// enlarges it again and carries the details around, which draws it as a U.
+// Width and height must be multiples of 2^levels. width is the number of
+// channels at full size; 16 and 2 or 3 levels are a good start.
+//
+// The output has the shape [height, width, classes]. A sample of
+// data.Classification needs one class per pixel, row by row.
+func UNet(classes, width, levels int) []nn.Layer {
+	return []nn.Layer{unet(width, levels), nn.Conv(classes, 1), nn.ChannelsLast()}
+}
+
+func unet(width, levels int) nn.Layer {
+	if levels <= 0 {
+		return convTwice(width)
+	}
+	return nn.Sequential(
+		convTwice(width),
+		nn.Skip(nn.MaxPool(2), unet(2*width, levels-1), nn.ConvTranspose(width, 2, nn.Stride(2))),
+		convTwice(width),
+	)
+}
+
+func convTwice(width int) nn.Layer {
+	return nn.Sequential(
+		nn.Conv(width, 3, nn.NoBias()), nn.BatchNorm(), nn.ReLU(),
+		nn.Conv(width, 3, nn.NoBias()), nn.BatchNorm(), nn.ReLU(),
+	)
+}
+
+// AutoencoderCode is the name of the layer of Autoencoder that returns the
+// code.
+const AutoencoderCode = "5"
+
+// Autoencoder returns a network that squeezes an image of the shape input into
+// a code of a few values and draws it again from them. Train it with
+// data.Reconstruction, without any labels. The code, the output of the layer
+// AutoencoderCode, holds what matters about an image, and images that the
+// network draws badly are unusual. Width and height must be multiples of 4.
+func Autoencoder(input []int, code int) []nn.Layer {
+	if len(input) != 3 {
+		input = []int{1, 0, 0} // nn.New reports the shape
+	}
+	c, h, w := input[0], input[1]/4, input[2]/4
+	return []nn.Layer{
+		nn.Conv(16, 3, nn.Stride(2)), nn.ReLU(),
+		nn.Conv(32, 3, nn.Stride(2)), nn.ReLU(),
+		nn.Flatten(), nn.Dense(code),
+		nn.Dense(32 * h * w), nn.ReLU(), nn.Reshape(32, h, w),
+		nn.ConvTranspose(16, 4, nn.Stride(2)), nn.ReLU(),
+		nn.ConvTranspose(c, 4, nn.Stride(2)),
+	}
+}

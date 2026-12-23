@@ -1,11 +1,14 @@
 package models
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
 	"math/rand/v2"
+	"slices"
 
+	"github.com/breskos/gopher-deep/data"
 	"github.com/breskos/gopher-deep/nn"
 	"github.com/breskos/gopher-deep/tensor"
 )
@@ -21,26 +24,144 @@ func TransformerBlock(width, heads int, dropout float64, opts ...nn.AttentionOpt
 	)
 }
 
-// TextTransformer returns a small transformer encoder that classifies texts of
-// token numbers. entries is the size of the vocabulary; width must be a
-// multiple of heads. Without pretrained weights it needs more data than TextCNN.
-func TextTransformer(entries, classes, width, heads, blocks int) []nn.Layer {
-	layers := []nn.Layer{nn.Embedding(entries, width), nn.Positions()}
-	for range blocks {
-		layers = append(layers, TransformerBlock(width, heads, 0.1))
+// TransformerConfig sets the size of a transformer. The zero value of every
+// field selects its default.
+type TransformerConfig struct {
+	// Width is the number of values per step, a multiple of Heads. Default 64.
+	Width int
+	// Heads is the number of independent parts of the attention. Default 4.
+	Heads int
+	// Blocks is the number of transformer blocks. Default 2.
+	Blocks int
+	// Dropout is the share of values that is dropped in training. Default 0.1;
+	// a negative value turns it off.
+	Dropout float64
+	// Rotary tells the network the order of the steps by turning values instead
+	// of adding trained Positions, see nn.Rotary.
+	Rotary bool
+	// Padding is the number of the token that fills up short texts, see
+	// data.Vocabulary.Padding. The networks for whole texts leave it out.
+	Padding int
+}
+
+func (c TransformerConfig) defaults() TransformerConfig {
+	c.Width, c.Heads, c.Blocks = cmp.Or(c.Width, 64), cmp.Or(c.Heads, 4), cmp.Or(c.Blocks, 2)
+	c.Dropout = max(cmp.Or(c.Dropout, 0.1), 0)
+	return c
+}
+
+// layers returns an embedding, positions and the blocks. If causal is false,
+// the blocks see all steps but the padding.
+func (c TransformerConfig) layers(entries int, causal bool) []nn.Layer {
+	c = c.defaults()
+	embedding, opts := nn.Embedding(entries, c.Width), []nn.AttentionOption{nn.Causal()}
+	if !causal {
+		embedding, opts = nn.Embedding(entries, c.Width, nn.MarkPadding(c.Padding)), []nn.AttentionOption{nn.IgnorePadding()}
 	}
-	return append(layers, nn.LayerNorm(), nn.MeanSteps(), nn.Dense(classes))
+	layers := []nn.Layer{embedding}
+	if c.Rotary {
+		opts = append(opts, nn.Rotary())
+	} else {
+		layers = append(layers, nn.Positions())
+	}
+	for range c.Blocks {
+		layers = append(layers, TransformerBlock(c.Width, c.Heads, c.Dropout, opts...))
+	}
+	return append(layers, nn.LayerNorm())
+}
+
+// TextTransformer returns a small transformer encoder that classifies texts of
+// token numbers. entries is the size of the vocabulary. Without pretrained
+// weights it needs more data than TextCNN; see MaskedLanguageModel for a way to
+// get them from texts without labels.
+func TextTransformer(entries, classes int, cfg TransformerConfig) []nn.Layer {
+	return append(cfg.layers(entries, false), nn.MeanTokens(), nn.Dense(classes))
+}
+
+// MaskedLanguageModel returns a transformer that fills gaps in texts, as BERT
+// does. Train it with data.MaskedTokens on many texts, save it, and continue
+// with a TextTransformer of the same size: persist.LoadPretrained with nil as
+// names takes over everything but the last layer.
+func MaskedLanguageModel(entries int, cfg TransformerConfig) []nn.Layer {
+	return append(cfg.layers(entries, false), nn.Dense(entries))
+}
+
+// Translator returns a transformer that turns one sequence of tokens into
+// another: an encoder reads source tokens, a decoder writes target tokens and
+// looks at the result of the encoder. Its input has source+target steps, as
+// data.Pairs creates them; both sides share a vocabulary of entries tokens.
+// Translate runs it.
+func Translator(entries, source, target int, cfg TransformerConfig) []nn.Layer {
+	cfg = cfg.defaults()
+	drop := func() nn.Layer { return nn.Dropout(cfg.Dropout) }
+	see, look := []nn.AttentionOption{nn.IgnorePadding()}, []nn.AttentionOption{nn.Causal()}
+	layers := []nn.Layer{nn.Embedding(entries, cfg.Width, nn.MarkPadding(cfg.Padding))}
+	if cfg.Rotary {
+		see, look = append(see, nn.Rotary()), append(look, nn.Rotary())
+	} else {
+		layers = append(layers, nn.Positions())
+	}
+	encoder := make([]nn.Layer, 0, cfg.Blocks+1)
+	for range cfg.Blocks {
+		encoder = append(encoder, TransformerBlock(cfg.Width, cfg.Heads, cfg.Dropout, see...))
+	}
+	layers = append(layers, nn.Part(0, source, append(encoder, nn.LayerNorm())...))
+	for range cfg.Blocks {
+		layers = append(layers,
+			nn.Part(source, source+target, nn.Residual(nn.LayerNorm(), nn.Attention(cfg.Heads, look...), drop())),
+			nn.Residual(nn.LayerNorm(), nn.CrossAttention(cfg.Heads, source, nn.IgnorePadding()), drop()),
+			nn.Part(source, source+target, nn.Residual(nn.LayerNorm(), nn.Dense(4*cfg.Width), nn.GELU(), nn.Dense(cfg.Width), drop())),
+		)
+	}
+	return append(layers, nn.Steps(source, source+target), nn.LayerNorm(), nn.Dense(entries))
+}
+
+// Translate runs a network made of the layers of Translator for one source and
+// returns the most likely target without start and end. start and end are the
+// tokens used in data.Pairs.
+func Translate(net *nn.Network, source []int, start, end int) ([]int, error) {
+	if net == nil {
+		return nil, errors.New("models: Translate needs a network, not nil")
+	}
+	in, out := net.Input(), net.Output()
+	if len(in) != 1 || len(out) != 2 || out[0] >= in[0] {
+		return nil, fmt.Errorf("models: Translate needs a translator, not a network from %v to %v", in, out)
+	}
+	target, entries := out[0], out[1]
+	from := in[0] - target
+	x, err := tensor.New(in...)
+	if err != nil {
+		return nil, err
+	}
+	source = source[:min(len(source), from)]
+	for i, token := range source {
+		x.Data()[from-len(source)+i] = float32(token)
+	}
+	x.Data()[from] = float32(start)
+	p := net.NewPredictor()
+	var tokens []int
+	for i := range target {
+		y, err := p.Predict(x)
+		if err != nil {
+			return nil, err
+		}
+		token := nn.ArgMax(y[i*entries : (i+1)*entries])
+		if token == end {
+			break
+		}
+		tokens = append(tokens, token)
+		if i+1 < target {
+			x.Data()[from+i+1] = float32(token)
+		}
+	}
+	return tokens, nil
 }
 
 // LanguageModel returns a small transformer that predicts the next token after
 // every step. Train it with data.NextTokens and write texts with Generate.
-// width must be a multiple of heads.
-func LanguageModel(entries, width, heads, blocks int) []nn.Layer {
-	layers := []nn.Layer{nn.Embedding(entries, width), nn.Positions()}
-	for range blocks {
-		layers = append(layers, TransformerBlock(width, heads, 0.1, nn.Causal()))
-	}
-	return append(layers, nn.LayerNorm(), nn.Dense(entries))
+// entries is the size of the vocabulary.
+func LanguageModel(entries int, cfg TransformerConfig) []nn.Layer {
+	return append(cfg.layers(entries, true), nn.Dense(entries))
 }
 
 // GenerateConfig controls Generate.
@@ -51,6 +172,19 @@ type GenerateConfig struct {
 	// token always wins, 1 follows the probabilities of the network. Default
 	// 0.8.
 	Temperature float64
+	// TopK considers only the most likely tokens, for example 40. Zero
+	// considers all.
+	TopK int
+	// TopP considers only the most likely tokens that together reach this
+	// probability, for example 0.9. Zero considers all.
+	TopP float64
+	// Stop ends the text when one of these tokens is chosen. The token is not
+	// part of the result.
+	Stop []int
+	// Never lists tokens that are not generated. Nil excludes 0 and 1, which stand
+	// for padding and unknown tokens in a data.Vocabulary. With a tokenizer from
+	// data.ReadTokenizer, use an empty list or its special tokens.
+	Never []int
 	// Rand is the source of the choices. Nil uses a randomly seeded source.
 	Rand *rand.Rand
 	// OnToken is called with every new token. Returning false stops.
@@ -58,15 +192,25 @@ type GenerateConfig struct {
 }
 
 // Generate continues prompt with a network made of the layers of
-// LanguageModel and returns only the new tokens. Tokens 0 and 1, which stand
-// for padding and unknown tokens in a data.Vocabulary, are never generated.
+// LanguageModel, or any other whose output for every step is the next token, and
+// returns only the new tokens.
+//
+// The network remembers the earlier tokens, see nn.Stepper, so a new one costs
+// little. When it has read as many tokens as its input has steps, it forgets the
+// oldest quarter.
 func Generate(net *nn.Network, prompt []int, cfg GenerateConfig) ([]int, error) {
+	if net == nil {
+		return nil, errors.New("models: Generate needs a network, not nil")
+	}
 	in, out := net.Input(), net.Output()
 	if len(in) != 1 || len(out) != 2 || out[0] != in[0] || out[1] < 3 {
 		return nil, fmt.Errorf("models: Generate needs a language model, not a network from %v to %v", in, out)
 	}
 	if len(prompt) == 0 {
 		return nil, errors.New("models: Generate needs a prompt of at least one token")
+	}
+	if cfg.TopK < 0 || !(cfg.TopP >= 0 && cfg.TopP <= 1) {
+		return nil, fmt.Errorf("models: invalid TopK %d or TopP %v", cfg.TopK, cfg.TopP)
 	}
 	if cfg.Tokens <= 0 {
 		cfg.Tokens = 100
@@ -77,15 +221,67 @@ func Generate(net *nn.Network, prompt []int, cfg GenerateConfig) ([]int, error) 
 	if cfg.Rand == nil {
 		cfg.Rand = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
 	}
-	steps, entries := in[0], out[1]
+	if cfg.Never == nil {
+		cfg.Never = []int{data.PadToken, data.UnknownToken}
+	}
+	next, err := reader(net, in[0], out[1])
+	if err != nil {
+		return nil, err
+	}
+	text := slices.Clone(prompt)
+	c := chooser{cfg: cfg, options: make([]option, 0, out[1])}
+	for range cfg.Tokens {
+		scores, err := next(text)
+		if err != nil {
+			return nil, err
+		}
+		token, err := c.choose(scores)
+		if err != nil {
+			return nil, err
+		}
+		if slices.Contains(cfg.Stop, token) {
+			break
+		}
+		text = append(text, token)
+		if cfg.OnToken != nil && !cfg.OnToken(token) {
+			break
+		}
+	}
+	return text[len(prompt):], nil
+}
+
+// reader returns a function that computes the scores for the token after a
+// text, which grows from call to call.
+func reader(net *nn.Network, steps, entries int) (func(text []int) ([]float32, error), error) {
+	s, err := net.NewStepper()
+	if err == nil {
+		read := 0 // tokens of the text
+		return func(text []int) (y []float32, err error) {
+			if read == 0 {
+				read = max(0, len(text)-steps)
+			}
+			for ; read < len(text); read++ {
+				if s.Len() == steps {
+					s.Reset()
+					read -= steps - max(steps/4, 1)
+				}
+				if y, err = s.Step(float32(text[read])); err != nil {
+					return nil, err
+				}
+			}
+			return y, nil
+		}, nil
+	}
+	if !errors.Is(err, nn.ErrNoStepper) {
+		return nil, err
+	}
+	// Networks with other layers compute all steps again for every token.
 	x, err := tensor.New(steps)
 	if err != nil {
 		return nil, err
 	}
 	p := net.NewPredictor()
-	text := append([]int(nil), prompt...)
-	weights := make([]float64, entries)
-	for range cfg.Tokens {
+	return func(text []int) ([]float32, error) {
 		// A step does not see later ones, so a short text can stand at the
 		// start of the input.
 		seen := text[max(0, len(text)-steps):]
@@ -97,36 +293,65 @@ func Generate(net *nn.Network, prompt []int, cfg GenerateConfig) ([]int, error) 
 		if err != nil {
 			return nil, err
 		}
-		token := choose(y[(len(seen)-1)*entries:len(seen)*entries], weights, cfg)
-		text = append(text, token)
-		if cfg.OnToken != nil && !cfg.OnToken(token) {
-			break
-		}
-	}
-	return text[len(prompt):], nil
+		return y[(len(seen)-1)*entries : len(seen)*entries], nil
+	}, nil
 }
 
-// choose draws a token from the scores of the network.
-func choose(scores []float32, weights []float64, cfg GenerateConfig) int {
-	const first = 2 // after padding and unknown
-	top := scores[first]
-	for _, s := range scores[first:] {
-		top = max(top, s)
+type option struct {
+	token  int
+	weight float64
+}
+
+// chooser draws tokens from the scores of a network.
+type chooser struct {
+	cfg     GenerateConfig
+	options []option
+}
+
+func (c *chooser) choose(scores []float32) (int, error) {
+	c.options = c.options[:0]
+	top := math.Inf(-1)
+	for i, s := range scores {
+		if !slices.Contains(c.cfg.Never, i) {
+			c.options = append(c.options, option{i, float64(s)})
+			top = max(top, float64(s))
+		}
+	}
+	if len(c.options) == 0 || math.IsNaN(top) || math.IsInf(top, 0) {
+		return 0, errors.New("models: no token can be chosen; the scores of the network are not finite or Never excludes all")
 	}
 	var sum float64
-	for i, s := range scores[first:] {
-		weights[i] = math.Exp(float64(s-top) / cfg.Temperature)
-		sum += weights[i]
+	for i, o := range c.options {
+		w := math.Exp((o.weight - top) / c.cfg.Temperature)
+		c.options[i].weight, sum = w, sum+w
 	}
-	r := cfg.Rand.Float64() * sum
-	best := 0
-	for i, w := range weights[:len(scores)-first] {
-		if r -= w; r < 0 {
-			return first + i
+	options := c.options
+	if c.cfg.TopK > 0 || c.cfg.TopP > 0 {
+		slices.SortStableFunc(options, func(a, b option) int { return cmp.Compare(b.weight, a.weight) })
+		if c.cfg.TopK > 0 {
+			options = options[:min(c.cfg.TopK, len(options))]
 		}
-		if w > weights[best] {
-			best = i
+		reached, limit := 0.0, c.cfg.TopP*sum
+		for i, o := range options {
+			if reached += o.weight; limit > 0 && reached >= limit {
+				options = options[:i+1]
+				break
+			}
+		}
+		sum = 0
+		for _, o := range options {
+			sum += o.weight
 		}
 	}
-	return first + best // only after rounding errors
+	r := c.cfg.Rand.Float64() * sum
+	best := options[0]
+	for _, o := range options {
+		if r -= o.weight; r < 0 {
+			return o.token, nil
+		}
+		if o.weight > best.weight {
+			best = o
+		}
+	}
+	return best.token, nil // only after rounding errors
 }

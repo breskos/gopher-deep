@@ -76,6 +76,30 @@ func Sigmoid() Layer { return activation{"sigmoid", (*grad.Tape).Sigmoid} }
 // Tanh returns the hyperbolic tangent as activation.
 func Tanh() Layer { return activation{"tanh", (*grad.Tape).Tanh} }
 
+// SiLU returns a smooth variant of ReLU, also known as Swish.
+func SiLU() Layer { return activation{"silu", (*grad.Tape).SiLU} }
+
+// ReLU6 returns a ReLU that never exceeds 6. MobileNet uses it.
+func ReLU6() Layer {
+	return activation{"relu6", func(t *grad.Tape, x *grad.Var) *grad.Var { return t.Clamp(x, 0, 6) }}
+}
+
+type leaky struct{ slope float64 }
+
+// LeakyReLU returns the activation x for positive values and slope·x for
+// others, typically with a slope of 0.01 to 0.2. Unlike with ReLU, a neuron
+// cannot stop learning.
+func LeakyReLU(slope float64) Layer { return leaky{slope} }
+
+func (l leaky) Build(_ *Builder, in []int) ([]int, error) {
+	if !(l.slope > 0 && l.slope < 1) {
+		return nil, fmt.Errorf("slope must be between 0 and 1, got %v", l.slope)
+	}
+	return in, nil
+}
+func (l leaky) Forward(t *grad.Tape, x *grad.Var) *grad.Var { return t.LeakyReLU(x, l.slope) }
+func (l leaky) spec() spec                                  { return spec{Type: "leakyrelu", Rate: l.slope} }
+
 func (a activation) Build(_ *Builder, in []int) ([]int, error)   { return in, nil }
 func (a activation) Forward(t *grad.Tape, x *grad.Var) *grad.Var { return a.f(t, x) }
 func (a activation) spec() spec                                  { return spec{Type: a.name} }

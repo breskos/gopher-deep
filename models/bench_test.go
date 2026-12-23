@@ -42,7 +42,7 @@ func BenchmarkFitTokens(b *testing.B) {
 		name   string
 		layers func() []nn.Layer
 	}{
-		{"LanguageModel", func() []nn.Layer { return LanguageModel(30, 48, 4, 2) }},
+		{"LanguageModel", func() []nn.Layer { return LanguageModel(30, TransformerConfig{Width: 48, Heads: 4, Blocks: 2}) }},
 		{"GRU", func() []nn.Layer { return []nn.Layer{nn.Embedding(30, 48), nn.GRU(64), nn.Dense(30)} }},
 	} {
 		b.Run(a.name, func(b *testing.B) {
@@ -90,6 +90,42 @@ func BenchmarkPredict(b *testing.B) {
 			b.ReportAllocs()
 			for range b.N {
 				if _, err := p.Predict(x); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+// BenchmarkGenerate writes 100 tokens per operation.
+func BenchmarkGenerate(b *testing.B) {
+	n, err := nn.New(nn.Config{Input: []int{128}, Layers: LanguageModel(200, TransformerConfig{}), Rand: synth.Rand(1)})
+	if err != nil {
+		b.Fatal(err)
+	}
+	for range b.N {
+		if _, err := Generate(n, []int{2}, GenerateConfig{Rand: synth.Rand(1)}); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.ReportMetric(100*float64(b.N)/b.Elapsed().Seconds(), "tokens/s")
+}
+
+// BenchmarkMobileNet classifies one image of 224×224 pixels.
+func BenchmarkMobileNet(b *testing.B) {
+	for name, layers := range map[string]func(int) []nn.Layer{"MobileNet": MobileNet, "ResNet18": ResNet18} {
+		b.Run(name, func(b *testing.B) {
+			n, err := nn.New(nn.Config{Input: []int{3, 224, 224}, Layers: layers(1000), Rand: synth.Rand(1)})
+			if err != nil {
+				b.Fatal(err)
+			}
+			x, err := tensor.New(3, 224, 224)
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.ResetTimer()
+			for range b.N {
+				if _, err := n.Predict(x); err != nil {
 					b.Fatal(err)
 				}
 			}

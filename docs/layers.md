@@ -10,13 +10,17 @@ nn: layer 2 (dense): input [128]: outputs must be positive, got 0
 | --- | --- |
 | `Dense(n)` | Every output depends on every input. Works on the last dimension. |
 | `ReLU()`, `Sigmoid()`, `Tanh()` | Activations. Use `ReLU` between layers unless you have a reason not to. |
+| `LeakyReLU(slope)`, `GELU()`, `SiLU()`, `ReLU6()` | Variants of `ReLU` |
 | `Dropout(rate)` | Drops random values during training to reduce overfitting |
 | `Flatten()` | Turns every sample into one row, for example between image layers and `Dense` |
+| `Reshape(shape...)` | Gives every sample a new shape with the same number of values |
 | `Sequential(layers...)` | Several layers as one |
-| `Conv`, `MaxPool`, `AvgPool`, `GlobalAvgPool` | For images, see [images](images.md) |
+| `Parallel(layers...)` | Several layers with the same input; their results stand side by side |
+| `Skip(layers...)` | Input and result side by side |
+| `Conv`, `ConvTranspose`, `Upsample`, `MaxPool`, `AvgPool`, `GlobalAvgPool`, `ChannelsLast` | For images, see [images](images.md) |
 | `Embedding`, `GRU`, `LSTM`, `Conv1D`, `LastStep`, `MeanSteps`, `MaxSteps` | For time series and text, see [sequences](sequences.md) |
 | `Attention`, `Positions`, `LayerNorm`, `GELU` | For [transformers](transformers.md) |
-| `BatchNorm()`, `Residual(layers...)` | For deep networks, see [images](images.md) |
+| `BatchNorm()`, `GroupNorm(groups)`, `Residual(layers...)` | For deep networks, see [images](images.md) |
 
 The last layer returns raw values. Do not add a softmax: the loss and `Scores` take care of it.
 

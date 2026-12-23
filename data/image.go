@@ -125,7 +125,7 @@ type folder struct {
 //	pets/dog/1.jpg
 //
 // labels holds the names of the subfolders in alphabetical order. The images
-// are read and scaled every time they are used; Load keeps them in memory.
+// are read and scaled every time they are used; InMemory keeps them.
 func ImageFolder(dir string, size ImageSize) (set Dataset, labels []string, err error) {
 	if _, err := tensor.Size(size.Shape()); err != nil {
 		return nil, nil, fmt.Errorf("data: image size: %w", err)
@@ -180,11 +180,11 @@ func (s *folder) Batch(indices []int) (Batch, error) {
 	return b, nil
 }
 
-// LoadMNIST reads a pair of files in the IDX format of the MNIST digits, which
+// MNIST reads a pair of files in the IDX format of the MNIST digits, which
 // Fashion-MNIST and other data sets use as well. Files that end in .gz are
 // decompressed. The samples have the shape [1, height, width] with values from
 // 0 to 1.
-func LoadMNIST(imageFile, labelFile string) (Dataset, error) {
+func MNIST(imageFile, labelFile string) (Dataset, error) {
 	pixels, shape, err := readIDXFile(imageFile, 3)
 	if err != nil {
 		return nil, err

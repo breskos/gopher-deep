@@ -19,9 +19,20 @@ func logSumExp[T Float](row []T) (top, rest float64) {
 // Softmax turns every row of n values into probabilities.
 func Softmax[T Float](y, x []T, n int) {
 	for o := 0; o < len(x); o += n {
-		top, rest := logSumExp(x[o : o+n])
-		for i, v := range x[o : o+n] {
-			y[o+i] = T(math.Exp(float64(v) - top - rest))
+		in, out := x[o:o+n], y[o:o+n]
+		top := in[0]
+		for _, v := range in[1:] {
+			top = max(top, v)
+		}
+		var s float64
+		for i, v := range in {
+			e := math.Exp(float64(v) - float64(top))
+			s += e
+			out[i] = T(e)
+		}
+		inv := T(1 / s)
+		for i := range out {
+			out[i] *= inv
 		}
 	}
 }
@@ -122,5 +133,79 @@ func MSEGrad[T Float](gx, gw []T, g T, x, want []T) {
 		if gw != nil {
 			gw[i] -= d
 		}
+	}
+}
+
+// SoftCrossEntropy returns the mean over all rows of -sum(want · log(softmax(x)))
+// for rows of n raw values. A row of want holds the wanted probabilities; it can
+// be scaled to give a row more or less weight.
+func SoftCrossEntropy[T Float](x, want []T, n int) float64 {
+	var total float64
+	for o := 0; o < len(x); o += n {
+		top, rest := logSumExp(x[o : o+n])
+		for i, w := range want[o : o+n] {
+			if w != 0 {
+				total -= float64(w) * (float64(x[o+i]) - top - rest)
+			}
+		}
+	}
+	return total / float64(len(x)/n)
+}
+
+// SoftCrossEntropyGrad adds g times the gradient of SoftCrossEntropy to gx.
+func SoftCrossEntropyGrad[T Float](gx []T, g T, x, want []T, n int) {
+	scale := float64(g) / float64(len(x)/n)
+	for o := 0; o < len(x); o += n {
+		sum := Sum(want[o : o+n])
+		if sum == 0 {
+			continue
+		}
+		top, rest := logSumExp(x[o : o+n])
+		for i, v := range x[o : o+n] {
+			gx[o+i] += T(scale * (sum*math.Exp(float64(v)-top-rest) - float64(want[o+i])))
+		}
+	}
+}
+
+// BinaryCrossEntropy returns the mean loss of independent yes-or-no answers,
+// given raw values x and wanted probabilities.
+func BinaryCrossEntropy[T Float](x, want []T) float64 {
+	var s float64
+	for i, v := range x {
+		x, w := float64(v), float64(want[i])
+		s += max(x, 0) - x*w + math.Log1p(math.Exp(-math.Abs(x)))
+	}
+	return s / float64(len(x))
+}
+
+// BinaryCrossEntropyGrad adds g times the gradient of BinaryCrossEntropy to gx.
+func BinaryCrossEntropyGrad[T Float](gx []T, g T, x, want []T) {
+	scale := float64(g) / float64(len(x))
+	for i, v := range x {
+		gx[i] += T(scale * (1/(1+math.Exp(-float64(v))) - float64(want[i])))
+	}
+}
+
+// Huber returns the mean of a loss that is half the squared difference up to
+// delta and grows linearly beyond.
+func Huber[T Float](x, want []T, delta float64) float64 {
+	var s float64
+	for i, v := range x {
+		d := math.Abs(float64(v) - float64(want[i]))
+		if d <= delta {
+			s += d * d / 2
+		} else {
+			s += delta * (d - delta/2)
+		}
+	}
+	return s / float64(len(x))
+}
+
+// HuberGrad adds g times the gradient of Huber to gx.
+func HuberGrad[T Float](gx []T, g T, x, want []T, delta float64) {
+	scale := float64(g) / float64(len(x))
+	for i, v := range x {
+		d := float64(v) - float64(want[i])
+		gx[i] += T(scale * min(max(d, -delta), delta))
 	}
 }

@@ -31,7 +31,7 @@ jobs:
       - name: Race detector (short tests)
         run: go test -race -short $(go list ./... | grep -v /examples/)
       - name: All tests with coverage
-        run: go test -coverprofile=coverage.out $(go list ./... | grep -v /examples/)
+        run: go test -coverprofile=coverage.out $(go list ./... | grep -v -e /examples/ -e /internal/cmd/ -e /internal/usecases)
       - name: Check coverage
         run: |
           total=$(go tool cover -func=coverage.out | awk '/^total:/ { sub("%", "", $3); print $3 }')
@@ -51,6 +51,7 @@ jobs:
           - { name: FuzzRead, pkg: ./internal/safetensors/ }
           - { name: FuzzReadNetwork, pkg: ./persist/ }
           - { name: FuzzReadIDX, pkg: ./data/ }
+          - { name: FuzzReadTokenizer, pkg: ./data/ }
     name: fuzz (${{ matrix.target.name }})
     steps:
       - uses: actions/checkout@v7

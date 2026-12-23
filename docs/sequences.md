@@ -35,8 +35,10 @@ x, err := v.Input("The pizza was not good.", 20)
 label, err := net.Classify(x)
 ```
 
-- **Different lengths:** shorter texts get `PadToken` in front, longer ones lose their end. The network learns to ignore the padding.
+- **Different lengths:** shorter texts get `PadToken` in front, longer ones lose their end. The network learns to ignore the padding; [transformers](transformers.md) leave it out.
 - **Unknown words** become `UnknownToken`. It does not occur in training unless the size of the vocabulary is limited, so limit it a little.
+- **`Subwords`** divides rare words into parts, so that almost nothing is unknown.
+- **Tokenizers of other models:** `data.ReadTokenizer("tokenizer.json")` reads WordPiece (BERT) and byte-level BPE (GPT-2, RoBERTa) from the Hugging Face hub and returns a `Vocabulary`, too.
 - **Save the vocabulary** with `json.Marshal` next to the model.
 
 For a few hundred to a few thousand texts, pretrained embeddings are usually better than a network trained from scratch, see [gopher-embed](https://github.com/breskos/gopher-embed).
@@ -48,6 +50,7 @@ For a few hundred to a few thousand texts, pretrained embeddings are usually bet
 | `Embedding(entries, size)` | `[steps, size]` for `[steps]` | A trained row of values for every token |
 | `GRU(hidden)` | `[steps, hidden]` | Reads step by step and remembers what matters |
 | `LSTM(hidden)` | `[steps, hidden]` | Like `GRU`, with a second state and more parameters |
+| `GRU(n, Bidirectional())` | `[steps, 2·n]` | Also reads from the end to the start; for texts and recordings, not for forecasts. `LSTM` has it, too |
 | `Conv1D(filters, size)` | `[steps, filters]` | Finds patterns of neighboring steps; fast. Options as for `Conv` |
 | `LastStep()` | `[values]` | The state after reading everything; use it after `GRU` and `LSTM` |
 | `MeanSteps()`, `MaxSteps()` | `[values]` | Mean or maximum over all steps; use them after `Conv1D` |
@@ -55,6 +58,19 @@ For a few hundred to a few thousand texts, pretrained embeddings are usually bet
 The formulas and the order of the weights in `GRU` and `LSTM` are those of PyTorch.
 
 If the training loss jumps, set `ClipNorm: 1`: gradients through many steps can become very large.
+
+## Live data
+
+For a stream of measurements, a `Stepper` reads one step at a time and remembers the state, instead of computing the whole window again:
+
+```go
+s, err := net.NewStepper()
+for values := range measurements {
+	y, err := s.Step(values...)
+}
+```
+
+It works for networks whose steps do not depend on later ones: `GRU`, `LSTM`, `Attention` with `Causal`, `Dense`, activations and similar layers, and `LastStep`.
 
 ## Architectures
 

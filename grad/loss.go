@@ -1,6 +1,7 @@
 package grad
 
 import (
+	"math"
 	"slices"
 
 	"github.com/breskos/gopher-deep/internal/kernels"
@@ -71,4 +72,53 @@ func (t *Tape) MSE(x, want *Var) *Var {
 		return y
 	}
 	return t.record(y, func() { kernels.MSEGrad(x.grad, want.grad, y.grad[0], x.data, want.data) })
+}
+
+// target returns the loss of x compared with want of the same shape. The
+// gradient flows only to x.
+func (t *Tape) target(op string, x, want *Var, forward func(x, want []float32) float64, back func(gx []float32, g float32, x, want []float32)) *Var {
+	if !t.ready(op, x, want) {
+		return t.failed()
+	}
+	if !slices.Equal(x.shape, want.shape) {
+		return t.fail(op, ErrShape, "%v and %v", x.shape, want.shape)
+	}
+	y := t.result(nil, x)
+	y.data[0] = float32(forward(x.data, want.data))
+	if y.grad == nil {
+		return y
+	}
+	return t.record(y, func() { back(x.grad, y.grad[0], x.data, want.data) })
+}
+
+// SoftCrossEntropy returns the mean classification loss of the raw outputs x
+// [..., classes] for targets that are probabilities instead of single classes,
+// as in label smoothing or distillation. want has the shape of x. A row can be
+// scaled to change its weight; a row of zeros is ignored but counts for the
+// mean. No gradient flows to want.
+func (t *Tape) SoftCrossEntropy(x, want *Var) *Var {
+	n := max(x.Dim(-1), 1)
+	return t.target("SoftCrossEntropy", x, want,
+		func(x, want []float32) float64 { return kernels.SoftCrossEntropy(x, want, n) },
+		func(gx []float32, g float32, x, want []float32) { kernels.SoftCrossEntropyGrad(gx, g, x, want, n) })
+}
+
+// BinaryCrossEntropy returns the mean loss of independent yes-or-no answers.
+// x holds raw outputs; do not apply Sigmoid before. want has the same shape
+// and holds 1 for yes and 0 for no, or a probability. No gradient flows to
+// want.
+func (t *Tape) BinaryCrossEntropy(x, want *Var) *Var {
+	return t.target("BinaryCrossEntropy", x, want, kernels.BinaryCrossEntropy[float32], kernels.BinaryCrossEntropyGrad[float32])
+}
+
+// Huber returns the mean of a loss that is half the squared difference for
+// differences up to delta and grows only linearly beyond, so single wild
+// targets matter less than with MSE. No gradient flows to want.
+func (t *Tape) Huber(x, want *Var, delta float64) *Var {
+	if t.err == nil && !(delta > 0 && delta <= math.MaxFloat32) {
+		return t.fail("Huber", ErrValue, "delta must be positive, got %v", delta)
+	}
+	return t.target("Huber", x, want,
+		func(x, want []float32) float64 { return kernels.Huber(x, want, delta) },
+		func(gx []float32, g float32, x, want []float32) { kernels.HuberGrad(gx, g, x, want, delta) })
 }

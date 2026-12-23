@@ -17,7 +17,13 @@ Until v1.0.0 minor versions may change the API; every breaking change is listed 
 | v0.5.0 | Attention and transformers | implemented |
 | v0.6.0 | Fine-tuning | implemented |
 | v0.7.0 | Small devices | implemented |
-| v1.0.0 | Stable API | planned |
+| v0.8.0 | Evaluation and diagnosis | implemented |
+| v0.9.0 | Layers, transformers and architectures | implemented |
+| v0.10.0 | Data | implemented |
+| v0.11.0 | Explanations and reliability | implemented |
+| v0.12.0 | Experiments and operation | implemented |
+| v1.0.0 | Stable API | implemented, not released |
+| after v1.0.0 | Assembly kernel | under consideration |
 
 ## Design decisions
 
@@ -93,10 +99,56 @@ Details and work packages: [design of v0.1.0](docs/design/v0.1.md).
 - Example: a program with an embedded network
 - Not planned for now: computing with int8. A prototype in plain Go was slower than float32; see [small devices](docs/small-devices.md).
 
+## v0.8.0 — Evaluation and diagnosis
+
+- `evaluation`: confusion matrix, precision, recall, F1, AUC, top-k, errors of a regression, several labels per sample, worst samples
+- `diagnose`: a look inside every layer, findings in words, a training report as HTML
+- Metrics, checkpoints, gradient accumulation, averaged weights and progress in `Fit`
+- More losses, optimizers and schedules, and a search for the learning rate
+
+## v0.9.0 — Layers, transformers and architectures
+
+- Group normalization, grouped and transposed convolution, bidirectional GRU and LSTM, blocks with several branches
+- Padding masks, rotary positions, attention between two sequences
+- Text generation that remembers earlier tokens, with top-k, top-p and stop tokens
+- Subword tokenizers, learned or read from the Hugging Face hub
+- ResNet-34 and -50, MobileNet, U-Net, autoencoder, translator, masked language model
+
+## v0.10.0 — Data
+
+- Cropping, rotation, colors, MixUp and CutMix for images
+- Parallel loading, CSV files, data that does not fit into memory
+- Several inputs and several outputs
+
+## v0.11.0 — Explanations and reliability
+
+- `explain`: which pixels, words or columns mattered; features, projections and similarity
+- Calibrated probabilities, uncertainty, thresholds, wrong labels
+- Analysis of a data set before the training
+
+## v0.12.0 — Experiments and operation
+
+- Time and memory per layer
+- `tune`: search for settings, cross-validation, comparison of runs, export for TensorBoard
+- `serve`: predictions over HTTP in batches, warning when the data changes
+- Pruning and distillation, export to ONNX
+
 ## v1.0.0 — Stable API
 
-- API freeze with semantic-versioning guarantees
+- Review of the whole API; names, arguments and errors are consistent
+- Guarantees for programs and model files, checked by tests; see [compatibility](docs/compatibility.md)
 - Complete documentation and guides
+- Use cases on real data in [gopher-deep-data](https://github.com/breskos/gopher-deep-data)
+- First release: a public repository and the tag v1.0.0, see [RELEASING.md](RELEASING.md) — open
+
+## After v1.0.0 — Assembly kernel
+
+Under consideration, not decided. Plain Go is close to its limit in large matrix multiplications, see [performance](docs/performance.md). A small kernel in Go assembly would make large networks faster. It needs no cgo and no dependencies, but the library would no longer be written purely in Go.
+
+- **Measured:** a prototype of 76 lines for arm64, in a build with `GOEXPERIMENT=simd` on an Apple M4, reduced the prediction of ResNet-18 from 167 to 62 ms and a training step of a transformer on one core from 40 to 22 ms.
+- **Variants:** one per instruction set, not per processor model or number of cores. Expected are two: arm64 with NEON and amd64 with AVX2 and FMA. AVX-512 would be an optional third. All other platforms keep the Go kernel.
+- **Open:** the gain on Intel and AMD, the gain without `GOEXPERIMENT=simd`, detecting AVX2 at run time without a dependency, and whether the `simd` package of Go makes the kernel unnecessary.
+- **Condition:** the Go kernel stays as fallback and reference, every variant is tested against it, and results stay bit-identical for any number of workers.
 
 ## Quality
 

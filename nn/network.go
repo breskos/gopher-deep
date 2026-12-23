@@ -47,8 +47,8 @@ type Config struct {
 	Input []int
 	// Layers run one after another.
 	Layers []Layer
-	// Labels names the classes in the order of the outputs. It is needed for
-	// Classify and Scores.
+	// Labels names the classes in the order of the outputs, every name once. It
+	// is needed for Classify and Scores.
 	Labels []string
 	// Rand is the source of the start values. Nil uses a randomly seeded
 	// source.
@@ -64,6 +64,7 @@ type Network struct {
 	params        []*grad.Param
 	dense         []namedDense
 	pool          sync.Pool // *Predictor
+	temperature   float64   // 0 stands for 1
 }
 
 // New builds a network. It works out the input shape of every layer and
@@ -105,6 +106,11 @@ func build(cfg Config, b *Builder) (*Network, error) {
 	if n := len(cfg.Labels); n > 0 && out[len(out)-1] != n {
 		return nil, fmt.Errorf("nn: %d labels, but the last layer returns %v", n, out)
 	}
+	labels := slices.Clone(cfg.Labels)
+	slices.Sort(labels)
+	if n := len(slices.Compact(labels)); n != len(cfg.Labels) {
+		return nil, errors.New("nn: every label must be unique")
+	}
 	return &Network{
 		input: slices.Clone(cfg.Input), output: out,
 		batchOfOne: append([]int{1}, cfg.Input...),
@@ -120,6 +126,30 @@ func (n *Network) Output() []int { return slices.Clone(n.output) }
 
 // Labels returns the class names.
 func (n *Network) Labels() []string { return slices.Clone(n.labels) }
+
+// Temperature returns the value of SetTemperature, 1 by default.
+func (n *Network) Temperature() float64 {
+	if n.temperature == 0 {
+		return 1
+	}
+	return n.temperature
+}
+
+// SetTemperature divides the outputs by t before Scores turns them into
+// probabilities. Networks are often too sure; a value above 1 makes them more
+// modest without changing the order of the labels. evaluation.Temperature finds
+// the right one. It is saved with the network and does not change Predict. Do
+// not call it while predictions run.
+func (n *Network) SetTemperature(t float64) error {
+	if !(t > 0) || !finite(t) {
+		return fmt.Errorf("nn: the temperature must be positive, got %v", t)
+	}
+	n.temperature = t
+	if t == 1 {
+		n.temperature = 0
+	}
+	return nil
+}
 
 // Params returns all parameters. Their names, such as "0.weight", are unique
 // within the network.
@@ -166,19 +196,9 @@ func (n *Network) Classify(x *tensor.Tensor) (string, error) {
 // Scores returns the probability of every label for one sample. It is safe for
 // concurrent use.
 func (n *Network) Scores(x *tensor.Tensor) (map[string]float32, error) {
-	if err := n.classifies(); err != nil {
-		return nil, err
-	}
-	y, err := n.Predict(x)
-	if err != nil {
-		return nil, err
-	}
-	kernels.Softmax(y, y, len(y))
-	scores := make(map[string]float32, len(y))
-	for i, label := range n.labels {
-		scores[label] = y[i]
-	}
-	return scores, nil
+	p := n.predictor()
+	defer n.pool.Put(p)
+	return p.Scores(x)
 }
 
 // classifies returns an error unless the network assigns one label per sample.
@@ -262,6 +282,29 @@ func (p *Predictor) Classify(x *tensor.Tensor) (string, error) {
 		return "", err
 	}
 	return p.n.labels[ArgMax(y)], nil
+}
+
+// Scores returns the probability of every label for one sample.
+func (p *Predictor) Scores(x *tensor.Tensor) (map[string]float32, error) {
+	if err := p.n.classifies(); err != nil {
+		return nil, err
+	}
+	y, err := p.Predict(x)
+	if err != nil {
+		return nil, err
+	}
+	if p.n.temperature != 0 {
+		scale := float32(1 / p.n.temperature)
+		for i := range y {
+			y[i] *= scale
+		}
+	}
+	kernels.Softmax(y, y, len(y))
+	scores := make(map[string]float32, len(y))
+	for i, label := range p.n.labels {
+		scores[label] = y[i]
+	}
+	return scores, nil
 }
 
 // ArgMax returns the index of the largest value, or -1 for an empty slice.

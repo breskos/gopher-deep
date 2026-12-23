@@ -58,8 +58,11 @@ func WriteNetwork(w io.Writer, n *nn.Network) error {
 // SaveWeights writes only the parameters of a network to a file, with their
 // names. It works for every network.
 func SaveWeights(path string, n *nn.Network) error {
-	return save(path, func(w io.Writer) error { return write(w, n, map[string]string{}) })
+	return save(path, func(w io.Writer) error { return WriteWeights(w, n) })
 }
+
+// WriteWeights writes the content of SaveWeights to w.
+func WriteWeights(w io.Writer, n *nn.Network) error { return write(w, n, map[string]string{}) }
 
 // header adds the entries that every file has.
 func header(metadata map[string]string) map[string]string {
@@ -201,6 +204,20 @@ func LoadWeights(path string, n *nn.Network) error {
 		return formatError(err)
 	}
 	defer func() { _ = f.Close() }()
+	return readWeights(f, n)
+}
+
+// ReadWeights is LoadWeights for a file of the given size in r, for example a
+// bytes.Reader over an embedded file.
+func ReadWeights(r io.ReaderAt, size int64, n *nn.Network) error {
+	f, err := safetensors.Read(r, size)
+	if err != nil {
+		return formatError(err)
+	}
+	return readWeights(f, n)
+}
+
+func readWeights(f *safetensors.File, n *nn.Network) (err error) {
 	params := n.Params()
 	if have := count(f); len(params) != have {
 		return fmt.Errorf("%w: the file has %d tensors, the network %d", ErrMismatch, have, len(params))

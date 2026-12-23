@@ -73,6 +73,7 @@ func (t *Tape) recurrent(op string, lstm bool, x, wx, wh, bx, bh *Var) *Var {
 	y := t.newVar(x.shape)
 	y.shape[2] = r.Hidden
 	y.data, y.owned = t.buffer(n*out), true
+	t.work += int64(n*r.Steps) * int64(g*(r.In+r.Hidden))
 	w := kernels.Weights[float32]{WX: wx.data, WH: wh.data, BX: bx.data, BH: bh.data}
 	if x.grad == nil && wx.grad == nil && wh.grad == nil && bx.grad == nil && bh.grad == nil {
 		if t.run > 1 && n > recurrentGroup {
@@ -294,6 +295,31 @@ func (t *Tape) MaxSteps(x *Var) *Var {
 			for k := range size {
 				x.grad[best(i, k)] += y.grad[i*size+k]
 			}
+		}
+	})
+}
+
+// ReverseSteps returns the steps of the sequences x [batch, steps, values] in
+// reverse order.
+func (t *Tape) ReverseSteps(x *Var) *Var {
+	if !t.ready("ReverseSteps", x) {
+		return t.failed()
+	}
+	if len(x.shape) != 3 {
+		return t.fail("ReverseSteps", ErrShape, "%v", x.shape)
+	}
+	steps, size := x.shape[1], x.shape[2]
+	y := t.result(x.shape, x)
+	other := func(i int) int { return i - i%steps + steps - 1 - i%steps }
+	for i := range len(x.data) / size {
+		copy(part(y.data, other(i), size), part(x.data, i, size))
+	}
+	if y.grad == nil {
+		return y
+	}
+	return t.record(y, func() {
+		for i := range len(x.data) / size {
+			kernels.Axpy(1, part(y.grad, other(i), size), part(x.grad, i, size))
 		}
 	})
 }

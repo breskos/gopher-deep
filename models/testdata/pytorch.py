@@ -178,6 +178,27 @@ for name, make in {
     for k, t in zip(names, p):
         put(f"train/{name}/{k}", t)
 
+# Added later, so that the values above stay the same.
+case("avgpool_stride", rand(2, 3, 7, 8), {}, lambda x: F.avg_pool2d(x, 3, 2, 1))
+for name, f in {"silu": F.silu, "leakyrelu": lambda x: F.leaky_relu(x, 0.1)}.items():
+    m = module(nn.Linear(5, 4))
+    p = {"0.weight": m.weight, "0.bias": m.bias}
+    case(name, rand(3, 5), p, lambda x: f(m(x)))
+norm = module(nn.GroupNorm(2, 4))
+case("groupnorm", rand(2, 4, 5, 3) * 2 + 1, {"0.gain": norm.weight, "0.shift": norm.bias}, norm)
+grouped = module(nn.Conv2d(4, 6, 3, stride=2, padding=1, groups=2))
+case("conv_groups", rand(2, 4, 7, 6), {"0.weight": grouped.weight, "0.bias": grouped.bias}, grouped)
+large = module(nn.ConvTranspose2d(3, 4, 4, stride=2, padding=1))
+case("convtranspose", rand(2, 3, 5, 4), {"0.weight": large.weight, "0.bias": large.bias}, large)
+case("upsample", rand(2, 3, 3, 4), {}, lambda x: F.interpolate(x, scale_factor=2, mode="nearest"))
+for name, cls in {"gru_both": nn.GRU, "lstm_both": nn.LSTM}.items():
+    m = module(cls(4, 5, batch_first=True, bidirectional=True))
+    p = {}
+    for ours, theirs in (("0.", "_l0"), ("0.back.", "_l0_reverse")):
+        for a, b in (("input_weight", "weight_ih"), ("state_weight", "weight_hh"), ("input_bias", "bias_ih"), ("state_bias", "bias_hh")):
+            p[ours + a] = getattr(m, b + theirs)
+    case(name, rand(3, 6, 4), p, lambda x: m(x)[0])
+
 path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pytorch.safetensors")
 save_file(out, path, metadata={"torch": torch.__version__})
 print(f"{len(out)} tensors, {os.path.getsize(path)} bytes")

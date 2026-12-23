@@ -55,7 +55,7 @@ func run(ctx context.Context, file, prompt string, epochs, length int) error {
 		return err
 	}
 	rng := rand.New(rand.NewPCG(1, 2))
-	net, err := nn.New(nn.Config{Input: []int{steps}, Layers: models.LanguageModel(v.Len(), 64, 4, 2), Rand: rng})
+	net, err := nn.New(nn.Config{Input: []int{steps}, Layers: models.LanguageModel(v.Len(), models.TransformerConfig{}), Rand: rng})
 	if err != nil {
 		return err
 	}
