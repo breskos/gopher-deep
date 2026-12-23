@@ -73,6 +73,7 @@ func (t *Tape) recurrent(op string, lstm bool, x, wx, wh, bx, bh *Var) *Var {
 	y := t.newVar(x.shape)
 	y.shape[2] = r.Hidden
 	y.data, y.owned = t.buffer(n*out), true
+	t.work += int64(n*r.Steps) * int64(g*(r.In+r.Hidden))
 	w := kernels.Weights[float32]{WX: wx.data, WH: wh.data, BX: bx.data, BH: bh.data}
 	if x.grad == nil && wx.grad == nil && wh.grad == nil && bx.grad == nil && bh.grad == nil {
 		if t.run > 1 && n > recurrentGroup {

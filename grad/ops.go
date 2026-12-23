@@ -86,6 +86,7 @@ func (t *Tape) MatMul(a, b *Var) *Var {
 		m = len(a.data) / k // one product covers all matrices of a
 	}
 	y := t.result(append(slices.Clone(a.shape[:da-1]), n), a, b)
+	t.work += int64(batch) * int64(m) * int64(k) * int64(n)
 	for i := range batch {
 		kernels.Product(t.run, part(y.data, i, m*n), part(a.data, i, m*k), part(b.data, i, k*n), m, k, n)
 	}
@@ -135,6 +136,7 @@ func (t *Tape) Linear(x, w, b *Var) *Var {
 	if x.grad != nil || w.grad != nil || b != nil && b.grad != nil {
 		y.grad = t.buffer(m * out)
 	}
+	t.work += int64(m) * int64(in) * int64(out)
 	kernels.Linear(t.run, y.data, x.data, w.data, bias, m, in, out)
 	if y.grad == nil {
 		return y

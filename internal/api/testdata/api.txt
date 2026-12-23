@@ -81,6 +81,7 @@ grad: func (t *Tape) Training() bool
 grad: func (t *Tape) Transpose(x *Var, dim1, dim2 int) *Var
 grad: func (t *Tape) Upsample2D(x *Var, factor int) *Var
 grad: func (t *Tape) Windows(x *Var, size, stride, before, after int) *Var
+grad: func (t *Tape) Work() int64
 grad: func (v *Var) Data() []float32
 grad: func (v *Var) Dim(i int) int
 grad: func (v *Var) Dims() int
@@ -263,6 +264,7 @@ nn: func (n *Network) Output() []int
 nn: func (n *Network) Params() []*grad.Param
 nn: func (n *Network) Predict(x *tensor.Tensor) ([]float32, error)
 nn: func (n *Network) PredictBatch(x *tensor.Tensor) (*tensor.Tensor, error)
+nn: func (n *Network) Prune(share float64) (int, error)
 nn: func (n *Network) Scores(x *tensor.Tensor) (map[string]float32, error)
 nn: func (n *Network) SetTemperature(t float64) error
 nn: func (n *Network) String() string
@@ -333,6 +335,7 @@ nn: func CrossEntropy(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var
 nn: func CrossEntropyWith(cfg CrossEntropyConfig) Loss
 nn: func DefaultAdam() Optimizer
 nn: func Dense(outputs int) Layer
+nn: func Distill(teacher *Network, temperature, share float64) Loss
 nn: func Dropout(rate float64) Layer
 nn: func Embedding(entries, size int, opts ...EmbeddingOption) Layer
 nn: func Evaluate(ctx context.Context, n *Network, set data.Dataset) (Evaluation, error)
@@ -396,7 +399,7 @@ nn: type: CrossEntropyConfig struct {; Weights []float64; Smoothing float64; }
 nn: type: EmbeddingOption func(*embedding)
 nn: type: EpochStats struct {; Epoch int `json:"epoch"`; LearningRate float64 `json:"learning_rate"`; TrainLoss float64 `json:"train_loss"`; ValLoss float64 `json:"val_loss"`; ValAccuracy float64 `json:"val_accuracy"`; Metrics map[string]float64 `json:"metrics,omitempty"`; HasVal bool `json:"has_val"`; Skipped int `json:"skipped,omitempty"`; Duration time.Duration `json:"duration"`; }
 nn: type: Evaluation struct {; Samples int `json:"samples"`; Loss float64 `json:"loss"`; Accuracy float64 `json:"accuracy"`; }
-nn: type: FitConfig struct {; Epochs int; BatchSize int; Optimizer Optimizer; LearningRate float64; Schedule Schedule; RateFor func(param string) float64; WarmupSteps int; WeightDecay float64; Loss Loss; Accumulate int; Average float64; Metrics []Metric; Monitor string; Patience int; MinDelta float64; Checkpoint Checkpoint; Rand *rand.Rand; ClipNorm float64; Workers int; CacheFrozen bool; Prefetch int; Progress io.Writer; OnStep func(StepStats) bool; OnEpoch func(EpochStats) bool; }
+nn: type: FitConfig struct {; Epochs int; BatchSize int; Optimizer Optimizer; LearningRate float64; Schedule Schedule; RateFor func(param string) float64; WarmupSteps int; WeightDecay float64; Loss Loss; Accumulate int; Average float64; Metrics []Metric; Monitor string; Patience int; MinDelta float64; Checkpoint Checkpoint; Rand *rand.Rand; KeepZeros bool; ClipNorm float64; Workers int; CacheFrozen bool; Prefetch int; Progress io.Writer; OnStep func(StepStats) bool; OnEpoch func(EpochStats) bool; }
 nn: type: Head struct {; Outputs int; Classes bool; Weight float64; }
 nn: type: History struct {; Epochs []EpochStats `json:"epochs"`; BestEpoch int `json:"best_epoch"`; Stop StopReason `json:"stop"`; }
 nn: type: Input struct {; Shape []int; Layers []Layer; }
@@ -532,6 +535,7 @@ evaluation: var: RMSE = values("rmse", false, (*Regression).RMSE)
 diagnose: const: Note Severity = "note"
 diagnose: const: Problem Severity = "problem"
 diagnose: const: Warning Severity = "warning"
+diagnose: func (c *Costs) Write(w io.Writer) error
 diagnose: func (c chart) Legend() []struct {; Name string; Color template.CSS; }
 diagnose: func (c chart) SVG() template.HTML
 diagnose: func (f Finding) String() string
@@ -546,9 +550,12 @@ diagnose: func (r *Report) WriteHTML(w io.Writer) error
 diagnose: func Explain(h *nn.History, last *Inspection) []Finding
 diagnose: func Inspect(ctx context.Context, n *nn.Network, set data.Dataset, loss nn.Loss) (*Inspection, error)
 diagnose: func NewMonitor(n *nn.Network, probe data.Dataset) *Monitor
+diagnose: func Profile(n *nn.Network, runs int) (*Costs, error)
+diagnose: type: Costs struct {; Layers []LayerProfile `json:"layers"`; Time time.Duration `json:"time"`; Work int64 `json:"work"`; }
 diagnose: type: Finding struct {; Severity Severity `json:"severity"`; Kind string `json:"kind"`; Text string `json:"text"`; Advice string `json:"advice"`; }
 diagnose: type: Inspection struct {; Loss float64 `json:"loss"`; Layers []Layer `json:"layers"`; }
 diagnose: type: Layer struct {; nn.LayerInfo; Mean float64 `json:"mean"`; Deviation float64 `json:"deviation"`; Largest float64 `json:"largest"`; Zeros float64 `json:"zeros"`; Units int `json:"units"`; Dead int `json:"dead"`; Weight float64 `json:"weight"`; Gradient float64 `json:"gradient"`; Bad int `json:"bad,omitempty"`; }
+diagnose: type: LayerProfile struct {; nn.LayerInfo; Time time.Duration `json:"time"`; Work int64 `json:"work"`; Memory int `json:"memory"`; }
 diagnose: type: Monitor struct {; Loss nn.Loss; // contains filtered or unexported fields; }
 diagnose: type: Report struct {; Title string; History *nn.History; Inspections []*Inspection; Findings []Finding; Classification *evaluation.Classification; Regression *evaluation.Regression; }
 diagnose: type: Severity string
@@ -571,3 +578,45 @@ explain: type: Importance struct {; Column int; Drop, Deviation float64; }
 explain: type: Index struct {; // contains filtered or unexported fields; }
 explain: type: Match struct {; Row int; Similarity float64; }
 explain: type: TSNEConfig struct {; Perplexity float64; Iterations int; Rand *rand.Rand; }
+tune: func (r *Result) Best() Trial
+tune: func (t *Trial) Get(name string) float64
+tune: func (t *Trial) Int(name string) int
+tune: func (t *Trial) OnEpoch(e nn.EpochStats) bool
+tune: func Append(path string, r Run) error
+tune: func Choice(v ...float64) Values
+tune: func Compare(w io.Writer, runs []Run, result string, higher bool) error
+tune: func CrossPredict(ctx context.Context, set data.Dataset, k int, rng *rand.Rand, train func(ctx context.Context, set data.Dataset) (*nn.Network, error)) (*evaluation.Classification, error)
+tune: func CrossValidate(ctx context.Context, set data.Dataset, k int, rng *rand.Rand, run func(ctx context.Context, fold int, f Fold) (float64, error)) (Score, error)
+tune: func Folds(set data.Dataset, k int, rng *rand.Rand) ([]Fold, error)
+tune: func Log(low, high float64) Values
+tune: func Range(low, high float64) Values
+tune: func Runs(path string) ([]Run, error)
+tune: func Search(ctx context.Context, space Space, run func(ctx context.Context, t *Trial) (float64, error), cfg Config) (*Result, error)
+tune: func WriteTensorBoard(dir string, h *nn.History) (err error)
+tune: type: Config struct {; Trials int; Higher bool; Workers int; Seed uint64; Patient int; OnTrial func(Trial); }
+tune: type: Fold struct {; Train, Test data.Dataset; Indices []int; }
+tune: type: Result struct {; Trials []Trial; }
+tune: type: Run struct {; Name string `json:"name"`; Time time.Time `json:"time"`; Settings map[string]float64 `json:"settings,omitempty"`; Results map[string]float64 `json:"results,omitempty"`; History *nn.History `json:"history,omitempty"`; }
+tune: type: Score struct {; Values []float64; Mean, Deviation float64; }
+tune: type: Space map[string]Values
+tune: type: Trial struct {; Number int `json:"number"`; Settings map[string]float64 `json:"settings"`; Value float64 `json:"value"`; Stopped bool `json:"stopped,omitempty"`; Err error `json:"-"`; Duration time.Duration `json:"duration"`; Rand *rand.Rand `json:"-"`; // contains filtered or unexported fields; }
+tune: type: Values struct {; // contains filtered or unexported fields; }
+serve: func (b *Batcher) Close()
+serve: func (b *Batcher) Predict(ctx context.Context, x *tensor.Tensor) ([]float32, error)
+serve: func (d *Drift) Changes() []Change
+serve: func (d *Drift) Observe(x *tensor.Tensor)
+serve: func (d *Drift) Worst() Change
+serve: func (h *Handler) Close()
+serve: func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request)
+serve: func NewBatcher(n *nn.Network, cfg Config) (*Batcher, error)
+serve: func NewDrift(set data.Dataset, window int) (*Drift, error)
+serve: func NewHandler(n *nn.Network, cfg Config) (*Handler, error)
+serve: type: Batcher struct {; // contains filtered or unexported fields; }
+serve: type: Change struct {; Column int; Change float64; }
+serve: type: Config struct {; BatchSize int; Wait time.Duration; Queue int; Workers int; MaxBody int64; Drift *Drift; }
+serve: type: Drift struct {; // contains filtered or unexported fields; }
+serve: type: Handler struct {; // contains filtered or unexported fields; }
+serve: var: ErrBusy = errors.New("serve: too many requests")
+serve: var: ErrClosed = errors.New("serve: closed")
+onnx: func Save(path string, n *nn.Network) (err error)
+onnx: func Write(w io.Writer, n *nn.Network) error

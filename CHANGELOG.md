@@ -33,6 +33,18 @@ Mistakes that were ignored are now errors:
 - Large images are computed faster, and builds with SIMD are 3 to 10 % faster everywhere.
 - Tests that guard the exported names and load model files with every type of layer.
 
+## [0.12.0] unreleased
+
+From experiments to operation. See [docs/experiments.md](docs/experiments.md) and [docs/production.md](docs/production.md).
+
+### Added
+- **`tune`:** `Search` for good settings that stops bad trials early; `Folds`, `CrossValidate` and `CrossPredict`; a log of runs with `Append`, `Runs` and `Compare`; `WriteTensorBoard`.
+- **`serve`:** `Handler` answers predictions over HTTP, `Batcher` computes requests together, `Drift` warns when the inputs change. New example `server`.
+- **`onnx`:** `Save` and `Write` export networks with all built-in layers.
+- **`diagnose`:** `Profile` measures time, multiply-adds and memory of every layer.
+- **`nn`:** `Network.Prune` with `FitConfig.KeepZeros`, and `Distill` for small networks that learn from large ones.
+- **`grad`:** `Tape.Work` counts multiply-adds.
+
 ## [0.11.0] unreleased
 
 Why a network decides as it does, and how far to trust it. See [docs/explain.md](docs/explain.md) and [docs/evaluation.md](docs/evaluation.md).

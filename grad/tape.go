@@ -124,6 +124,7 @@ type Tape struct {
 
 	watch   func(AttentionWeights)
 	padding []bool
+	work    int64
 
 	// Vars and buffers are reused after Reset.
 	pass int
@@ -207,7 +208,7 @@ func (t *Tape) Reset() {
 	}
 	clear(t.back)
 	t.back = t.back[:0]
-	t.used, t.err, t.padding = 0, nil, nil
+	t.used, t.err, t.padding, t.work = 0, nil, nil, 0
 	t.pass++
 }
 
@@ -299,6 +300,11 @@ func (t *Tape) Const(x *tensor.Tensor) *Var {
 	v.data = x.Data()
 	return v
 }
+
+// Work returns the number of multiply-adds since the last Reset in matrix
+// products, convolutions, recurrent layers and attention, which take most of the
+// time. It does not count the way back.
+func (t *Tape) Work() int64 { return t.work }
 
 // Track makes the tape compute the gradient of a value that has none so far, for
 // example of the input, for Var.Grad after Backward. Call it before the value is

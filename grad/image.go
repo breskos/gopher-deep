@@ -35,6 +35,7 @@ func (t *Tape) Conv2D(x, w, b *Var, stride, pad int) *Var {
 	if needsGrad {
 		y.grad = t.buffer(n * out)
 	}
+	t.work += int64(len(y.data)) * int64(c.InC*c.Size*c.Size)
 	forward, back := c.Scratch()
 	if t.run <= 1 || n == 1 { // no goroutines and no allocations
 		scratch := t.buffer(forward)
@@ -324,6 +325,7 @@ func (t *Tape) GroupedConv2D(x, w, b *Var, stride, pad, groups int) *Var {
 		inputs, gb = append(inputs, b), b.grad
 	}
 	y := t.result([]int{n, w.shape[0], c.OutH(), c.OutW()}, inputs...)
+	t.work += int64(len(y.data)) * int64(c.InC*c.Size*c.Size)
 	forward, back := c.Scratch()
 	size := len(w.data) / groups
 	t.eachWithScratch(n*groups, forward, func(i int, scratch []float32) {
@@ -374,6 +376,7 @@ func (t *Tape) ConvTranspose2D(x, w, b *Var, stride, pad int) *Var {
 		inputs = append(inputs, b)
 	}
 	y := t.result([]int{n, c.InC, c.H, c.W}, inputs...)
+	t.work += int64(len(x.data)) * int64(c.InC*c.Size*c.Size)
 	forward, back := c.Scratch()
 	t.eachWithScratch(n, back, func(i int, scratch []float32) {
 		dst := part(y.data, i, out)

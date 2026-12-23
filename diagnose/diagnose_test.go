@@ -13,6 +13,7 @@ import (
 	"github.com/breskos/gopher-deep/data"
 	"github.com/breskos/gopher-deep/evaluation"
 	"github.com/breskos/gopher-deep/internal/synth"
+	"github.com/breskos/gopher-deep/models"
 	"github.com/breskos/gopher-deep/nn"
 	"github.com/breskos/gopher-deep/tensor"
 )
@@ -188,5 +189,27 @@ func TestReport(t *testing.T) {
 	}
 	if err := r.Save(filepath.Join(t.TempDir(), "missing", "x.html")); err == nil {
 		t.Error("missing folder: no error")
+	}
+}
+
+// ResNet-18 needs about 1.8 billion multiply-adds for a photo.
+func TestProfile(t *testing.T) {
+	n, err := nn.New(nn.Config{Input: []int{3, 224, 224}, Layers: models.ResNet18(1000)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := Profile(n, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Work < 1.80e9 || c.Work > 1.83e9 || c.Time <= 0 || c.Layers[1].Memory != 4*64*112*112 {
+		t.Errorf("work %d, time %v, second layer %+v", c.Work, c.Time, c.Layers[1])
+	}
+	var b strings.Builder
+	if err := c.Write(&b); err != nil || !strings.Contains(b.String(), "1.81 G") && !strings.Contains(b.String(), "1.82 G") {
+		t.Errorf("%v\n%s", err, b.String())
+	}
+	if _, err := Profile(nil, 1); err == nil {
+		t.Error("no error without a network")
 	}
 }

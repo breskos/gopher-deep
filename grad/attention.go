@@ -58,6 +58,7 @@ func (t *Tape) AttentionWith(q, k, v *Var, cfg AttentionConfig) *Var {
 	}
 	in, out := a.Keys*a.Size, a.Steps*a.Size
 	y := t.result(q.shape, q, k, v)
+	t.work += int64(n) * int64(a.Work())
 	forward, back := a.Scratch()
 	if y.grad == nil && t.watch == nil && (t.run <= 1 || n == 1) { // no goroutines and no allocations
 		weights, scratch := t.buffer(size), t.buffer(forward)

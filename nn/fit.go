@@ -106,6 +106,9 @@ type FitConfig struct {
 	// Rand shuffles the training data and drives dropout. Nil uses a randomly
 	// seeded source.
 	Rand *rand.Rand
+	// KeepZeros leaves weights at zero that are exactly zero at the start, for
+	// training after Network.Prune. Biases are not affected.
+	KeepZeros bool
 	// ClipNorm limits the L2 norm of every gradient step; zero disables it.
 	ClipNorm float64
 	// Workers is the number of goroutines for training. Zero uses GOMAXPROCS,
@@ -311,6 +314,9 @@ func fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig
 			return nil, err
 		}
 	}
+	if cfg.KeepZeros {
+		tr.findZeros()
+	}
 	bar := newProgress(cfg)
 	h := r.History
 	h.Stop = StopEpochs
@@ -441,6 +447,7 @@ type trainer struct {
 	skipped int         // consecutive unusable steps
 	steps   int         // steps so far, for WarmupSteps
 	average [][]float32 // nil without FitConfig.Average
+	zeros   [][]int32   // places that KeepZeros protects, per parameter
 }
 
 // swapAverage exchanges the weights and their running average.
@@ -624,6 +631,26 @@ func (tr *trainer) update(lr, norm float64) {
 			}
 		}
 		tr.cfg.Optimizer.Step(i, w, p.Grad.Data(), lr)
+		if tr.zeros != nil {
+			for _, k := range tr.zeros[i] {
+				w[k] = 0
+			}
+		}
+	}
+}
+
+// findZeros remembers which weights are zero.
+func (tr *trainer) findZeros() {
+	tr.zeros = make([][]int32, len(tr.n.params))
+	for i, p := range tr.n.params {
+		if p.Buffer || p.Value.Dims() < 2 {
+			continue
+		}
+		for k, w := range p.Value.Data() {
+			if w == 0 {
+				tr.zeros[i] = append(tr.zeros[i], int32(k))
+			}
+		}
 	}
 }
 
