@@ -20,7 +20,7 @@ Until v1.0.0 minor versions may change the API; every breaking change is listed 
 | v0.8.0 | Evaluation and diagnosis | implemented |
 | v0.9.0 | Layers, transformers and architectures | implemented |
 | v0.10.0 | Data | implemented |
-| v0.11.0 | Explanations and reliability | planned |
+| v0.11.0 | Explanations and reliability | implemented |
 | v0.12.0 | Experiments and operation | planned |
 | v1.0.0 | Stable API | implemented, not released |
 | after v1.0.0 | Assembly kernel | under consideration |

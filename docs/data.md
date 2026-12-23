@@ -22,6 +22,15 @@ For classification, set `Class: "kind"` instead of `Targets` and use `file.Label
 
 Only the positions of the rows stay in memory, so the file can be much larger. If it fits, `data.InMemory(file)` is faster.
 
+## Look at the data first
+
+```go
+a, err := data.Analyze(set) // before Split
+err = a.WriteSummary(os.Stdout, labels)
+```
+
+It counts the classes, describes every column and says in words what is wrong: missing or extreme values, columns that never change, rare classes, copies of samples, and equal samples with different classes. Copies are a trap: if one is in the training data and the other in the test data, the test looks better than it is.
+
 ## Scale the values
 
 Networks learn badly if one column has values around 0.01 and another around 100,000. Let the network do the scaling, so that training and predictions treat values the same:

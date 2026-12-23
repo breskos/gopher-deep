@@ -76,6 +76,7 @@ grad: func (t *Tape) Step(x *Var, step int) *Var
 grad: func (t *Tape) Sub(a, b *Var) *Var
 grad: func (t *Tape) Sum(x *Var) *Var
 grad: func (t *Tape) Tanh(x *Var) *Var
+grad: func (t *Tape) Track(v *Var)
 grad: func (t *Tape) Training() bool
 grad: func (t *Tape) Transpose(x *Var, dim1, dim2 int) *Var
 grad: func (t *Tape) Upsample2D(x *Var, factor int) *Var
@@ -86,6 +87,8 @@ grad: func (v *Var) Dims() int
 grad: func (v *Var) Grad() []float32
 grad: func (v *Var) Item() float64
 grad: func (v *Var) Shape() []int
+grad: func ActiveDropout(rng *rand.Rand) Option
+grad: func FixedParams() Option
 grad: func NewParam(name string, value *tensor.Tensor) *Param
 grad: func NewTape(opts ...Option) *Tape
 grad: func NoGrad() Option
@@ -107,6 +110,8 @@ data: const: PadToken = 0
 data: const: Subwords Tokenizer = "subwords"
 data: const: UnknownToken = 1
 data: const: Words Tokenizer = "words"
+data: func (a *Analysis) Findings() []string
+data: func (a *Analysis) WriteSummary(w io.Writer, labels []string) error
 data: func (c *CSVFile) Batch(indices []int) (Batch, error)
 data: func (c *CSVFile) Close() error
 data: func (c *CSVFile) Columns() []string
@@ -152,6 +157,7 @@ data: func (v *Vocabulary) UnmarshalJSON(b []byte) error
 data: func (v *Vocabulary) WithSpecial(names ...string) (*Vocabulary, error)
 data: func (w *windows) Batch(indices []int) (Batch, error)
 data: func (w *windows) Len() int
+data: func Analyze(set Dataset) (*Analysis, error)
 data: func Apply(set Dataset, rng *rand.Rand, transforms ...Transform) Dataset
 data: func Balance(set Dataset, rng *rand.Rand) (Dataset, error)
 data: func ClassWeights(set Dataset, classes int) ([]float64, error)
@@ -189,9 +195,11 @@ data: func Shift(n int) Transform
 data: func Split(set Dataset, ratio float64, rng *rand.Rand) (first, second Dataset, err error)
 data: func Subset(set Dataset, indices []int) (Dataset, error)
 data: func Windows(series *tensor.Tensor, steps, ahead int, columns ...int) (Dataset, error)
+data: type: Analysis struct {; Samples int; Shape []int; Columns []Column; Classes []int; Duplicates [][]int; Conflicts [][]int; Outliers []int; }
 data: type: Batch struct {; X *tensor.Tensor; Classes []int; Y *tensor.Tensor; }
 data: type: CSVConfig struct {; Inputs []string; Targets []string; Class string; Comma rune; }
 data: type: CSVFile struct {; // contains filtered or unexported fields; }
+data: type: Column struct {; Mean, Deviation, Low, High float64; Invalid int; Outliers int; }
 data: type: Dataset interface {; Len() int; Batch(indices []int) (Batch, error); }
 data: type: ImageSize struct {; Width, Height int; Gray bool; Crop bool; }
 data: type: Sample struct {; X *tensor.Tensor; Class int; Y []float32; }
@@ -256,7 +264,9 @@ nn: func (n *Network) Params() []*grad.Param
 nn: func (n *Network) Predict(x *tensor.Tensor) ([]float32, error)
 nn: func (n *Network) PredictBatch(x *tensor.Tensor) (*tensor.Tensor, error)
 nn: func (n *Network) Scores(x *tensor.Tensor) (map[string]float32, error)
+nn: func (n *Network) SetTemperature(t float64) error
 nn: func (n *Network) String() string
+nn: func (n *Network) Temperature() float64
 nn: func (n *Network) Trace(t *grad.Tape, x *grad.Var, visit func(layer int, y *grad.Var)) *grad.Var
 nn: func (n *Network) Unfreeze(names ...string) error
 nn: func (n *Network) WriteSummary(w io.Writer) error
@@ -463,6 +473,8 @@ persist: var: ErrMismatch = errors.New("persist: weights do not fit the network"
 evaluation: func (e *Classification) AUC(label string) float64
 evaluation: func (e *Classification) Accuracy() float64
 evaluation: func (e *Classification) BalancedAccuracy() float64
+evaluation: func (e *Classification) BestThreshold(label string, falseAlarm, miss float64) (threshold, cost float64, err error)
+evaluation: func (e *Classification) Calibration(bins int) (table []CalibrationBin, gap float64)
 evaluation: func (e *Classification) F1(label string) float64
 evaluation: func (e *Classification) LogLoss() float64
 evaluation: func (e *Classification) MacroAUC() float64
@@ -471,6 +483,7 @@ evaluation: func (e *Classification) Mistakes(n int) []Mistake
 evaluation: func (e *Classification) Precision(label string) float64
 evaluation: func (e *Classification) Recall(label string) float64
 evaluation: func (e *Classification) Specificity(label string) float64
+evaluation: func (e *Classification) Suspects(n int) []Suspect
 evaluation: func (e *Classification) TopK(k int) float64
 evaluation: func (e *Classification) Worst(n int) []Prediction
 evaluation: func (e *Classification) WriteConfusionMatrix(w io.Writer) error
@@ -496,12 +509,16 @@ evaluation: func NewMultiLabel(labels []string, out, want *tensor.Tensor, thresh
 evaluation: func NewRegression(predicted, actual *tensor.Tensor) (*Regression, error)
 evaluation: func Regress(ctx context.Context, n *nn.Network, set data.Dataset) (*Regression, error)
 evaluation: func Tag(ctx context.Context, n *nn.Network, set data.Dataset, threshold float64) (*MultiLabel, error)
+evaluation: func Temperature(ctx context.Context, n *nn.Network, set data.Dataset) (float64, error)
 evaluation: func TopK(k int) nn.Metric
+evaluation: func Uncertainty(n *nn.Network, x *tensor.Tensor, runs int, rng *rand.Rand) (mean, deviation []float64, err error)
+evaluation: type: CalibrationBin struct {; Low, High float64; Count int; Confidence, Accuracy float64; }
 evaluation: type: Classification struct {; Labels []string; Confusion [][]int; Actual, Predicted []int; Probabilities *tensor.Tensor; // contains filtered or unexported fields; }
 evaluation: type: Mistake struct {; Actual, Predicted string; Count int; Share float64; }
 evaluation: type: MultiLabel struct {; Labels []string; Threshold float64; // contains filtered or unexported fields; }
 evaluation: type: Prediction struct {; Sample, Step int; Actual, Predicted string; Probability float64; Loss float64; }
 evaluation: type: Regression struct {; Predicted, Actual *tensor.Tensor; }
+evaluation: type: Suspect struct {; Prediction; Given float64; }
 evaluation: type: ValueError struct {; Sample, Output int; Actual, Predicted float64; }
 evaluation: var: Accuracy = classes("accuracy", (*Classification).Accuracy)
 evaluation: var: BalancedAccuracy = classes("balanced accuracy", (*Classification).BalancedAccuracy)
@@ -535,3 +552,22 @@ diagnose: type: Layer struct {; nn.LayerInfo; Mean float64 `json:"mean"`; Deviat
 diagnose: type: Monitor struct {; Loss nn.Loss; // contains filtered or unexported fields; }
 diagnose: type: Report struct {; Title string; History *nn.History; Inspections []*Inspection; Findings []Finding; Classification *evaluation.Classification; Regression *evaluation.Regression; }
 diagnose: type: Severity string
+explain: func (f fixed) Batch(indices []int) (data.Batch, error)
+explain: func (f fixed) Len() int
+explain: func (i *Index) Search(row []float32, n int) ([]Match, error)
+explain: func Attention(n *nn.Network, x *tensor.Tensor) ([]*tensor.Tensor, error)
+explain: func Features(ctx context.Context, n *nn.Network, set data.Dataset, layer string) (*tensor.Tensor, error)
+explain: func GradCAM(n *nn.Network, x *tensor.Tensor, output int, layer string) (*tensor.Tensor, error)
+explain: func IntegratedGradients(n *nn.Network, x, baseline *tensor.Tensor, output, steps int) (*tensor.Tensor, error)
+explain: func NewIndex(x *tensor.Tensor) (*Index, error)
+explain: func Occlusion(n *nn.Network, x *tensor.Tensor, output, size int, fill float32) (*tensor.Tensor, error)
+explain: func Overlay(x, heat *tensor.Tensor) (image.Image, error)
+explain: func PCA(x *tensor.Tensor, components int) (points *tensor.Tensor, share []float64, err error)
+explain: func Permutation(ctx context.Context, n *nn.Network, set data.Dataset, metric nn.Metric, repeats int, rng *rand.Rand) ([]Importance, error)
+explain: func Saliency(n *nn.Network, x *tensor.Tensor, output int) (*tensor.Tensor, error)
+explain: func TSNE(ctx context.Context, x *tensor.Tensor, cfg TSNEConfig) (*tensor.Tensor, error)
+explain: func WriteMap(w io.Writer, points *tensor.Tensor, classes []int, labels []string) error
+explain: type: Importance struct {; Column int; Drop, Deviation float64; }
+explain: type: Index struct {; // contains filtered or unexported fields; }
+explain: type: Match struct {; Row int; Similarity float64; }
+explain: type: TSNEConfig struct {; Perplexity float64; Iterations int; Rand *rand.Rand; }

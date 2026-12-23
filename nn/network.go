@@ -64,6 +64,7 @@ type Network struct {
 	params        []*grad.Param
 	dense         []namedDense
 	pool          sync.Pool // *Predictor
+	temperature   float64   // 0 stands for 1
 }
 
 // New builds a network. It works out the input shape of every layer and
@@ -125,6 +126,30 @@ func (n *Network) Output() []int { return slices.Clone(n.output) }
 
 // Labels returns the class names.
 func (n *Network) Labels() []string { return slices.Clone(n.labels) }
+
+// Temperature returns the value of SetTemperature, 1 by default.
+func (n *Network) Temperature() float64 {
+	if n.temperature == 0 {
+		return 1
+	}
+	return n.temperature
+}
+
+// SetTemperature divides the outputs by t before Scores turns them into
+// probabilities. Networks are often too sure; a value above 1 makes them more
+// modest without changing the order of the labels. evaluation.Temperature finds
+// the right one. It is saved with the network and does not change Predict. Do
+// not call it while predictions run.
+func (n *Network) SetTemperature(t float64) error {
+	if !(t > 0) || !finite(t) {
+		return fmt.Errorf("nn: the temperature must be positive, got %v", t)
+	}
+	n.temperature = t
+	if t == 1 {
+		n.temperature = 0
+	}
+	return nil
+}
 
 // Params returns all parameters. Their names, such as "0.weight", are unique
 // within the network.
@@ -267,6 +292,12 @@ func (p *Predictor) Scores(x *tensor.Tensor) (map[string]float32, error) {
 	y, err := p.Predict(x)
 	if err != nil {
 		return nil, err
+	}
+	if p.n.temperature != 0 {
+		scale := float32(1 / p.n.temperature)
+		for i := range y {
+			y[i] *= scale
+		}
 	}
 	kernels.Softmax(y, y, len(y))
 	scores := make(map[string]float32, len(y))

@@ -33,6 +33,18 @@ Mistakes that were ignored are now errors:
 - Large images are computed faster, and builds with SIMD are 3 to 10 % faster everywhere.
 - Tests that guard the exported names and load model files with every type of layer.
 
+## [0.11.0] unreleased
+
+Why a network decides as it does, and how far to trust it. See [docs/explain.md](docs/explain.md) and [docs/evaluation.md](docs/evaluation.md).
+
+### Added
+- **`explain`:** `Saliency`, `IntegratedGradients`, `GradCAM`, `Occlusion`, `Permutation` and `Attention`; `Overlay` draws the result on the image.
+- **`explain`:** `Features` reads the output of a layer; `PCA`, `TSNE` and `WriteMap` draw a map of the samples; `Index` finds similar ones.
+- **`evaluation`:** `Calibration`, `Temperature`, `BestThreshold`, `Uncertainty` and `Suspects` for labels that are probably wrong.
+- **`nn`:** `Network.SetTemperature`, saved with the network.
+- **`data`:** `Analyze` finds missing, extreme and constant values, rare classes, copies and contradictory labels.
+- **`grad`:** `Tape.Track` for gradients of the input, `FixedParams` and `ActiveDropout`.
+
 ## [0.10.0] unreleased
 
 Data from more sources, several inputs and outputs. See [docs/data.md](docs/data.md).

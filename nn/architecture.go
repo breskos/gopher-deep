@@ -208,6 +208,8 @@ type architecture struct {
 	Input  []int    `json:"input"`
 	Layers []spec   `json:"layers"`
 	Labels []string `json:"labels,omitempty"`
+
+	Temperature float64 `json:"temperature,omitempty"`
 }
 
 // Architecture returns the layers, input shape and labels as JSON, without the
@@ -221,7 +223,7 @@ func (n *Network) Architecture() ([]byte, error) {
 	if !complete(specs) {
 		return nil, ErrCustomLayer
 	}
-	return json.Marshal(architecture{Input: n.input, Layers: specs, Labels: n.labels})
+	return json.Marshal(architecture{Input: n.input, Layers: specs, Labels: n.labels, Temperature: n.temperature})
 }
 
 // Source returns the saved values of a parameter with the given name and
@@ -246,5 +248,9 @@ func Restore(data []byte, source Source) (*Network, error) {
 	if err != nil {
 		return nil, err
 	}
-	return build(Config{Input: a.Input, Layers: layers, Labels: a.Labels}, &Builder{source: source})
+	n, err := build(Config{Input: a.Input, Layers: layers, Labels: a.Labels}, &Builder{source: source})
+	if err != nil || a.Temperature == 0 {
+		return n, err
+	}
+	return n, n.SetTemperature(a.Temperature)
 }

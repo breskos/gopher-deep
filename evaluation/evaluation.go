@@ -52,6 +52,11 @@ func Classify(ctx context.Context, n *nn.Network, set data.Dataset) (*Classifica
 	if err != nil {
 		return nil, err
 	}
+	if t := n.Temperature(); t != 1 {
+		for i := range out.Data() {
+			out.Data()[i] /= float32(t)
+		}
+	}
 	return NewClassification(n.Labels(), out, want.Classes)
 }
 

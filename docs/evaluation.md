@@ -81,3 +81,46 @@ train, err = data.Balance(train, rng)                      // or rare samples ap
 ```
 
 Judge the result by `BalancedAccuracy` or the `F1` of the rare class, not by accuracy.
+
+## Can I trust the probabilities?
+
+If a network says 90 %, it should be right in 90 % of these cases. Many are too sure of themselves.
+
+```go
+table, gap := e.Calibration(10) // gap 0.08: probabilities are off by 8 points on average
+
+t, err := evaluation.Temperature(ctx, net, val) // for example 1.8
+err = net.SetTemperature(t)                     // Scores and Classify are honest now
+```
+
+The temperature does not change which label wins, and it is saved with the network. `Predict` still returns the plain outputs.
+
+## From which probability on?
+
+If overlooking a defect costs 50 times as much as checking a good part again, 50 % is the wrong limit:
+
+```go
+threshold, cost, err := e.BestThreshold("defect", 1, 50)
+```
+
+Choose it with validation data and measure the result with test data.
+
+## Does the network know this kind of input?
+
+A network answers even if the input is nothing like its training data. With `Dropout` layers, you can ask it several times, with other values dropped each time:
+
+```go
+mean, deviation, err := evaluation.Uncertainty(net, x, 30, rng)
+```
+
+A large deviation means: do not rely on this answer.
+
+## Wrong labels
+
+```go
+for _, s := range e.Suspects(50) {
+	fmt.Println(s.Sample, "is labeled", s.Actual, "but looks like", s.Predicted)
+}
+```
+
+It lists samples for which the network is as sure of another label as it usually is for real samples of that label. Check them by hand. `data.Analyze` finds equal samples with different labels without any network, see [data](data.md#look-at-the-data-first).

@@ -6,6 +6,8 @@ import (
 	"math/rand/v2"
 	"slices"
 	"testing"
+
+	"github.com/breskos/gopher-deep/tensor"
 )
 
 func TestImageAndTextOperations(t *testing.T) {
@@ -100,5 +102,42 @@ func TestLayerOperationErrors(t *testing.T) {
 		if f(tp); !errors.Is(tp.Err(), ErrShape) && !errors.Is(tp.Err(), ErrValue) {
 			t.Errorf("%s: %v", name, tp.Err())
 		}
+	}
+}
+
+func TestTrackAndFixedParams(t *testing.T) {
+	x, _ := tensor.FromSlice([]float32{2, 3}, 1, 2)
+	w, _ := tensor.FromSlice([]float32{5, 7}, 1, 2)
+	p := NewParam("w", w)
+	tape := NewTape(FixedParams())
+	in := tape.Const(x)
+	tape.Track(in)
+	if err := tape.Backward(tape.Sum(tape.Mul(in, tape.Param(p)))); err != nil {
+		t.Fatal(err)
+	}
+	if g := in.Grad(); len(g) != 2 || g[0] != 5 || g[1] != 7 || p.Grad != nil {
+		t.Errorf("gradients %v and %v", g, p.Grad)
+	}
+	quiet := NewTape(NoGrad())
+	in = quiet.Const(x)
+	if quiet.Track(in); in.Grad() != nil {
+		t.Error("a gradient without recording")
+	}
+	drop := NewTape(NoGrad(), ActiveDropout(nil))
+	if drop.Training() {
+		t.Error("ActiveDropout turns on training")
+	}
+	ones, _ := tensor.New(1, 1000)
+	for i := range ones.Data() {
+		ones.Data()[i] = 1
+	}
+	zeros := 0
+	for _, v := range drop.Dropout(drop.Const(ones), 0.5).Data() {
+		if v == 0 {
+			zeros++
+		}
+	}
+	if zeros < 400 || zeros > 600 {
+		t.Errorf("%d of 1000 values dropped", zeros)
 	}
 }

@@ -77,13 +77,14 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 | Adapt a trained network | `persist.LoadPretrained`, `AddLoRA` | [Fine-tuning](docs/finetuning.md) | [finetune](examples/finetune) |
 | Predict from numbers | `data.OpenCSV`, `nn.Dense` | [Data](docs/data.md) | [spirals](examples/spirals) |
 | Judge a network | `evaluation.Classify` | [Evaluation](docs/evaluation.md) | |
+| Understand a prediction | `explain.GradCAM` | [Explanations](docs/explain.md) | |
 | Find out why it does not learn | `diagnose.NewMonitor` | [Diagnosis](docs/diagnose.md) | |
 | Run on small devices | `persist.SaveCompact`, `persist.ReadNetwork` | [Small devices](docs/small-devices.md) | [embedded](examples/embedded) |
 | Build something new | `nn.Layer`, `grad` | [Layers](docs/layers.md), [gradients](docs/grad.md) | [custom-layer](examples/custom-layer) |
 
 Does it work on real data? [gopher-deep-data](https://github.com/breskos/gopher-deep-data) holds seven use cases with data, results and the comparison with simple methods, including one that does not pay off.
 
-More guides: [data](docs/data.md), [training](docs/training.md), [saving and loading](docs/persist.md), [performance](docs/performance.md), [comparison with PyTorch](docs/pytorch.md), [compatibility](docs/compatibility.md).
+More guides: [data](docs/data.md), [explanations](docs/explain.md), [training](docs/training.md), [saving and loading](docs/persist.md), [performance](docs/performance.md), [comparison with PyTorch](docs/pytorch.md), [compatibility](docs/compatibility.md).
 
 ## Packages
 
@@ -93,6 +94,7 @@ More guides: [data](docs/data.md), [training](docs/training.md), [saving and loa
 | `models` | Ready-made architectures |
 | `data` | Data sets, images, time series, texts, augmentation |
 | `evaluation` | Confusion matrix, precision, recall, AUC, errors of a regression, worst samples |
+| `explain` | Which pixels, words or columns mattered; maps of the samples, similarity search |
 | `diagnose` | A look inside the layers, findings in words, training report as HTML |
 | `persist` | Save and load models as safetensors files |
 | `grad` | Automatic differentiation |

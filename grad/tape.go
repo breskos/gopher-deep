@@ -115,7 +115,9 @@ func (v *Var) Item() float64 {
 // Tape records operations for automatic differentiation.
 type Tape struct {
 	noGrad bool
+	fixed  bool       // parameters get no gradient
 	rng    *rand.Rand // not nil while training
+	drop   *rand.Rand // not nil if Dropout is active
 	run    kernels.Workers
 	err    error
 	back   []func()
@@ -142,8 +144,22 @@ func Training(rng *rand.Rand) Option {
 	if rng == nil {
 		rng = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
 	}
-	return func(t *Tape) { t.rng = rng }
+	return func(t *Tape) { t.rng, t.drop = rng, rng }
 }
+
+// ActiveDropout turns on Dropout, and only that, on a tape for predictions.
+// The differences between several passes show how sure a network is. A nil rng
+// uses a randomly seeded source.
+func ActiveDropout(rng *rand.Rand) Option {
+	if rng == nil {
+		rng = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	}
+	return func(t *Tape) { t.drop = rng }
+}
+
+// FixedParams treats all parameters as constants. Together with Track, Backward
+// then computes only the gradients of other values, such as the input.
+func FixedParams() Option { return func(t *Tape) { t.fixed = true } }
 
 // Workers lets large operations use up to n goroutines. The results are the
 // same, bit for bit, for every n. The default is one, which suits servers that
@@ -284,6 +300,15 @@ func (t *Tape) Const(x *tensor.Tensor) *Var {
 	return v
 }
 
+// Track makes the tape compute the gradient of a value that has none so far, for
+// example of the input, for Var.Grad after Backward. Call it before the value is
+// used.
+func (t *Tape) Track(v *Var) {
+	if t.ready("Track", v) && !t.noGrad && v.grad == nil {
+		v.grad = make([]float32, len(v.data))
+	}
+}
+
 // Param puts a parameter on the tape. Backward adds to its Grad.
 func (t *Tape) Param(p *Param) *Var {
 	if p == nil || p.Value == nil {
@@ -293,7 +318,7 @@ func (t *Tape) Param(p *Param) *Var {
 		return t.fail("Param", ErrValue, "nil parameter")
 	}
 	v := t.Const(p.Value)
-	if t.err != nil || t.noGrad || p.Buffer || p.Frozen {
+	if t.err != nil || t.noGrad || t.fixed || p.Buffer || p.Frozen {
 		return v
 	}
 	if p.Grad == nil || p.Grad.Len() != p.Value.Len() {

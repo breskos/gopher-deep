@@ -328,13 +328,13 @@ func (t *Tape) Dropout(x *Var, rate float64) *Var {
 	if !(rate >= 0 && rate < 1) {
 		return t.fail("Dropout", ErrValue, "rate must be in [0, 1), got %v", rate)
 	}
-	if t.rng == nil || rate == 0 {
+	if t.drop == nil || rate == 0 {
 		return x
 	}
 	mask := t.result(x.shape)
 	keep := float32(1 / (1 - rate))
 	for i := range mask.data {
-		if t.rng.Float64() >= rate {
+		if t.drop.Float64() >= rate {
 			mask.data[i] = keep
 		}
 	}

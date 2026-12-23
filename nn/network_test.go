@@ -262,3 +262,49 @@ func TestArchitecture(t *testing.T) {
 		}
 	}
 }
+
+func TestTemperature(t *testing.T) {
+	n := classifier(t)
+	x := random(t, seeded(5), n.Input()...)
+	sure, err := n.Scores(x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n.Temperature() != 1 {
+		t.Errorf("temperature %v", n.Temperature())
+	}
+	for _, bad := range []float64{0, -1, math.NaN(), math.Inf(1)} {
+		if n.SetTemperature(bad) == nil {
+			t.Errorf("no error for %v", bad)
+		}
+	}
+	if err := n.SetTemperature(4); err != nil {
+		t.Fatal(err)
+	}
+	modest, err := n.Scores(x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The logarithm of the ratio of two probabilities is divided by it.
+	labels := n.Labels()
+	ratio := func(s map[string]float32) float64 { return math.Log(float64(s[labels[0]] / s[labels[1]])) }
+	if math.Abs(ratio(sure)-4*ratio(modest)) > 1e-4 {
+		t.Errorf("%v became %v", sure, modest)
+	}
+	// It is part of the architecture.
+	js, err := n.Architecture()
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := map[string][]float32{}
+	for _, p := range n.Params() {
+		values[p.Name] = slices.Clone(p.Value.Data())
+	}
+	back, err := Restore(js, func(name string, _ []int) ([]float32, error) { return values[name], nil })
+	if err != nil || back.Temperature() != 4 {
+		t.Fatalf("restored %v: %v", back.Temperature(), err)
+	}
+	if _, err := Restore([]byte(strings.Replace(string(js), `"temperature":4`, `"temperature":-4`, 1)), func(name string, _ []int) ([]float32, error) { return values[name], nil }); err == nil {
+		t.Error("no error for a negative temperature in a file")
+	}
+}
