@@ -16,7 +16,7 @@ Design decisions are explained in the [roadmap](ROADMAP.md) and in [docs/design]
 - **Errors, not panics.** Library code returns errors and never calls `log.Fatal`, `os.Exit` or `panic` on bad input.
 - **Reproducible.** Anything random takes a seed or a `*rand.Rand`.
 - **Gradients are checked.** Every differentiable operation comes with a numerical gradient check in float64.
-- **Tested.** New code comes with tests. CI fails if total coverage drops below 90 %.
+- **Tested.** New code comes with tests. CI fails if the coverage of any package drops below 95 %.
 - **Documented.** Exported identifiers have doc comments. User-visible changes go into [CHANGELOG.md](CHANGELOG.md) under "Unreleased".
 
 ## Development

@@ -4,6 +4,7 @@ Every step of a release, in order.
 
 ## 1. Before
 
+- [CHECKS.md](CHECKS.md) has no open entry that matters for this release.
 - The changelog lists every visible change, and the guides describe it.
 - All checks pass on `main`:
 

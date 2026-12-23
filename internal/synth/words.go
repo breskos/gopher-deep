@@ -39,7 +39,7 @@ func Words(n int, seed uint64) (clips [][]float32, classes []int) {
 		}
 		clip, noise := make([]float32, len(x)), 0.003+0.02*rng.Float64()
 		for k, v := range x {
-			clip[k] = float32(v + noise*rng.NormFloat64())
+			clip[k] = float32(min(max(v+noise*rng.NormFloat64(), -1), 1)) // the range of a recording
 		}
 		clips, classes = append(clips, clip), append(classes, class)
 	}

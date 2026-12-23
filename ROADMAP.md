@@ -25,10 +25,10 @@ Until v1.0.0 minor versions may change the API; every breaking change is listed 
 | v1.0.0 | Stable API | implemented, not released |
 | v1.1.0 | Speed | implemented |
 | v1.2.0 | Safe operation | implemented |
-| v1.3.0 | Models from elsewhere | proposed |
-| v1.4.0 | Signals and streams | proposed |
+| v1.3.0 | Models from elsewhere | implemented |
+| v1.4.0 | Signals and streams | implemented |
 
-"Proposed" means that the order and content are not decided yet.
+What still has to be checked before a release is in [CHECKS.md](CHECKS.md).
 
 ## Design decisions
 
@@ -146,12 +146,7 @@ Details and work packages: [design of v0.1.0](docs/design/v0.1.md).
 - Use cases on real data in [gopher-deep-data](https://github.com/breskos/gopher-deep-data)
 - First release: a public repository and the tag v1.0.0, see [RELEASING.md](RELEASING.md) — open
 
-Before the tag:
-
-- A CI run with all checks on the merged code: linter, emulated ARM and RISC-V, every kind of kernel
-- The kernels for amd64 on a real Intel or AMD processor; until now only emulated
-- Exported files computed with ONNX Runtime and compared
-- Accuracy on CIFAR-10, a public benchmark that others can compare with
+What is left to check before the tag is in [CHECKS.md](CHECKS.md).
 
 ## Direction after v1.0
 
@@ -179,20 +174,18 @@ Before the tag:
 
 ## v1.3.0 — Models from elsewhere
 
-*Proposed.* Today, weights can be loaded only if the architecture exists in gopher-deep.
-
-- **Read ONNX files** with the operators that the layers of gopher-deep already have: convolutional networks, recurrent networks and small transformers. Anything else is refused with the name of the operator.
-- **Fine-tune them** like networks of your own.
-- **More small pretrained networks** with tested weights: ResNet-34 and -50, MobileNet, a small text encoder together with [gopher-embed](https://github.com/breskos/gopher-embed).
+- `onnx.Load`: networks of other programs with the operators that the layers of gopher-deep have; anything else is refused with the name of the operator. See [docs/onnx.md](docs/onnx.md)
+- Such networks can be fine-tuned, saved, evaluated and served like your own
+- `nn.Graph`: a layer with any connections between operations
+- `persist.LoadTextEncoder`: BERT, RoBERTa and XLM-RoBERTa, compared with vectors of the original
+- Open: ResNet-34, ResNet-50 and MobileNet with their published weights
 
 ## v1.4.0 — Signals and streams
 
-*Proposed.* Sensors and sound arrive value by value, often on small devices.
-
-- **Predict step by step:** `GRU`, `LSTM` and causal convolutions that keep their state between calls instead of computing the whole window again.
-- **Sound:** WAV files, spectrograms and mel filters, an example that recognizes spoken words.
-- **Unusual signals:** an autoencoder with a threshold from the training data as a ready-made detector.
-- **Measured on real small devices,** such as a Raspberry Pi.
+- Causal convolutions with gaps, which keep their state between calls like `GRU` and `LSTM`, and `models.TCN`. See [docs/signals.md](docs/signals.md)
+- `sound`: WAV files, mel features, variations and streams; an example that recognizes words
+- `detect`: learns from normal data and finds what is unusual, with a threshold from data of its own
+- Open: measurements on real small devices, such as a Raspberry Pi; [how to do it](docs/small-devices.md#measure-your-device)
 
 ## Quality
 
@@ -200,11 +193,11 @@ Before the tag:
 - Reference values generated once with PyTorch and checked in as test data; Python is not needed to run the tests
 - A precision test trains the same small network in float32 and, internally, in float64 with several seeds and compares the accuracy
 - Quality tests train real networks on synthetic data and fail if the result gets worse
-- Test coverage of at least 90 %, fuzz tests for every loader
+- Test coverage of at least 95 % in every package, fuzz tests for every loader
 
 ## Not planned
 
 - **GPU and other accelerators.** Possible without cgo by now, but with large dependencies.
 - **Large language models.** Training is out of reach for a CPU.
 - **Tabular data and online learning.** See [gopher-learn](https://github.com/breskos/gopher-learn).
-- **A complete ONNX runtime.** The operator set is far larger than the scope of this library. v1.3.0 proposes only the part that fits its layers.
+- **A complete ONNX runtime.** The operator set is far larger than the scope of this library. `onnx` reads only the part that fits its layers.

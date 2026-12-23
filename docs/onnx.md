@@ -81,7 +81,7 @@ All layers of package `nn` can be exported, layers of your own cannot. The input
 
 ## How it is tested
 
-- 149 small models cover every operator above. Their results were computed with ONNX Runtime 1.19.2 and are part of the tests, so nobody needs Python to run them. 27 more must be refused with the right reason.
+- 152 small models cover every operator above. Their results were computed with ONNX Runtime 1.19.2 and are part of the tests, so nobody needs Python to run them. 27 more must be refused with the right reason.
 - Every one of these models is written and read again, and the exported files were run with ONNX Runtime.
 - Files of the official ONNX test collection, among them ResNet-50, DenseNet-121, Inception v2 and ShuffleNet, give the expected results. AlexNet and Inception v1 are refused because of `LRN`.
 - A fuzz test changes files at random; damaged files are an error, never a crash.
