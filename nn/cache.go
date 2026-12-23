@@ -30,10 +30,11 @@ func (n *Network) frozenLayers() int {
 }
 
 // fixed reports whether layers with frozen parameters always return the same
-// result for the same input.
+// result for the same input and nothing else: an Embedding with MarkPadding
+// also tells later layers about the padding, which a cache would lose.
 func fixed(specs []spec) bool {
 	return !slices.ContainsFunc(specs, func(s spec) bool {
-		return s.Type == "" || s.Type == "dropout" && s.Rate > 0 || !fixed(s.Layers)
+		return s.Type == "" || s.Type == "dropout" && s.Rate > 0 || s.Type == "embedding" && s.Padding || !fixed(s.Layers)
 	})
 }
 

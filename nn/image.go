@@ -24,8 +24,14 @@ func Padding(n int) ConvOption { return func(c *conv) { c.pad = n } }
 // NoBias leaves out the bias, which is redundant before BatchNorm.
 func NoBias() ConvOption { return func(c *conv) { c.noBias = true } }
 
+// Groups divides the channels and filters of Conv into n groups. Every filter
+// sees only the channels of its group, which saves weights and time. With as
+// many groups as channels, it is called a depthwise convolution.
+func Groups(n int) ConvOption { return func(c *conv) { c.groups = n } }
+
 type conv struct {
 	filters, size, stride, pad int
+	groups                     int // 0 or 1 for a usual convolution
 	noBias                     bool
 	weight, bias               *grad.Param
 }
@@ -49,6 +55,9 @@ func (c *conv) check() error {
 	if c.pad >= c.size {
 		return fmt.Errorf("padding %d must be smaller than the filter size %d", c.pad, c.size)
 	}
+	if c.groups < 0 || c.groups > 1 && c.filters%c.groups != 0 {
+		return fmt.Errorf("%d filters cannot be divided into %d groups", c.filters, c.groups)
+	}
 	return nil
 }
 
@@ -66,8 +75,11 @@ func (c *conv) Build(b *Builder, in []int) ([]int, error) {
 	if h < 0 || w < 0 {
 		return nil, fmt.Errorf("filters of size %d are larger than the image", c.size)
 	}
-	area := c.size * c.size
-	c.weight = b.Weights("weight", in[0]*area, c.filters*area, c.filters, in[0], c.size, c.size)
+	area, groups := c.size*c.size, max(c.groups, 1)
+	if in[0]%groups != 0 {
+		return nil, fmt.Errorf("%d channels cannot be divided into %d groups", in[0], groups)
+	}
+	c.weight = b.Weights("weight", in[0]/groups*area, c.filters/groups*area, c.filters, in[0]/groups, c.size, c.size)
 	if !c.noBias {
 		c.bias = b.Constant("bias", 0, c.filters)
 	}
@@ -79,11 +91,15 @@ func (c *conv) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 	if c.bias != nil {
 		bias = t.Param(c.bias)
 	}
-	return t.Conv2D(x, t.Param(c.weight), bias, c.stride, c.pad)
+	return t.GroupedConv2D(x, t.Param(c.weight), bias, c.stride, c.pad, max(c.groups, 1))
 }
 
 func (c *conv) spec() spec {
-	return spec{Type: "conv", Size: c.filters, Kernel: c.size, Stride: c.stride, Pad: c.pad, NoBias: c.noBias}
+	s := spec{Type: "conv", Size: c.filters, Kernel: c.size, Stride: c.stride, Pad: c.pad, NoBias: c.noBias}
+	if c.groups > 1 {
+		s.Groups = c.groups
+	}
+	return s
 }
 
 func errImage(in []int) error {
@@ -93,7 +109,7 @@ func errImage(in []int) error {
 type pool struct {
 	size, stride, pad int
 	max               bool
-	noBias            bool // reported by Build, because pooling has no bias
+	wrong             bool // an option that pooling does not have, reported by Build
 }
 
 // MaxPool returns a layer that keeps the largest of every size×size values,
@@ -104,7 +120,7 @@ func MaxPool(size int, opts ...ConvOption) Layer {
 	for _, o := range opts {
 		o(&c)
 	}
-	return pool{size, c.stride, c.pad, true, c.noBias}
+	return pool{size, c.stride, c.pad, true, c.noBias || c.groups != 0}
 }
 
 // AvgPool returns a layer that computes the mean of every size×size values,
@@ -120,8 +136,8 @@ func (p pool) Build(_ *Builder, in []int) ([]int, error) {
 	if len(in) != 3 {
 		return nil, errImage(in)
 	}
-	if p.noBias {
-		return nil, errors.New("NoBias is an option for convolutions, pooling has no bias")
+	if p.wrong {
+		return nil, errors.New("NoBias and Groups are options for convolutions, not for pooling")
 	}
 	if p.size < 1 || p.stride < 1 || p.pad < 0 || p.pad > p.size/2 || min(in[1], in[2])+2*p.pad < p.size {
 		return nil, fmt.Errorf("invalid window size %d with stride %d and padding %d", p.size, p.stride, p.pad)

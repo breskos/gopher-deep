@@ -267,3 +267,184 @@ func (t *Tape) Normalize(x *Var, mean, deviation []float32) *Var {
 		}
 	})
 }
+
+// GroupNorm normalizes every sample of x [batch, channels, ...] in groups of
+// neighboring channels to mean 0 and deviation 1, multiplies every channel by
+// gain and adds shift, both [channels]. Unlike BatchNorm it does not depend on
+// the other samples.
+func (t *Tape) GroupNorm(x, gain, shift *Var, groups int) *Var {
+	if !t.ready("GroupNorm", x, gain, shift) {
+		return t.failed()
+	}
+	c := x.Dim(1)
+	if c == 0 || len(gain.data) != c || len(shift.data) != c {
+		return t.fail("GroupNorm", ErrShape, "input %v, gain %v, shift %v", x.shape, gain.shape, shift.shape)
+	}
+	if groups < 1 || c%groups != 0 {
+		return t.fail("GroupNorm", ErrValue, "%d channels cannot be divided into %d groups", c, groups)
+	}
+	n := len(x.data) / x.shape[0]
+	y := t.result(x.shape, x, gain, shift)
+	for i := range x.shape[0] {
+		kernels.GroupNorm(part(y.data, i, n), part(x.data, i, n), gain.data, shift.data, groups)
+	}
+	if y.grad == nil {
+		return y
+	}
+	return t.record(y, func() {
+		for i := range x.shape[0] {
+			kernels.GroupNormGrad(part(x.grad, i, n), gain.grad, shift.grad, part(y.grad, i, n), part(x.data, i, n), gain.data, groups)
+		}
+	})
+}
+
+// GroupedConv2D is Conv2D with the channels and filters divided into groups:
+// every filter sees only the channels of its group, so w has the shape
+// [filters, channels/groups, size, size]. With as many groups as channels, it is
+// called a depthwise convolution and needs very few weights.
+func (t *Tape) GroupedConv2D(x, w, b *Var, stride, pad, groups int) *Var {
+	if groups == 1 {
+		return t.Conv2D(x, w, b, stride, pad)
+	}
+	if !t.ready("GroupedConv2D", x, w) || b != nil && !t.ready("GroupedConv2D", b) {
+		return t.failed()
+	}
+	if stride < 1 || pad < 0 || groups < 1 {
+		return t.fail("GroupedConv2D", ErrValue, "stride %d, padding %d, %d groups", stride, pad, groups)
+	}
+	if len(x.shape) != 4 || len(w.shape) != 4 || x.shape[1] != w.shape[1]*groups || w.shape[0]%groups != 0 || w.shape[2] != w.shape[3] ||
+		min(x.shape[2], x.shape[3])+2*pad < w.shape[2] || b != nil && len(b.data) != w.shape[0] {
+		return t.fail("GroupedConv2D", ErrShape, "input %v, filters %v, padding %d, %d groups", x.shape, w.shape, pad, groups)
+	}
+	c := kernels.Conv{InC: w.shape[1], H: x.shape[2], W: x.shape[3], OutC: w.shape[0] / groups, Size: w.shape[2], Stride: stride, Pad: pad}
+	n, in, out := x.shape[0], c.InC*c.H*c.W, c.OutC*c.OutH()*c.OutW()
+	inputs := []*Var{x, w}
+	var gb []float32
+	if b != nil {
+		inputs, gb = append(inputs, b), b.grad
+	}
+	y := t.result([]int{n, w.shape[0], c.OutH(), c.OutW()}, inputs...)
+	forward, back := c.Scratch()
+	size := len(w.data) / groups
+	t.eachWithScratch(n*groups, forward, func(i int, scratch []float32) {
+		g := i % groups
+		kernels.Conv2D(c, part(y.data, i, out), part(x.data, i, in), part(w.data, g, size), part(b.values(), g, c.OutC), scratch)
+	})
+	if y.grad == nil {
+		return y
+	}
+	return t.record(y, func() {
+		// The groups have separate weights, so no goroutine disturbs another.
+		t.eachWithScratch(groups, back, func(g int, scratch []float32) {
+			for s := range n {
+				i := s*groups + g
+				kernels.Conv2DGrad(c, part(x.grad, i, in), part(w.grad, g, size), part(gb, g, c.OutC), part(y.grad, i, out), part(x.data, i, in), part(w.data, g, size), scratch)
+			}
+		})
+	})
+}
+
+// ConvTranspose2D is the reverse of Conv2D in terms of shapes and enlarges
+// images: every pixel of x [batch, channels, height, width] adds a filter,
+// multiplied by its value, to the result. w has the shape
+// [channels, filters, size, size] and b [filters] or is nil. The result has the
+// size (height-1)·stride + size - 2·pad.
+func (t *Tape) ConvTranspose2D(x, w, b *Var, stride, pad int) *Var {
+	if !t.ready("ConvTranspose2D", x, w) || b != nil && !t.ready("ConvTranspose2D", b) {
+		return t.failed()
+	}
+	if stride < 1 || pad < 0 {
+		return t.fail("ConvTranspose2D", ErrValue, "stride %d and padding %d", stride, pad)
+	}
+	if len(x.shape) != 4 || len(w.shape) != 4 || x.shape[1] != w.shape[0] || w.shape[2] != w.shape[3] || b != nil && len(b.data) != w.shape[1] {
+		return t.fail("ConvTranspose2D", ErrShape, "input %v and filters %v", x.shape, w.shape)
+	}
+	size := w.shape[2]
+	// The convolution that this operation reverses.
+	c := kernels.Conv{
+		InC: w.shape[1], H: (x.shape[2]-1)*stride + size - 2*pad, W: (x.shape[3]-1)*stride + size - 2*pad,
+		OutC: w.shape[0], Size: size, Stride: stride, Pad: pad,
+	}
+	if c.H < 1 || c.W < 1 {
+		return t.fail("ConvTranspose2D", ErrShape, "nothing is left of %v with filters %v and padding %d", x.shape, w.shape, pad)
+	}
+	n, in, out := x.shape[0], len(x.data)/x.shape[0], c.InC*c.H*c.W
+	inputs := []*Var{x, w}
+	if b != nil {
+		inputs = append(inputs, b)
+	}
+	y := t.result([]int{n, c.InC, c.H, c.W}, inputs...)
+	forward, back := c.Scratch()
+	t.eachWithScratch(n, back, func(i int, scratch []float32) {
+		dst := part(y.data, i, out)
+		kernels.Conv2DGrad(c, dst, nil, nil, part(x.data, i, in), nil, w.data, scratch)
+		for ch, v := range b.values() {
+			for k := ch * c.H * c.W; k < (ch+1)*c.H*c.W; k++ {
+				dst[k] += v
+			}
+		}
+	})
+	if y.grad == nil {
+		return y
+	}
+	return t.record(y, func() {
+		if x.grad != nil {
+			t.eachWithScratch(n, forward+in, func(i int, scratch []float32) {
+				g := scratch[forward:]
+				kernels.Conv2D(c, g, part(y.grad, i, out), w.data, nil, scratch[:forward])
+				kernels.Axpy(1, g, part(x.grad, i, in))
+			})
+		}
+		for i := range n {
+			if w.grad != nil {
+				scratch := t.buffer(back)
+				kernels.Conv2DGrad(c, nil, w.grad, nil, part(x.data, i, in), part(y.grad, i, out), w.data, scratch)
+				t.release(scratch)
+			}
+			if b != nil && b.grad != nil {
+				for ch := range b.grad {
+					b.grad[ch] += float32(kernels.Sum(part(part(y.grad, i, out), ch, c.H*c.W)))
+				}
+			}
+		}
+	})
+}
+
+// Upsample2D repeats every pixel of x [batch, channels, height, width] factor
+// times in both directions.
+func (t *Tape) Upsample2D(x *Var, factor int) *Var {
+	if !t.ready("Upsample2D", x) {
+		return t.failed()
+	}
+	if len(x.shape) != 4 || factor < 1 {
+		return t.fail("Upsample2D", ErrShape, "input %v and factor %d", x.shape, factor)
+	}
+	h, w := x.shape[2], x.shape[3]
+	y := t.result([]int{x.shape[0], x.shape[1], h * factor, w * factor}, x)
+	row := w * factor
+	for i, v := range x.data {
+		plane, r, c := i/(h*w), i/w%h, i%w
+		o := (plane*h*factor+r*factor)*row + c*factor
+		for range factor {
+			for k := o; k < o+factor; k++ {
+				y.data[k] = v
+			}
+			o += row
+		}
+	}
+	if y.grad == nil {
+		return y
+	}
+	return t.record(y, func() {
+		for i := range x.data {
+			plane, r, c := i/(h*w), i/w%h, i%w
+			o := (plane*h*factor+r*factor)*row + c*factor
+			for range factor {
+				for _, g := range y.grad[o : o+factor] {
+					x.grad[i] += g
+				}
+				o += row
+			}
+		}
+	})
+}

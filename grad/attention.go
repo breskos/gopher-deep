@@ -4,53 +4,146 @@ import (
 	"slices"
 
 	"github.com/breskos/gopher-deep/internal/kernels"
+	"github.com/breskos/gopher-deep/tensor"
 )
 
 // Attention computes softmax(q·kᵀ / sqrt(d))·v, the core of transformers, for
 // queries q [batch, steps, size] and keys k and values v [batch, keys, size].
 // The size is divided among the heads, which work independently with d =
 // size/heads values each. If causal is true, a step sees only keys up to its
-// own position.
+// own position. AttentionWith has more settings.
 func (t *Tape) Attention(q, k, v *Var, heads int, causal bool) *Var {
+	return t.AttentionWith(q, k, v, AttentionConfig{Heads: heads, Causal: causal})
+}
+
+// AttentionConfig holds the settings of Tape.AttentionWith.
+type AttentionConfig struct {
+	// Heads is the number of independent parts.
+	Heads int
+	// Causal lets a query see only keys up to its own position.
+	Causal bool
+	// Past is the number of keys that come before the first query, if keys of
+	// earlier steps were kept. It matters only for Causal.
+	Past int
+	// Ignore hides keys, for example padding: one value per sample and key, or
+	// nil. A query that sees no key at all gets zeros.
+	Ignore []bool
+}
+
+// AttentionWeights tells how much every query looked at every key.
+type AttentionWeights struct {
+	// Weights holds [batch, heads, steps, keys]. Those of a query add up to 1.
+	Weights *tensor.Tensor
+}
+
+// WatchAttention calls f with the weights of every Attention, in the order of
+// the computation. The weights are copies.
+func WatchAttention(f func(AttentionWeights)) Option { return func(t *Tape) { t.watch = f } }
+
+// AttentionWith is Attention with more settings.
+func (t *Tape) AttentionWith(q, k, v *Var, cfg AttentionConfig) *Var {
 	if !t.ready("Attention", q, k, v) {
 		return t.failed()
 	}
-	a := kernels.Attention{Steps: q.Dim(1), Keys: k.Dim(1), Size: q.Dim(2), Heads: heads, Causal: causal}
+	a := kernels.Attention{Steps: q.Dim(1), Keys: k.Dim(1), Size: q.Dim(2), Heads: cfg.Heads, Causal: cfg.Causal, Past: cfg.Past}
 	if len(q.shape) != 3 || len(k.shape) != 3 || !slices.Equal(k.shape, v.shape) || k.shape[0] != q.shape[0] || k.shape[2] != a.Size {
 		return t.fail("Attention", ErrShape, "queries %v, keys %v, values %v", q.shape, k.shape, v.shape)
 	}
-	if heads < 1 || a.Size%heads != 0 {
-		return t.fail("Attention", ErrValue, "%d values cannot be divided among %d heads", a.Size, heads)
+	if a.Heads < 1 || a.Size%a.Heads != 0 {
+		return t.fail("Attention", ErrValue, "%d values cannot be divided among %d heads", a.Size, a.Heads)
 	}
 	n, size := q.shape[0], a.Weights()
+	if cfg.Ignore != nil && len(cfg.Ignore) != n*a.Keys || cfg.Past < 0 {
+		return t.fail("Attention", ErrValue, "%d values to ignore for %d samples with %d keys, past %d", len(cfg.Ignore), n, a.Keys, cfg.Past)
+	}
 	in, out := a.Keys*a.Size, a.Steps*a.Size
 	y := t.result(q.shape, q, k, v)
 	forward, back := a.Scratch()
-	if y.grad == nil && (t.run <= 1 || n == 1) { // no goroutines and no allocations
+	if y.grad == nil && t.watch == nil && (t.run <= 1 || n == 1) { // no goroutines and no allocations
 		weights, scratch := t.buffer(size), t.buffer(forward)
 		for i := range n {
-			kernels.AttentionForward(a, part(y.data, i, out), part(q.data, i, out), part(k.data, i, in), part(v.data, i, in), weights, scratch)
+			kernels.AttentionForward(sample(a, cfg.Ignore, i), part(y.data, i, out), part(q.data, i, out), part(k.data, i, in), part(v.data, i, in), weights, scratch)
 		}
 		t.release(weights)
 		t.release(scratch)
 		return y
 	}
+	return t.attention(a, cfg.Ignore, y, q, k, v, back, forward)
+}
+
+// sample returns the settings for sample i of a batch.
+func sample(a kernels.Attention, ignore []bool, i int) kernels.Attention {
+	if ignore != nil {
+		a.Ignore = ignore[i*a.Keys : (i+1)*a.Keys]
+	}
+	return a
+}
+
+// attention computes y on several goroutines and keeps the weights for the
+// gradients.
+func (t *Tape) attention(a kernels.Attention, ignore []bool, y, q, k, v *Var, back, forward int) *Var {
+	n, size := q.shape[0], a.Weights()
+	in, out := a.Keys*a.Size, a.Steps*a.Size
 	weights := t.buffer(n * size)
 	t.eachWithScratch(n, forward, func(i int, scratch []float32) {
-		kernels.AttentionForward(a, part(y.data, i, out), part(q.data, i, out), part(k.data, i, in), part(v.data, i, in), part(weights, i, size), scratch)
+		kernels.AttentionForward(sample(a, ignore, i), part(y.data, i, out), part(q.data, i, out), part(k.data, i, in), part(v.data, i, in), part(weights, i, size), scratch)
 	})
+	if t.watch != nil {
+		w, err := tensor.FromSlice(slices.Clone(weights), n, a.Heads, a.Steps, a.Keys)
+		if err != nil {
+			return t.fail("Attention", ErrShape, "%v", err)
+		}
+		t.watch(AttentionWeights{w})
+	}
 	if y.grad == nil {
 		t.release(weights)
 		return y
 	}
 	return t.record(y, func() {
 		t.eachWithScratch(n, back, func(i int, scratch []float32) {
-			kernels.AttentionBackward(a, part(q.grad, i, out), part(k.grad, i, in), part(v.grad, i, in), part(y.grad, i, out),
+			kernels.AttentionBackward(sample(a, ignore, i), part(q.grad, i, out), part(k.grad, i, in), part(v.grad, i, in), part(y.grad, i, out),
 				part(q.data, i, out), part(k.data, i, in), part(v.data, i, in), part(weights, i, size), scratch)
 		})
 		t.release(weights)
 	})
 }
+
+// Rotary turns the values of queries or keys x [batch, steps, size] by angles
+// that depend on the position of the step, known as rotary position embedding.
+// Attention between turned queries and keys then depends on their distance.
+// first is the position of the first step. size/heads must be even.
+func (t *Tape) Rotary(x *Var, heads, first int) *Var {
+	if !t.ready("Rotary", x) {
+		return t.failed()
+	}
+	if len(x.shape) != 3 {
+		return t.fail("Rotary", ErrShape, "%v", x.shape)
+	}
+	size := x.shape[2]
+	if heads < 1 || size%(2*heads) != 0 {
+		return t.fail("Rotary", ErrValue, "%d values cannot be divided into pairs for %d heads", size, heads)
+	}
+	y := t.result(x.shape, x)
+	n := len(x.data) / x.shape[0]
+	for i := range x.shape[0] {
+		kernels.Rotate(part(y.data, i, n), part(x.data, i, n), size, heads, first, false)
+	}
+	if y.grad == nil {
+		return y
+	}
+	return t.record(y, func() {
+		for i := range x.shape[0] {
+			kernels.Rotate(part(x.grad, i, n), part(y.grad, i, n), size, heads, first, true)
+		}
+	})
+}
+
+// SetPadding tells the layers after an Embedding which steps of a batch
+// contain only padding: one value per sample and step. nil means unknown.
+func (t *Tape) SetPadding(padding []bool) { t.padding = padding }
+
+// Padding returns the value of SetPadding since the last Reset.
+func (t *Tape) Padding() []bool { return t.padding }
 
 // LayerNorm normalizes the last dimension of x to mean 0 and deviation 1, then
 // multiplies by gain and adds shift. Both have one value per element of the

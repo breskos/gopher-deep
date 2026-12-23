@@ -48,6 +48,18 @@ func (t *transformed) Batch(indices []int) (Batch, error) {
 	return b, nil
 }
 
+type reconstruction struct{ Dataset }
+
+// Reconstruction returns a data set whose targets are the inputs, for
+// autoencoders such as models.Autoencoder. Apply changes only the inputs, so
+// with Noise a network learns to remove it.
+func Reconstruction(set Dataset) Dataset { return reconstruction{set} }
+
+func (r reconstruction) Batch(indices []int) (Batch, error) {
+	b, err := r.Dataset.Batch(indices)
+	return Batch{X: b.X, Y: b.X}, err
+}
+
 // Normalize subtracts mean from every value and divides it by deviation.
 func Normalize(mean, deviation float64) Transform {
 	m, d := float32(mean), float32(deviation)

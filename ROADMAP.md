@@ -17,6 +17,11 @@ Until v1.0.0 minor versions may change the API; every breaking change is listed 
 | v0.5.0 | Attention and transformers | implemented |
 | v0.6.0 | Fine-tuning | implemented |
 | v0.7.0 | Small devices | implemented |
+| v0.8.0 | Evaluation and diagnosis | implemented |
+| v0.9.0 | Layers, transformers and architectures | implemented |
+| v0.10.0 | Data | planned |
+| v0.11.0 | Explanations and reliability | planned |
+| v0.12.0 | Experiments and operation | planned |
 | v1.0.0 | Stable API | implemented, not released |
 | after v1.0.0 | Assembly kernel | under consideration |
 
@@ -93,6 +98,40 @@ Details and work packages: [design of v0.1.0](docs/design/v0.1.md).
 - Tests on ARM, RISC-V and WebAssembly in CI
 - Example: a program with an embedded network
 - Not planned for now: computing with int8. A prototype in plain Go was slower than float32; see [small devices](docs/small-devices.md).
+
+## v0.8.0 — Evaluation and diagnosis
+
+- `evaluation`: confusion matrix, precision, recall, F1, AUC, top-k, errors of a regression, several labels per sample, worst samples
+- `diagnose`: a look inside every layer, findings in words, a training report as HTML
+- Metrics, checkpoints, gradient accumulation, averaged weights and progress in `Fit`
+- More losses, optimizers and schedules, and a search for the learning rate
+
+## v0.9.0 — Layers, transformers and architectures
+
+- Group normalization, grouped and transposed convolution, bidirectional GRU and LSTM, blocks with several branches
+- Padding masks, rotary positions, attention between two sequences
+- Text generation that remembers earlier tokens, with top-k, top-p and stop tokens
+- Subword tokenizers, learned or read from the Hugging Face hub
+- ResNet-34 and -50, MobileNet, U-Net, autoencoder, translator, masked language model
+
+## v0.10.0 — Data
+
+- Cropping, rotation, colors, MixUp and CutMix for images
+- Parallel loading, CSV files, data that does not fit into memory
+- Several inputs and several outputs
+
+## v0.11.0 — Explanations and reliability
+
+- `explain`: which pixels, words or columns mattered; features, projections and similarity
+- Calibrated probabilities, uncertainty, thresholds, wrong labels
+- Analysis of a data set before the training
+
+## v0.12.0 — Experiments and operation
+
+- Time and memory per layer
+- `tune`: search for settings, cross-validation, comparison of runs, export for TensorBoard
+- `serve`: predictions over HTTP in batches, warning when the data changes
+- Pruning and distillation, export to ONNX
 
 ## v1.0.0 — Stable API
 

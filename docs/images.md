@@ -33,11 +33,16 @@ train = data.Apply(train, rng, data.Flip(), data.Shift(2))
 
 | Layer | Result for `[c, h, w]` | Purpose |
 | --- | --- | --- |
-| `Conv(filters, size)` | `[filters, h, w]` | Finds the same pattern everywhere. Options: `Stride`, `Padding`, `NoBias` |
+| `Conv(filters, size)` | `[filters, h, w]` | Finds the same pattern everywhere. Options: `Stride`, `Padding`, `NoBias`, `Groups` |
 | `MaxPool(n)`, `AvgPool(n)` | `[c, h/n, w/n]` | Makes the image smaller. Both also take `Stride` and `Padding` |
 | `GlobalAvgPool()` | `[c]` | One value per channel, for the end of deep networks |
+| `ConvTranspose(filters, size)` | larger with `Stride` | The reverse of `Conv`: enlarges images |
+| `Upsample(n)` | `[c, n·h, n·w]` | Repeats every pixel |
+| `ChannelsLast()` | `[h, w, c]` | Class scores for every pixel, see `UNet` |
 | `Normalize(mean, deviation)` | `[c, h, w]` | Fixed normalization of the colors as part of the network |
 | `BatchNorm()` | `[c, h, w]` | Faster and more stable training of deep networks |
+| `GroupNorm(groups)` | `[c, h, w]` | Like `BatchNorm`, for batches smaller than 8 |
+| `Skip(layers...)`, `Parallel(layers...)` | more channels | Keeps several results side by side |
 | `Residual(layers...)` | as the layers | Adds the input to the output, for networks with many layers |
 
 By default `Conv` adds a border so that filters of odd size keep width and height.
@@ -57,7 +62,33 @@ net, err := nn.New(nn.Config{
 | `models.CNN(10)`, 28×28 gray | 52,138 | Simple images such as digits and symbols |
 | `models.ResNet(10, 1, 8)`, 28×28 gray | 19,810 | More complex images; slower to train |
 | `models.ResNet18(1000)`, 224×224 color | 11,689,512 | Photos, with [pretrained weights](finetuning.md) |
+| `models.ResNet34(1000)`, `ResNet50(1000)` | 21,797,672, 25,557,032 | The same, more accurate and slower |
+| `models.MobileNet(1000)`, 224×224 color | 3,504,872 | The same on small devices; four times faster than ResNet-18 |
+| `models.UNet(3, 8, 2)`, 16×16 gray | 29,499 | A class for every pixel |
+| `models.Autoencoder(input, 24)`, 28×28 gray | 90,121 | Learns without labels to describe an image with 24 values |
 
 On generated digits, a quality test reaches 98.9 % with the CNN and 99.8 % with the ResNet, trained on 3,000 images.
 
-The complete program is in [examples/digits](../examples/digits).
+## A class for every pixel
+
+`models.UNet` marks regions: tumors, roads, scratches. A sample needs one class per pixel, row by row; -1 leaves a pixel out of the training.
+
+```go
+set, err := data.Classification(images, classes) // [n, 1, 64, 64] and n·64·64 classes
+net, err := nn.New(nn.Config{Input: []int{1, 64, 64}, Layers: models.UNet(3, 16, 3), Labels: labels})
+```
+
+`PredictBatch` returns the scores as `[n, height, width, classes]`.
+
+## Without labels
+
+An autoencoder squeezes an image into a few values and draws it again. Images that it draws badly are unusual, which finds defects without examples of them.
+
+```go
+net, err := nn.New(nn.Config{Input: size.Shape(), Layers: models.Autoencoder(size.Shape(), 24)})
+history, err := nn.Fit(ctx, net, data.Reconstruction(set), nil, nn.FitConfig{})
+```
+
+With `data.Apply(data.Reconstruction(set), rng, data.Noise(0.2))`, it learns to remove noise.
+
+The complete program for digits is in [examples/digits](../examples/digits).

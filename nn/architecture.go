@@ -30,6 +30,14 @@ type spec struct {
 	Mean      []float32 `json:"mean,omitempty"`
 	Deviation []float32 `json:"deviation,omitempty"`
 	Layers    []spec    `json:"layers,omitempty"`
+
+	Groups        int   `json:"groups,omitempty"`
+	Bidirectional bool  `json:"bidirectional,omitempty"`
+	Padding       bool  `json:"padding,omitempty"`
+	Rotary        bool  `json:"rotary,omitempty"`
+	From          int   `json:"from,omitempty"`
+	To            int   `json:"to,omitempty"`
+	Shape         []int `json:"shape,omitempty"`
 }
 
 // specifier is implemented by all built-in layers.
@@ -72,9 +80,12 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 	}
 	out := make([]Layer, len(specs))
 	for i, s := range specs {
-		inner, err := layersFrom(s.Layers, depth+1)
-		if err != nil {
-			return nil, err
+		var inner []Layer
+		if s.Type != "inputs" {
+			var err error
+			if inner, err = layersFrom(s.Layers, depth+1); err != nil {
+				return nil, err
+			}
 		}
 		switch s.Type {
 		case "dense":
@@ -93,6 +104,9 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 			opts := []ConvOption{Stride(s.Stride), Padding(s.Pad)}
 			if s.NoBias {
 				opts = append(opts, NoBias())
+			}
+			if s.Groups != 0 {
+				opts = append(opts, Groups(s.Groups))
 			}
 			if s.Type == "conv1d" {
 				out[i] = Conv1D(s.Size, s.Kernel, opts...)
@@ -116,17 +130,57 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 		case "batchnorm":
 			out[i] = BatchNorm()
 		case "embedding":
-			out[i] = Embedding(s.Entries, s.Size)
-		case "gru":
-			out[i] = GRU(s.Size)
-		case "lstm":
-			out[i] = LSTM(s.Size)
-		case "attention":
-			var opts []AttentionOption
-			if s.Causal {
-				opts = append(opts, Causal())
+			out[i] = &embedding{entries: s.Entries, size: s.Size, padding: s.Padding, pad: s.Pad}
+		case "gru", "lstm":
+			out[i] = &recurrent{lstm: s.Type == "lstm", hidden: s.Size, both: s.Bidirectional}
+		case "attention", "crossattention":
+			out[i] = &attention{
+				heads: s.Heads, causal: s.Causal, ignorePadding: s.Padding, rotary: s.Rotary,
+				cross: s.Type == "crossattention", source: s.To,
 			}
-			out[i] = Attention(s.Heads, opts...)
+		case "steps":
+			out[i] = Steps(s.From, s.To)
+		case "part":
+			out[i] = Part(s.From, s.To, inner...)
+		case "groupnorm":
+			out[i] = GroupNorm(s.Groups)
+		case "upsample":
+			out[i] = Upsample(s.Size)
+		case "convtranspose":
+			opts := []ConvOption{Stride(s.Stride), Padding(s.Pad)}
+			if s.NoBias {
+				opts = append(opts, NoBias())
+			}
+			out[i] = ConvTranspose(s.Size, s.Kernel, opts...)
+		case "leakyrelu":
+			out[i] = LeakyReLU(s.Rate)
+		case "relu6":
+			out[i] = ReLU6()
+		case "channelslast":
+			out[i] = ChannelsLast()
+		case "silu":
+			out[i] = SiLU()
+		case "meantokens":
+			out[i] = MeanTokens()
+		case "reshape":
+			out[i] = Reshape(s.Shape...)
+		case "parallel":
+			out[i] = Parallel(inner...)
+		case "skip":
+			out[i] = Skip(inner...)
+		case "inputs":
+			inputs := make([]Input, len(s.Layers))
+			for k, l := range s.Layers {
+				if l.Type != "input" {
+					return nil, fmt.Errorf("nn: unknown input type %q", l.Type)
+				}
+				layers, err := layersFrom(l.Layers, depth+1)
+				if err != nil {
+					return nil, err
+				}
+				inputs[k] = Input{Shape: l.Shape, Layers: layers}
+			}
+			out[i] = Inputs(inputs...)
 		case "layernorm":
 			out[i] = LayerNorm()
 		case "positions":

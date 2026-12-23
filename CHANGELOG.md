@@ -33,6 +33,23 @@ Mistakes that were ignored are now errors:
 - Large images are computed faster, and builds with SIMD are 3 to 10 % faster everywhere.
 - Tests that guard the exported names and load model files with every type of layer.
 
+## [0.9.0] unreleased
+
+More layers, better transformers and new architectures.
+
+### Added
+- **`nn`:** layers `GroupNorm`, `ConvTranspose`, `Upsample`, `LeakyReLU`, `SiLU`, `ReLU6`, `Reshape`, `ChannelsLast`, `Parallel` and `Skip`; `Groups` for `Conv`; `Bidirectional` for `GRU` and `LSTM`.
+- **`nn`:** `CrossAttention`, `Part` and `Steps` for networks that turn one sequence into another; `Rotary` and `IgnorePadding` for `Attention`; `MarkPadding` for `Embedding`; `MeanTokens`.
+- **`nn`:** `Stepper` runs a network step by step and remembers what it needs, for text generation and live data.
+- **`models`:** `ResNet34`, `ResNet50` and `MobileNet` with names for public weights, `UNet`, `Autoencoder`, `Translator` with `Translate`, and `MaskedLanguageModel`.
+- **`models`:** `TopK`, `TopP`, `Stop` and `Never` for `Generate`.
+- **`data`:** the tokenizer `Subwords`, learned from your texts; `ReadTokenizer` for WordPiece and byte-level BPE from the Hugging Face hub; `Vocabulary.WithSpecial`, `Token` and `Padding`; the data sets `Pairs`, `MaskedTokens` and `Reconstruction`.
+- **`grad`:** `AttentionWith`, `WatchAttention`, `Rotary`, `GroupNorm`, `GroupedConv2D`, `ConvTranspose2D`, `Upsample2D` and `ReverseSteps`.
+
+### Changed
+- **`models`:** `Generate` remembers earlier tokens and is many times faster. When the input is full, it forgets the oldest quarter instead of one token, so long texts differ from before.
+- **`models`:** `TextTransformer` leaves out the padding. Saved models are not affected.
+
 ## [0.8.0] unreleased
 
 Evaluation and diagnosis. See [docs/evaluation.md](docs/evaluation.md) and [docs/diagnose.md](docs/diagnose.md).

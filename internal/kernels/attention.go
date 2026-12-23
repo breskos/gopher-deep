@@ -4,10 +4,14 @@ import "math"
 
 // Attention describes multi-head attention for one sample: Steps queries look
 // at Keys keys and values, all rows of Size values that are divided among the
-// heads. If Causal is set, a query sees only keys up to its own position.
+// heads. If Causal is set, a query sees only keys up to its own position; the
+// first Past keys come before the first query. Keys for which Ignore is true are
+// seen by nobody.
 type Attention struct {
 	Steps, Keys, Size, Heads int
 	Causal                   bool
+	Past                     int
+	Ignore                   []bool // nil or one value per key
 }
 
 // Weights returns the number of attention weights, [Heads, Steps, Keys].
@@ -65,7 +69,11 @@ func AttentionForward[T Float](a Attention, y, q, k, v, weights, scratch []T) {
 		for i := range a.Steps {
 			row := w[i*a.Keys : (i+1)*a.Keys]
 			seen := a.seen(i)
-			Softmax(row[:seen], row[:seen], seen)
+			if hide(row[:seen], a.Ignore) {
+				seen = 0 // nothing to look at
+			} else {
+				Softmax(row[:seen], row[:seen], seen)
+			}
 			clear(row[seen:])
 		}
 		clear(yh)
@@ -74,10 +82,27 @@ func AttentionForward[T Float](a Attention, y, q, k, v, weights, scratch []T) {
 	}
 }
 
+// hide sets the scores of ignored keys to minus infinity, which the softmax turns
+// into zero. It reports whether no key is left.
+func hide[T Float](row []T, ignore []bool) bool {
+	if ignore == nil {
+		return false
+	}
+	left := false
+	for k := range row {
+		if ignore[k] {
+			row[k] = T(math.Inf(-1))
+		} else {
+			left = true
+		}
+	}
+	return !left
+}
+
 // seen returns the number of keys that query i may look at.
 func (a Attention) seen(i int) int {
 	if a.Causal {
-		return min(i+1, a.Keys)
+		return min(a.Past+i+1, a.Keys)
 	}
 	return a.Keys
 }
@@ -177,6 +202,29 @@ func LayerNormGrad[T Float](gx, gg, gs, gy, x, gain []T, n int) {
 		dst := gx[o : o+n]
 		for i, v := range row {
 			dst[i] += inv * (g[i]*gain[i] - a - b*(v-mean)*inv)
+		}
+	}
+}
+
+// Rotate turns every pair of neighboring values of x [steps, size] by an angle
+// that grows with the position of the step and is different for every pair of a
+// head, known as rotary position embedding. first is the position of the first
+// step. back turns in the other direction, which is also the gradient.
+func Rotate[T Float](y, x []T, size, heads, first int, back bool) {
+	d := size / heads
+	for o := 0; o < len(x); o += size {
+		position := float64(first + o/size)
+		for p := 0; p+1 < d; p += 2 {
+			sin, cos := math.Sincos(position * math.Pow(10000, -float64(p)/float64(d)))
+			if back {
+				sin = -sin
+			}
+			s, c := T(sin), T(cos)
+			for h := o + p; h < o+size; h += d {
+				a, b := x[h], x[h+1]
+				y[h] += a*c - b*s
+				y[h+1] += a*s + b*c
+			}
 		}
 	}
 }

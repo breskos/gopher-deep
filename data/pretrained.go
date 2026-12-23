@@ -1,0 +1,523 @@
+package data
+
+import (
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+	"sync"
+	"unicode"
+	"unicode/utf8"
+)
+
+// ReadTokenizer reads the tokenizer.json of a model from the Hugging Face hub,
+// so that texts get the numbers the model was trained with. It supports
+// WordPiece, used by BERT and its relatives, and byte-level BPE as in GPT-2 and
+// RoBERTa. Files with other parts, for example those of SentencePiece, are an
+// error.
+//
+// Unlike with vocabularies of your own, Encode adds the special tokens of the
+// model, such as [CLS] and [SEP], and short texts are filled up at the end, as
+// the model expects it.
+func ReadTokenizer(path string) (*Vocabulary, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	p, err := newPretrained(b)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return &Vocabulary{tokenizer: pretrainedTokenizer, pretrained: p}, nil
+}
+
+// pretrainedTokenizer marks a Vocabulary made of a tokenizer.json.
+const pretrainedTokenizer Tokenizer = "pretrained"
+
+type addedToken struct {
+	ID         int    `json:"id"`
+	Content    string `json:"content"`
+	SingleWord bool   `json:"single_word"`
+	LStrip     bool   `json:"lstrip"`
+	RStrip     bool   `json:"rstrip"`
+	Special    bool   `json:"special"`
+}
+
+type pretrained struct {
+	file          json.RawMessage
+	index         map[string]int
+	tokens        map[int]string
+	size          int
+	added         []addedToken
+	special       map[int]bool
+	before, after []int // special tokens around a text
+	pad, unknown  int
+
+	merges      *merges // nil for WordPiece
+	prefixSpace bool    // byte level: start every text with a space
+
+	prefix                           string // WordPiece: marks the inner parts of a word
+	longest                          int
+	clean, chinese, strip, lowercase bool
+	punctuation                      bool // split at punctuation
+}
+
+type component struct {
+	Type string `json:"type"`
+
+	// Normalizers.
+	Normalizers  []component `json:"normalizers"`
+	CleanText    *bool       `json:"clean_text"`
+	ChineseChars *bool       `json:"handle_chinese_chars"`
+	StripAccents *bool       `json:"strip_accents"`
+	Lowercase    *bool       `json:"lowercase"`
+
+	// Byte level.
+	AddPrefixSpace *bool `json:"add_prefix_space"`
+	UseRegex       *bool `json:"use_regex"`
+
+	// Special tokens.
+	Sep           []any                        `json:"sep"`
+	Cls           []any                        `json:"cls"`
+	Single        []map[string]json.RawMessage `json:"single"`
+	SpecialTokens map[string]struct {
+		IDs []int `json:"ids"`
+	} `json:"special_tokens"`
+
+	// Models.
+	Unknown      *string           `json:"unk_token"`
+	Prefix       *string           `json:"continuing_subword_prefix"`
+	Suffix       *string           `json:"end_of_word_suffix"`
+	Longest      *int              `json:"max_input_chars_per_word"`
+	Dropout      *float64          `json:"dropout"`
+	ByteFallback bool              `json:"byte_fallback"`
+	IgnoreMerges bool              `json:"ignore_merges"`
+	Vocab        map[string]int    `json:"vocab"`
+	Merges       []json.RawMessage `json:"merges"`
+}
+
+func unsupported(what, name string) error {
+	return fmt.Errorf("%w: %s %q is not supported", ErrData, what, name)
+}
+
+func isTrue(b *bool, standard bool) bool {
+	if b == nil {
+		return standard
+	}
+	return *b
+}
+
+func newPretrained(b []byte) (*pretrained, error) {
+	var f struct {
+		Added         []addedToken    `json:"added_tokens"`
+		Normalizer    *component      `json:"normalizer"`
+		PreTokenizer  *component      `json:"pre_tokenizer"`
+		PostProcessor *component      `json:"post_processor"`
+		Model         json.RawMessage `json:"model"`
+	}
+	if err := json.Unmarshal(b, &f); err != nil {
+		return nil, fmt.Errorf("%w: tokenizer: %v", ErrData, err)
+	}
+	// SentencePiece stores its vocabulary in another form, so look at the type
+	// first.
+	var kind struct {
+		Type   string            `json:"type"`
+		Merges []json.RawMessage `json:"merges"`
+	}
+	if err := json.Unmarshal(f.Model, &kind); err != nil {
+		return nil, fmt.Errorf("%w: tokenizer: %v", ErrData, err)
+	}
+	if kind.Type == "" && kind.Merges != nil {
+		kind.Type = "BPE" // older files
+	}
+	if kind.Type != "BPE" && kind.Type != "WordPiece" {
+		return nil, unsupported("tokenizer model", kind.Type)
+	}
+	var m component
+	if err := json.Unmarshal(f.Model, &m); err != nil {
+		return nil, fmt.Errorf("%w: tokenizer: %v", ErrData, err)
+	}
+	p := &pretrained{file: b, index: m.Vocab, tokens: make(map[int]string, len(m.Vocab)), added: f.Added, special: map[int]bool{}, unknown: -1}
+	for t, id := range m.Vocab {
+		if err := p.token(id, t); err != nil {
+			return nil, err
+		}
+	}
+	for _, a := range f.Added {
+		if a.Content == "" {
+			return nil, fmt.Errorf("%w: tokenizer: empty added token", ErrData)
+		}
+		if a.SingleWord {
+			return nil, unsupported("added token for single words", a.Content)
+		}
+		if err := p.token(a.ID, a.Content); err != nil {
+			return nil, err
+		}
+		if a.Special {
+			p.special[a.ID] = true
+		}
+		if s := strings.ToLower(a.Content); s == "[pad]" || s == "<pad>" || s == "<|pad|>" {
+			p.pad = a.ID
+		}
+	}
+	if m.Unknown != nil {
+		id, ok := p.index[*m.Unknown]
+		if !ok {
+			return nil, fmt.Errorf("%w: tokenizer: unknown token %q is not in the vocabulary", ErrData, *m.Unknown)
+		}
+		p.unknown = id
+	}
+	var err error
+	if kind.Type == "BPE" {
+		err = p.bytePairs(m, f.Normalizer, f.PreTokenizer)
+	} else {
+		err = p.wordPiece(m, f.Normalizer, f.PreTokenizer)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return p, p.surround(f.PostProcessor)
+}
+
+func (p *pretrained) token(id int, text string) error {
+	if old, ok := p.tokens[id]; id < 0 || id > 1<<24 || ok && old != text {
+		return fmt.Errorf("%w: tokenizer: token %q has the invalid number %d", ErrData, text, id)
+	}
+	p.tokens[id], p.size = text, max(p.size, id+1)
+	return nil
+}
+
+func (p *pretrained) bytePairs(m component, normalizer, pre *component) error {
+	switch {
+	case normalizer != nil:
+		return unsupported("normalizer for BPE", normalizer.Type)
+	case pre == nil || pre.Type != "ByteLevel" || !isTrue(pre.UseRegex, true):
+		return unsupported("BPE without the splitting of", "GPT-2")
+	case m.Prefix != nil && *m.Prefix != "" || m.Suffix != nil && *m.Suffix != "" || m.ByteFallback || m.IgnoreMerges || m.Dropout != nil && *m.Dropout != 0:
+		return unsupported("option of the model", "BPE")
+	}
+	p.prefixSpace = isTrue(pre.AddPrefixSpace, true)
+	list := make([][2]string, len(m.Merges))
+	for i, raw := range m.Merges {
+		var pair []string
+		if json.Unmarshal(raw, &pair) != nil { // older files hold "a b"
+			var s string
+			if err := json.Unmarshal(raw, &s); err != nil {
+				return fmt.Errorf("%w: tokenizer: merge %s", ErrData, raw)
+			}
+			pair = strings.Split(s, " ")
+		}
+		if len(pair) != 2 {
+			return fmt.Errorf("%w: tokenizer: merge %s", ErrData, raw)
+		}
+		if _, ok := p.index[pair[0]+pair[1]]; !ok {
+			return fmt.Errorf("%w: tokenizer: the result of merge %s is not in the vocabulary", ErrData, raw)
+		}
+		list[i] = [2]string{pair[0], pair[1]}
+	}
+	p.merges = newMerges(list)
+	return nil
+}
+
+func (p *pretrained) wordPiece(m component, normalizer, pre *component) error {
+	if p.unknown < 0 {
+		return fmt.Errorf("%w: tokenizer: no unknown token", ErrData)
+	}
+	p.prefix, p.longest = "##", 100
+	if m.Prefix != nil {
+		p.prefix = *m.Prefix
+	}
+	if m.Longest != nil {
+		p.longest = *m.Longest
+	}
+	if normalizer != nil {
+		if normalizer.Type != "BertNormalizer" {
+			return unsupported("normalizer for WordPiece", normalizer.Type)
+		}
+		p.clean, p.chinese, p.lowercase = isTrue(normalizer.CleanText, true), isTrue(normalizer.ChineseChars, true), isTrue(normalizer.Lowercase, true)
+		p.strip = isTrue(normalizer.StripAccents, p.lowercase)
+	}
+	if pre == nil || pre.Type != "BertPreTokenizer" && pre.Type != "WhitespaceSplit" {
+		return unsupported("WordPiece without the splitting of", "BERT")
+	}
+	p.punctuation = pre.Type == "BertPreTokenizer"
+	return nil
+}
+
+// surround reads which special tokens stand around a text.
+func (p *pretrained) surround(c *component) error {
+	if c == nil {
+		return nil
+	}
+	switch c.Type {
+	case "ByteLevel": // changes only positions
+		return nil
+	case "BertProcessing", "RobertaProcessing":
+		cls, ok1 := tokenNumber(c.Cls)
+		sep, ok2 := tokenNumber(c.Sep)
+		if !ok1 || !ok2 {
+			return fmt.Errorf("%w: tokenizer: special tokens of %s", ErrData, c.Type)
+		}
+		p.before, p.after = []int{cls}, []int{sep}
+	case "TemplateProcessing":
+		text := false
+		for _, item := range c.Single {
+			if _, ok := item["Sequence"]; ok {
+				text = true
+				continue
+			}
+			var s struct {
+				ID string `json:"id"`
+			}
+			if err := json.Unmarshal(item["SpecialToken"], &s); err != nil {
+				return fmt.Errorf("%w: tokenizer: template: %v", ErrData, err)
+			}
+			if text {
+				p.after = append(p.after, c.SpecialTokens[s.ID].IDs...)
+			} else {
+				p.before = append(p.before, c.SpecialTokens[s.ID].IDs...)
+			}
+		}
+	default:
+		return unsupported("post-processor", c.Type)
+	}
+	for _, id := range append(p.before, p.after...) {
+		if _, ok := p.tokens[id]; !ok {
+			return fmt.Errorf("%w: tokenizer: no special token %d", ErrData, id)
+		}
+	}
+	return nil
+}
+
+// tokenNumber reads a pair such as ["[SEP]", 102].
+func tokenNumber(v []any) (int, bool) {
+	if len(v) != 2 {
+		return 0, false
+	}
+	n, ok := v[1].(float64)
+	return int(n), ok
+}
+
+// encode returns the numbers of a text with at most limit tokens including the
+// special ones around it. Zero as limit means no limit.
+func (p *pretrained) encode(text string, limit int) []int {
+	text = strings.ToValidUTF8(text, "\uFFFD")
+	var ids []int
+	for text != "" {
+		// Added tokens are found first, the longest one at every place.
+		at, end, found := len(text), len(text), -1
+		for i, a := range p.added {
+			k := strings.Index(text, a.Content)
+			if k >= 0 && (k < at || k == at && found >= 0 && len(a.Content) > len(p.added[found].Content)) {
+				at, end, found = k, k+len(a.Content), i
+			}
+		}
+		before := text[:at]
+		text = text[end:]
+		if found >= 0 && p.added[found].LStrip {
+			before = strings.TrimRightFunc(before, unicode.IsSpace)
+		}
+		if found >= 0 && p.added[found].RStrip {
+			text = strings.TrimLeftFunc(text, unicode.IsSpace)
+		}
+		if before != "" {
+			if p.merges != nil {
+				ids = p.encodeBytes(ids, before)
+			} else {
+				ids = p.encodeWords(ids, before)
+			}
+		}
+		if found >= 0 {
+			ids = append(ids, p.added[found].ID)
+		}
+	}
+	if limit > 0 {
+		ids = ids[:min(len(ids), max(limit-len(p.before)-len(p.after), 0))]
+	}
+	out := append(append(append([]int(nil), p.before...), ids...), p.after...)
+	if limit > 0 {
+		out = out[:min(len(out), limit)]
+	}
+	return out
+}
+
+// byteRunes shows every byte as a visible character: printable ones stand for
+// themselves, the others start at U+0100. runeBytes is the reverse.
+var byteRunes, runeBytes = func() (to [256]string, back map[rune]byte) {
+	back = map[rune]byte{}
+	next := rune(256)
+	for b := range 256 {
+		r := rune(b)
+		if !(b >= '!' && b <= '~' || b >= 0xA1 && b <= 0xAC || b >= 0xAE) {
+			r = next
+			next++
+		}
+		to[b], back[r] = string(r), byte(b)
+	}
+	return to, back
+}()
+
+func (p *pretrained) encodeBytes(ids []int, text string) []int {
+	if p.prefixSpace && text[0] != ' ' {
+		text = " " + text
+	}
+	for _, piece := range pieces(text) {
+		parts := make([]string, 0, len(piece))
+		for _, b := range []byte(piece) {
+			if _, ok := p.index[byteRunes[b]]; ok {
+				parts = append(parts, byteRunes[b])
+			} else if p.unknown >= 0 {
+				parts = append(parts, p.tokens[p.unknown])
+			}
+		}
+		for _, t := range p.merges.apply(parts) {
+			ids = append(ids, p.index[t])
+		}
+	}
+	return ids
+}
+
+//go:embed accents.txt
+var accentFile string
+
+// accents maps characters to what is left of them without accents.
+var accents = sync.OnceValue(func() map[rune]string {
+	m := map[rune]string{}
+	for _, line := range strings.Fields(accentFile) {
+		r, n := utf8.DecodeRuneInString(line)
+		m[r] = line[n:]
+	}
+	return m
+})
+
+func (p *pretrained) encodeWords(ids []int, text string) []int {
+	var b strings.Builder
+	for _, r := range text {
+		if p.clean {
+			switch {
+			case r == '\t' || r == '\n' || r == '\r' || unicode.Is(unicode.Zs, r):
+				r = ' '
+			case r == 0 || r == utf8.RuneError || unicode.Is(unicode.C, r):
+				continue
+			}
+		}
+		if p.chinese && isChinese(r) {
+			b.WriteRune(' ')
+			p.normalize(&b, r)
+			b.WriteRune(' ')
+			continue
+		}
+		p.normalize(&b, r)
+	}
+	for _, word := range strings.Fields(b.String()) {
+		if !p.punctuation {
+			ids = p.encodeWord(ids, []rune(word))
+			continue
+		}
+		rs, start := []rune(word), 0
+		for i, r := range rs {
+			if r < 128 && unicode.IsGraphic(r) && isOther(r) || unicode.IsPunct(r) {
+				ids = p.encodeWord(p.encodeWord(ids, rs[start:i]), rs[i:i+1])
+				start = i + 1
+			}
+		}
+		ids = p.encodeWord(ids, rs[start:])
+	}
+	return ids
+}
+
+// normalize writes a character without accents and in lower case, as set.
+func (p *pretrained) normalize(b *strings.Builder, r rune) {
+	s := string(r)
+	if p.strip {
+		if unicode.Is(unicode.Mn, r) {
+			return
+		}
+		if to, ok := accents()[r]; ok {
+			s = to
+		} else if r >= 0xAC00 && r <= 0xD7A3 { // Korean syllables consist of letters
+			r -= 0xAC00
+			s = string([]rune{0x1100 + r/588, 0x1161 + r%588/28})
+			if r%28 != 0 {
+				s += string(0x11A7 + r%28)
+			}
+		}
+	}
+	if p.lowercase {
+		if s == "İ" { // the only letter that becomes two
+			s = "i̇"
+		}
+		s = strings.Map(unicode.ToLower, s)
+	}
+	b.WriteString(s)
+}
+
+func isChinese(r rune) bool {
+	return r >= 0x4E00 && r <= 0x9FFF || r >= 0x3400 && r <= 0x4DBF || r >= 0x20000 && r <= 0x2A6DF ||
+		r >= 0x2A700 && r <= 0x2CEAF || r >= 0xF900 && r <= 0xFAFF || r >= 0x2F800 && r <= 0x2FA1F
+}
+
+// encodeWord divides a word into the longest known parts, from the left.
+func (p *pretrained) encodeWord(ids []int, word []rune) []int {
+	if len(word) == 0 {
+		return ids
+	}
+	if len(word) > p.longest {
+		return append(ids, p.unknown)
+	}
+	n := len(ids)
+	for start := 0; start < len(word); {
+		end, prefix := len(word), ""
+		if start > 0 {
+			prefix = p.prefix
+		}
+		for ; end > start; end-- {
+			if id, ok := p.index[prefix+string(word[start:end])]; ok {
+				ids = append(ids, id)
+				break
+			}
+		}
+		if end == start {
+			return append(ids[:n], p.unknown)
+		}
+		start = end
+	}
+	return ids
+}
+
+// decode leaves out the special tokens.
+func (p *pretrained) decode(ids []int) string {
+	var b strings.Builder
+	var raw []byte
+	flush := func() {
+		b.WriteString(strings.ToValidUTF8(string(raw), "\uFFFD"))
+		raw = raw[:0]
+	}
+	for _, id := range ids {
+		t, ok := p.tokens[id]
+		switch {
+		case !ok:
+			flush()
+			b.WriteString("\uFFFD")
+		case p.special[id]:
+		case p.merges != nil:
+			for _, r := range t {
+				if c, ok := runeBytes[r]; ok {
+					raw = append(raw, c)
+				} else {
+					raw = utf8.AppendRune(raw, r)
+				}
+			}
+		case strings.HasPrefix(t, p.prefix):
+			b.WriteString(t[len(p.prefix):])
+		default:
+			if b.Len() > 0 {
+				b.WriteString(" ")
+			}
+			b.WriteString(t)
+		}
+	}
+	flush()
+	return b.String()
+}

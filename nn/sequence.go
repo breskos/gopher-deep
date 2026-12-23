@@ -1,10 +1,12 @@
 package nn
 
 import (
+	"errors"
 	"fmt"
 	"math"
 
 	"github.com/breskos/gopher-deep/grad"
+	"github.com/breskos/gopher-deep/tensor"
 )
 
 func errSequence(in []int) error {
@@ -13,13 +15,31 @@ func errSequence(in []int) error {
 
 type embedding struct {
 	entries, size int
+	padding       bool // tell later layers about steps with pad
+	pad           int
 	table         *grad.Param
+}
+
+// EmbeddingOption changes the defaults of Embedding.
+type EmbeddingOption func(*embedding)
+
+// MarkPadding remembers which steps hold the token pad, for the layers that can
+// leave them out: Attention with IgnorePadding and MeanTokens. For a
+// data.Vocabulary, pad is its Padding.
+func MarkPadding(pad int) EmbeddingOption {
+	return func(e *embedding) { e.padding, e.pad = true, pad }
 }
 
 // Embedding returns a layer that replaces every token, a whole number from 0
 // to entries-1, with a trained row of size values. An input of shape [steps]
 // becomes [steps, size].
-func Embedding(entries, size int) Layer { return &embedding{entries: entries, size: size} }
+func Embedding(entries, size int, opts ...EmbeddingOption) Layer {
+	e := &embedding{entries: entries, size: size}
+	for _, o := range opts {
+		o(e)
+	}
+	return e
+}
 
 func (e *embedding) Build(b *Builder, in []int) ([]int, error) {
 	if e.table != nil {
@@ -34,13 +54,34 @@ func (e *embedding) Build(b *Builder, in []int) ([]int, error) {
 }
 
 func (e *embedding) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
+	if e.padding && x.Dims() == 2 {
+		mask := make([]bool, len(x.Data()))
+		for i, v := range x.Data() {
+			mask[i] = v == float32(e.pad)
+		}
+		t.SetPadding(mask)
+	}
 	return t.Embedding(t.Param(e.table), x)
 }
-func (e *embedding) spec() spec { return spec{Type: "embedding", Entries: e.entries, Size: e.size} }
+func (e *embedding) spec() spec {
+	return spec{Type: "embedding", Entries: e.entries, Size: e.size, Padding: e.padding, Pad: e.pad}
+}
+
+// RecurrentOption changes the defaults of GRU and LSTM.
+type RecurrentOption func(*recurrent)
+
+// Bidirectional reads the sequence a second time from the end to the start, with
+// weights of its own. The result has the values of both directions, so twice as
+// many, and every step knows what comes before and after it. Follow it with
+// MeanSteps or MaxSteps instead of LastStep, because at the last step the second
+// direction has only just begun.
+func Bidirectional() RecurrentOption { return func(r *recurrent) { r.both = true } }
 
 type recurrent struct {
 	lstm           bool
 	hidden         int
+	both           bool
+	back           *recurrent // the other direction, or nil
 	wx, wh, bx, bh *grad.Param
 }
 
@@ -48,11 +89,19 @@ type recurrent struct {
 // by step, keeps what matters in a state of hidden values and returns the
 // state after every step, [steps, hidden]. Add LastStep to get one result per
 // sequence, or another GRU to stack them.
-func GRU(hidden int) Layer { return &recurrent{hidden: hidden} }
+func GRU(hidden int, opts ...RecurrentOption) Layer { return newRecurrent(false, hidden, opts) }
 
 // LSTM returns a long short-term memory. It is used like GRU and has a second,
 // internal state. GRU has fewer parameters, is faster and often as good.
-func LSTM(hidden int) Layer { return &recurrent{lstm: true, hidden: hidden} }
+func LSTM(hidden int, opts ...RecurrentOption) Layer { return newRecurrent(true, hidden, opts) }
+
+func newRecurrent(lstm bool, hidden int, opts []RecurrentOption) Layer {
+	r := &recurrent{lstm: lstm, hidden: hidden}
+	for _, o := range opts {
+		o(r)
+	}
+	return r
+}
 
 func (r *recurrent) Build(b *Builder, in []int) ([]int, error) {
 	if r.wx != nil {
@@ -79,10 +128,25 @@ func (r *recurrent) Build(b *Builder, in []int) ([]int, error) {
 			r.bx.Value.Data()[h+i] = 1
 		}
 	}
+	if r.both {
+		r.back = &recurrent{lstm: r.lstm, hidden: h}
+		if _, err := b.Build("back", r.back, in); err != nil {
+			return nil, err
+		}
+		return []int{in[0], 2 * h}, nil
+	}
 	return []int{in[0], h}, nil
 }
 
 func (r *recurrent) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
+	y := r.forward(t, x)
+	if r.back == nil {
+		return y
+	}
+	return t.Concat(-1, y, t.ReverseSteps(r.back.forward(t, t.ReverseSteps(x))))
+}
+
+func (r *recurrent) forward(t *grad.Tape, x *grad.Var) *grad.Var {
 	wx, wh, bx, bh := t.Param(r.wx), t.Param(r.wh), t.Param(r.bx), t.Param(r.bh)
 	if r.lstm {
 		return t.LSTM(x, wx, wh, bx, bh)
@@ -92,9 +156,9 @@ func (r *recurrent) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 
 func (r *recurrent) spec() spec {
 	if r.lstm {
-		return spec{Type: "lstm", Size: r.hidden}
+		return spec{Type: "lstm", Size: r.hidden, Bidirectional: r.both}
 	}
-	return spec{Type: "gru", Size: r.hidden}
+	return spec{Type: "gru", Size: r.hidden, Bidirectional: r.both}
 }
 
 type conv1d struct{ conv }
@@ -119,6 +183,9 @@ func (c *conv1d) Build(b *Builder, in []int) ([]int, error) {
 	}
 	if err := c.check(); err != nil {
 		return nil, err
+	}
+	if c.groups != 0 {
+		return nil, errors.New("Conv1D has no Groups")
 	}
 	free := in[0] + 2*c.pad - c.size
 	if free < 0 {
@@ -165,6 +232,101 @@ func MeanSteps() Layer { return steps{"meansteps", (*grad.Tape).MeanSteps} }
 // MaxSteps returns a layer that keeps the largest value over all steps of a
 // sequence: did a pattern appear anywhere? It fits well after Conv1D.
 func MaxSteps() Layer { return steps{"maxsteps", (*grad.Tape).MaxSteps} }
+
+// MeanTokens returns a layer that computes the mean over all steps of a text
+// that are not padding. It needs an Embedding with MarkPadding. A text without
+// any token gives zeros.
+func MeanTokens() Layer { return steps{"meantokens", meanTokens} }
+
+func meanTokens(t *grad.Tape, x *grad.Var) *grad.Var {
+	mask, ok := padding(t, x)
+	if !ok {
+		return x
+	}
+	n, count := x.Dim(0), x.Dim(1)
+	weights, err := tensor.New(n, 1, count)
+	if err != nil {
+		return t.Fail(err)
+	}
+	for i := range n {
+		row, used := mask[i*count:(i+1)*count], 0
+		for _, pad := range row {
+			if !pad {
+				used++
+			}
+		}
+		for k, pad := range row {
+			if !pad {
+				weights.Data()[i*count+k] = 1 / float32(used)
+			}
+		}
+	}
+	return t.Reshape(t.MatMul(t.Const(weights), x), n, -1)
+}
+
+// padding returns which steps of x are padding. ok is false after an error.
+func padding(t *grad.Tape, x *grad.Var) (mask []bool, ok bool) {
+	if t.Err() != nil {
+		return nil, false
+	}
+	mask = t.Padding()
+	if mask == nil {
+		t.Fail(errors.New("nn: the padding is not known; use Embedding with MarkPadding"))
+		return nil, false
+	}
+	if len(mask) != x.Dim(0)*x.Dim(1) {
+		t.Fail(errors.New("nn: a layer after the Embedding changed the number of steps, so the padding is not known any more"))
+		return nil, false
+	}
+	return mask, true
+}
+
+type selectSteps struct{ from, to int }
+
+// Steps returns a layer that keeps only the steps of a sequence from (included)
+// to to (excluded). Zero as to means the end.
+func Steps(from, to int) Layer { return selectSteps{from, to} }
+
+func (s selectSteps) Build(_ *Builder, in []int) ([]int, error) {
+	if len(in) != 2 {
+		return nil, errSequence(in)
+	}
+	to, err := stepRange(s.from, s.to, in[0])
+	return []int{to - s.from, in[1]}, err
+}
+
+func (s selectSteps) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
+	n, steps := x.Dim(0), x.Dim(1)
+	to := s.to
+	if to == 0 {
+		to = steps
+	}
+	if mask := t.Padding(); t.Err() == nil && len(mask) == n*steps {
+		t.SetPadding(cutMask(mask, n, steps, s.from, to))
+	}
+	return t.Slice(x, 1, s.from, to)
+}
+func (s selectSteps) spec() spec { return spec{Type: "steps", From: s.from, To: s.to} }
+
+// stepRange checks a range of steps and returns its end.
+func stepRange(from, to, steps int) (int, error) {
+	if to == 0 {
+		to = steps
+	}
+	if from < 0 || to > steps || from >= to {
+		return 0, fmt.Errorf("steps %d to %d do not exist in %d steps", from, to, steps)
+	}
+	return to, nil
+}
+
+// cutMask returns the values of some steps of a mask for n samples.
+func cutMask(mask []bool, n, steps, from, to int) []bool {
+	out := make([]bool, 0, n*(to-from))
+	for i := range n {
+		out = append(out, mask[i*steps+from:i*steps+to]...)
+	}
+	return out
+}
 
 func (s steps) Build(_ *Builder, in []int) ([]int, error) {
 	if len(in) != 2 {

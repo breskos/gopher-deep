@@ -80,3 +80,52 @@ func BatchNormGrad[T Float](gx, gg, gs, gy, x, mean, variance, gain []T, n, c, s
 		}
 	}
 }
+
+// GroupNorm normalizes x [c, size], one sample, in groups of neighboring
+// channels to mean 0 and deviation 1, then multiplies every channel by its gain
+// and adds its shift.
+func GroupNorm[T Float](y, x, gain, shift []T, groups int) {
+	c := len(gain)
+	size, n := len(x)/c, len(x)/groups
+	for g := range groups {
+		mean, inv := normOf(x[g*n : (g+1)*n])
+		for ch := g * c / groups; ch < (g+1)*c/groups; ch++ {
+			for i := ch * size; i < (ch+1)*size; i++ {
+				y[i] = (x[i]-mean)*inv*gain[ch] + shift[ch]
+			}
+		}
+	}
+}
+
+// GroupNormGrad adds the gradients of GroupNorm. gx, gg and gs may be nil.
+func GroupNormGrad[T Float](gx, gg, gs, gy, x, gain []T, groups int) {
+	c := len(gain)
+	size, n := len(x)/c, len(x)/groups
+	for g := range groups {
+		mean, inv := normOf(x[g*n : (g+1)*n])
+		var sum, dot float64 // of the gradient before gain, and with the normalized x
+		for ch := g * c / groups; ch < (g+1)*c/groups; ch++ {
+			var s, d float64
+			for i := ch * size; i < (ch+1)*size; i++ {
+				s += float64(gy[i])
+				d += float64(gy[i]) * float64((x[i]-mean)*inv)
+			}
+			if gs != nil {
+				gs[ch] += T(s)
+			}
+			if gg != nil {
+				gg[ch] += T(d)
+			}
+			sum, dot = sum+s*float64(gain[ch]), dot+d*float64(gain[ch])
+		}
+		if gx == nil {
+			continue
+		}
+		sum, dot = sum/float64(n), dot/float64(n)
+		for ch := g * c / groups; ch < (g+1)*c/groups; ch++ {
+			for i := ch * size; i < (ch+1)*size; i++ {
+				gx[i] += inv * (gy[i]*gain[ch] - T(sum) - (x[i]-mean)*inv*T(dot))
+			}
+		}
+	}
+}

@@ -38,6 +38,8 @@ history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{
 
 For the 1,000 classes of ImageNet, use `ResNet18(1000)` and `ResNet18Names(true)`.
 
+`ResNet34`, `ResNet50` and `MobileNet` work in the same way with the weights of torchvision; the first two also with those of timm. `MobileNet` is the fastest, `ResNet50` the most accurate.
+
 Measured on an Apple M4, plain Go and with `GOEXPERIMENT=simd`:
 
 | | Plain Go | SIMD |

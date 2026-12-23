@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"unicode"
@@ -102,10 +103,17 @@ const (
 	Characters Tokenizer = "characters"
 	// Words makes every word, in lower case, and every punctuation mark a token.
 	Words Tokenizer = "words"
+	// Subwords learns the most frequent groups of characters from the texts, known
+	// as byte pair encoding. Frequent words become one token, rare ones several,
+	// so few tokens are unknown and Decode gives back the exact text. Language
+	// models work best with it.
+	Subwords Tokenizer = "subwords"
 )
 
 func (t Tokenizer) split(text string) ([]string, error) {
 	switch t {
+	case Subwords:
+		return pieces(text), nil
 	case Characters:
 		return strings.Split(text, ""), nil
 	case Words:
@@ -138,16 +146,24 @@ func (t Tokenizer) split(text string) ([]string, error) {
 // Vocabulary assigns numbers to tokens. Store it next to the model as JSON,
 // because predictions need the same numbers as training.
 type Vocabulary struct {
-	tokenizer Tokenizer
-	tokens    []string
-	index     map[string]int
+	tokenizer  Tokenizer
+	tokens     []string // the first one has the number 2
+	index      map[string]int
+	special    int         // how many tokens at the end are special
+	merges     *merges     // for Subwords
+	pretrained *pretrained // replaces all others
 }
 
 // NewVocabulary collects the tokens of the texts, the most frequent first. max
 // limits their number, including PadToken and UnknownToken; zero keeps all.
+// Subwords needs a limit, for example 2,000 for a small and 30,000 for a large
+// collection of texts.
 func NewVocabulary(tokenizer Tokenizer, texts []string, max int) (*Vocabulary, error) {
 	if max < 0 || max == 1 || max == 2 {
 		return nil, fmt.Errorf("%w: a vocabulary needs room for more than %d tokens", ErrData, max)
+	}
+	if tokenizer == Subwords {
+		return newSubwords(texts, max)
 	}
 	count := map[string]int{}
 	for _, text := range texts {
@@ -159,16 +175,7 @@ func NewVocabulary(tokenizer Tokenizer, texts []string, max int) (*Vocabulary, e
 			count[t]++
 		}
 	}
-	tokens := make([]string, 0, len(count))
-	for t := range count {
-		tokens = append(tokens, t)
-	}
-	slices.SortFunc(tokens, func(a, b string) int {
-		if d := count[b] - count[a]; d != 0 {
-			return d
-		}
-		return strings.Compare(a, b)
-	})
+	tokens := byFrequency(count)
 	if max > 0 && len(tokens) > max-2 {
 		tokens = tokens[:max-2]
 	}
@@ -191,29 +198,88 @@ func vocabulary(tokenizer Tokenizer, tokens []string) (*Vocabulary, error) {
 
 // Len returns the number of tokens, including PadToken and UnknownToken. It is
 // the number of entries for nn.Embedding.
-func (v *Vocabulary) Len() int { return len(v.tokens) + 2 }
+func (v *Vocabulary) Len() int {
+	if v.pretrained != nil {
+		return v.pretrained.size
+	}
+	return len(v.tokens) + 2
+}
+
+// Padding returns the number of the token that fills up short texts: PadToken,
+// or that of the model for ReadTokenizer.
+func (v *Vocabulary) Padding() int {
+	if v.pretrained != nil {
+		return v.pretrained.pad
+	}
+	return PadToken
+}
+
+// WithSpecial returns a copy of the vocabulary with additional tokens at the
+// end that never come from a text, such as "<start>" and "<end>" for Pairs or
+// "<mask>" for MaskedTokens. Token returns their numbers; Decode leaves them out.
+func (v *Vocabulary) WithSpecial(names ...string) (*Vocabulary, error) {
+	if v.pretrained != nil {
+		return nil, fmt.Errorf("%w: a pretrained tokenizer has a fixed set of tokens", ErrData)
+	}
+	c, err := vocabulary(v.tokenizer, append(slices.Clone(v.tokens), names...))
+	if err != nil {
+		return nil, err
+	}
+	c.merges, c.special = v.merges, v.special+len(names)
+	return c, nil
+}
+
+// Token returns the number of a token.
+func (v *Vocabulary) Token(token string) (number int, ok bool) {
+	if v.pretrained != nil {
+		for _, a := range v.pretrained.added {
+			if a.Content == token {
+				return a.ID, true
+			}
+		}
+		number, ok = v.pretrained.index[token]
+		return number, ok
+	}
+	number, ok = v.index[token]
+	return number, ok
+}
 
 // Encode turns a text into token numbers.
 func (v *Vocabulary) Encode(text string) []int {
+	if v.pretrained != nil {
+		return v.pretrained.encode(text, 0)
+	}
 	tokens, _ := v.tokenizer.split(text) // checked when v was created
-	out := make([]int, len(tokens))
-	for i, t := range tokens {
+	out := make([]int, 0, len(tokens))
+	add := func(t string) {
 		n, ok := v.index[t]
-		if !ok {
+		if !ok || n >= v.Len()-v.special {
 			n = UnknownToken
 		}
-		out[i] = n
+		out = append(out, n)
+	}
+	for _, t := range tokens {
+		if v.merges == nil {
+			add(t)
+			continue
+		}
+		for _, part := range v.merges.apply(strings.Split(t, "")) {
+			add(part)
+		}
 	}
 	return out
 }
 
 // Decode turns token numbers back into a text. Words are separated by spaces;
-// PadToken is left out and unknown tokens become "�".
+// PadToken and special tokens are left out and unknown tokens become "�".
 func (v *Vocabulary) Decode(tokens []int) string {
+	if v.pretrained != nil {
+		return v.pretrained.decode(tokens)
+	}
 	var parts []string
 	for _, n := range tokens {
 		switch {
-		case n == PadToken:
+		case n == PadToken || n >= v.Len()-v.special && n < v.Len():
 		case n >= 2 && n < v.Len():
 			parts = append(parts, v.tokens[n-2])
 		default:
@@ -234,8 +300,22 @@ func (v *Vocabulary) Input(text string, steps int) (*tensor.Tensor, error) {
 	if err != nil {
 		return nil, err
 	}
-	fill(x.Data(), v.Encode(text))
+	v.fill(x.Data(), text)
 	return x, nil
+}
+
+func (v *Vocabulary) fill(row []float32, text string) {
+	if v.pretrained != nil {
+		tokens := v.pretrained.encode(text, len(row))
+		for i := range row {
+			row[i] = float32(v.pretrained.pad)
+			if i < len(tokens) {
+				row[i] = float32(tokens[i])
+			}
+		}
+		return
+	}
+	fill(row, v.Encode(text))
 }
 
 func fill(row []float32, tokens []int) {
@@ -256,7 +336,7 @@ func (v *Vocabulary) Texts(texts []string, classes []int, steps int) (Dataset, e
 		return nil, fmt.Errorf("data: texts: %w", err)
 	}
 	for i, text := range texts {
-		fill(x.Data()[i*steps:(i+1)*steps], v.Encode(text))
+		v.fill(x.Data()[i*steps:(i+1)*steps], text)
 	}
 	return Classification(x, classes)
 }
@@ -298,17 +378,144 @@ func (n *nextTokens) Batch(indices []int) (Batch, error) {
 	return b, nil
 }
 
+type pairs struct {
+	source, target           [][]int
+	sourceSteps, targetSteps int
+	start, end               int
+}
+
+// Pairs returns a data set for networks that turn one sequence of tokens into
+// another, such as models.Translator. Every sample holds sourceSteps tokens of
+// a source, filled up in front with PadToken, and targetSteps tokens: start and
+// then the target, filled up at the end. The classes are the target followed by
+// end; the network learns to predict every token from those before it.
+//
+// start and end are token numbers that do not appear in the texts, see
+// Vocabulary.WithSpecial. Sources lose what does not fit; a target that is
+// longer than targetSteps-1 tokens is an error.
+func Pairs(source, target [][]int, sourceSteps, targetSteps, start, end int) (Dataset, error) {
+	if len(source) == 0 || len(source) != len(target) {
+		return nil, fmt.Errorf("%w: %d sources and %d targets", ErrData, len(source), len(target))
+	}
+	if sourceSteps < 1 || targetSteps < 2 {
+		return nil, fmt.Errorf("%w: pairs of %d and %d steps", ErrData, sourceSteps, targetSteps)
+	}
+	for i, t := range target {
+		if len(t) > targetSteps-1 {
+			return nil, fmt.Errorf("%w: target %d has %d tokens, which do not fit into %d steps with the start", ErrData, i, len(t), targetSteps)
+		}
+	}
+	return &pairs{source: source, target: target, sourceSteps: sourceSteps, targetSteps: targetSteps, start: start, end: end}, nil
+}
+
+func (p *pairs) Len() int { return len(p.source) }
+
+func (p *pairs) Batch(indices []int) (Batch, error) {
+	steps := p.sourceSteps + p.targetSteps
+	x, err := tensor.New(len(indices), steps)
+	if err != nil {
+		return Batch{}, fmt.Errorf("data: batch: %w", err)
+	}
+	b := Batch{X: x, Classes: make([]int, 0, len(indices)*p.targetSteps)}
+	for k, i := range indices {
+		if i < 0 || i >= p.Len() {
+			return Batch{}, fmt.Errorf("%w: no sample %d of %d", ErrData, i, p.Len())
+		}
+		row := x.Data()[k*steps : (k+1)*steps]
+		fill(row[:p.sourceSteps], p.source[i])
+		row[p.sourceSteps] = float32(p.start)
+		for j, t := range p.target[i] {
+			row[p.sourceSteps+1+j] = float32(t)
+		}
+		b.Classes = append(append(b.Classes, p.target[i]...), p.end)
+		for len(b.Classes) < (k+1)*p.targetSteps {
+			b.Classes = append(b.Classes, -1)
+		}
+	}
+	return b, nil
+}
+
+type maskedTokens struct {
+	nextTokens
+	mask, entries int
+	share         float64
+	rng           *rand.Rand
+}
+
+// MaskedTokens returns a data set for training a network to fill gaps, as BERT
+// was trained: it learns the language from texts without labels and can then be
+// fine-tuned for a task with few examples. A sample consists of steps
+// consecutive tokens. Every time it is read, a random share of them, usually
+// 0.15, is hidden behind the token mask, see Vocabulary.WithSpecial; some
+// become a random token below entries or stay. The classes are the hidden
+// tokens, and only they count for the loss.
+//
+// A nil rng uses a randomly seeded source.
+func MaskedTokens(tokens []int, steps, mask, entries int, share float64, rng *rand.Rand) (Dataset, error) {
+	if !(share > 0 && share < 1) || entries < 3 || mask < 0 {
+		return nil, fmt.Errorf("%w: a share of %v, mask %d and %d entries", ErrData, share, mask, entries)
+	}
+	if steps < 1 || len(tokens) < steps {
+		return nil, fmt.Errorf("%w: samples of %d tokens from %d tokens", ErrData, steps, len(tokens))
+	}
+	if rng == nil {
+		rng = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	}
+	return &maskedTokens{nextTokens{tokens, steps, steps}, mask, entries, share, rng}, nil
+}
+
+func (m *maskedTokens) Len() int { return len(m.tokens) / m.steps }
+
+func (m *maskedTokens) Batch(indices []int) (Batch, error) {
+	x, err := tensor.New(len(indices), m.steps)
+	if err != nil {
+		return Batch{}, fmt.Errorf("data: batch: %w", err)
+	}
+	b := Batch{X: x, Classes: make([]int, len(x.Data()))}
+	for k, i := range indices {
+		if i < 0 || i >= m.Len() {
+			return Batch{}, fmt.Errorf("%w: no sample %d of %d", ErrData, i, m.Len())
+		}
+		sure := m.rng.IntN(m.steps) // at least one token per sample
+		for j, token := range m.tokens[i*m.steps : (i+1)*m.steps] {
+			at := k*m.steps + j
+			b.Classes[at] = -1
+			if j == sure || m.rng.Float64() < m.share {
+				b.Classes[at] = token
+				switch r := m.rng.Float64(); {
+				case r < 0.8:
+					token = m.mask
+				case r < 0.9:
+					token = 2 + m.rng.IntN(m.entries-2)
+				}
+			}
+			x.Data()[at] = float32(token)
+		}
+	}
+	return b, nil
+}
+
 type vocabularyFile struct {
-	Tokenizer Tokenizer `json:"tokenizer"`
-	Tokens    []string  `json:"tokens"`
+	Tokenizer Tokenizer       `json:"tokenizer"`
+	Tokens    []string        `json:"tokens,omitempty"`
+	Special   int             `json:"special,omitempty"`
+	Merges    [][2]string     `json:"merges,omitempty"`
+	File      json.RawMessage `json:"file,omitempty"`
 }
 
 // MarshalJSON writes the tokenizer and all tokens.
 func (v *Vocabulary) MarshalJSON() ([]byte, error) {
+	if v.pretrained != nil {
+		return json.Marshal(vocabularyFile{Tokenizer: v.tokenizer, File: v.pretrained.file})
+	}
 	if v.index == nil {
 		return nil, errors.New("data: empty vocabulary; create it with NewVocabulary")
 	}
-	return json.Marshal(vocabularyFile{v.tokenizer, v.tokens})
+	f := vocabularyFile{Tokenizer: v.tokenizer, Tokens: v.tokens, Special: v.special}
+	if v.merges != nil {
+		f.Merges = v.merges.list
+	}
+	return json.Marshal(f)
 }
 
 // UnmarshalJSON reads what MarshalJSON has written.
@@ -317,9 +524,24 @@ func (v *Vocabulary) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &f); err != nil {
 		return err
 	}
+	if f.Tokenizer == pretrainedTokenizer {
+		p, err := newPretrained(f.File)
+		if err != nil {
+			return err
+		}
+		*v = Vocabulary{tokenizer: f.Tokenizer, pretrained: p}
+		return nil
+	}
+	if f.Special < 0 || f.Special > len(f.Tokens) {
+		return fmt.Errorf("%w: %d special tokens of %d", ErrData, f.Special, len(f.Tokens))
+	}
 	read, err := vocabulary(f.Tokenizer, f.Tokens)
 	if err != nil {
 		return err
+	}
+	read.special = f.Special
+	if f.Tokenizer == Subwords {
+		read.merges = newMerges(f.Merges)
 	}
 	*v = *read
 	return nil

@@ -68,11 +68,16 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 | Train a first network | `nn.New`, `nn.Fit` | [Getting started](docs/getting-started.md) | [spirals](examples/spirals) |
 | Classify images | `models.CNN`, `models.ResNet` | [Images](docs/images.md) | [digits](examples/digits) |
 | Classify your own photos | `models.ResNet18` with public weights | [Fine-tuning](docs/finetuning.md) | [photos](examples/photos) |
+| Mark regions in images | `models.UNet` | [Images](docs/images.md#a-class-for-every-pixel) | |
+| Find unusual images | `models.Autoencoder` | [Images](docs/images.md#without-labels) | |
 | Forecast time series | `data.Windows`, `models.GRU` | [Sequences](docs/sequences.md) | [forecast](examples/forecast) |
 | Classify short texts | `data.Vocabulary`, `models.TextCNN` | [Sequences](docs/sequences.md) | [sentiment](examples/sentiment) |
 | Generate text | `models.LanguageModel`, `models.Generate` | [Transformers](docs/transformers.md) | [textgen](examples/textgen) |
+| Turn a sequence into another | `models.Translator`, `models.Translate` | [Transformers](docs/transformers.md#turn-one-sequence-into-another) | |
 | Adapt a trained network | `persist.LoadPretrained`, `AddLoRA` | [Fine-tuning](docs/finetuning.md) | [finetune](examples/finetune) |
 | Predict from numbers | `nn.Dense` | [Training](docs/training.md) | [spirals](examples/spirals) |
+| Judge a network | `evaluation.Classify` | [Evaluation](docs/evaluation.md) | |
+| Find out why it does not learn | `diagnose.NewMonitor` | [Diagnosis](docs/diagnose.md) | |
 | Run on small devices | `persist.SaveCompact`, `persist.ReadNetwork` | [Small devices](docs/small-devices.md) | [embedded](examples/embedded) |
 | Build something new | `nn.Layer`, `grad` | [Layers](docs/layers.md), [gradients](docs/grad.md) | [custom-layer](examples/custom-layer) |
 
@@ -87,6 +92,8 @@ More guides: [saving and loading](docs/persist.md), [performance](docs/performan
 | `nn` | Layers, optimizers, training with `Fit`, predictions without allocations |
 | `models` | Ready-made architectures |
 | `data` | Data sets, images, time series, texts, augmentation |
+| `evaluation` | Confusion matrix, precision, recall, AUC, errors of a regression, worst samples |
+| `diagnose` | A look inside the layers, findings in words, training report as HTML |
 | `persist` | Save and load models as safetensors files |
 | `grad` | Automatic differentiation |
 | `tensor` | float32 tensors: shape and data |

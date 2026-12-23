@@ -40,6 +40,19 @@ func TestOldFiles(t *testing.T) {
 			nn.Sequential(nn.Residual(nn.LayerNorm(), nn.Attention(2)), nn.Residual(nn.LayerNorm(), nn.Attention(4, nn.Causal()))),
 			nn.MeanSteps(), nn.Dense(2),
 		}},
+		"v1-images2": {input: []int{4, 8, 8}, layers: []nn.Layer{
+			nn.Conv(4, 3, nn.Groups(2)), nn.GroupNorm(2), nn.SiLU(), nn.Skip(nn.MaxPool(2), nn.Upsample(2), nn.LeakyReLU(0.1)),
+			nn.Parallel(nn.Conv(2, 1), nn.Conv(2, 3)), nn.ConvTranspose(3, 4, nn.Stride(2), nn.NoBias()), nn.ReLU6(), nn.ChannelsLast(),
+			nn.Flatten(), nn.Dense(6), nn.Reshape(2, 3), nn.Flatten(), nn.Dense(2),
+		}},
+		"v1-text2": {input: []int{7}, tokens: true, layers: []nn.Layer{
+			nn.Embedding(12, 8, nn.MarkPadding(7)), nn.Part(0, 4, nn.Residual(nn.Attention(2, nn.IgnorePadding(), nn.Rotary()))),
+			nn.Residual(nn.CrossAttention(2, 4, nn.IgnorePadding())), nn.Steps(3, 7), nn.GRU(3, nn.Bidirectional()), nn.LSTM(4, nn.Bidirectional()),
+			nn.MeanTokens(), nn.Dense(2),
+		}},
+		"v1-inputs": {input: []int{20}, layers: []nn.Layer{
+			nn.Inputs(nn.Input{Shape: []int{1, 4, 4}, Layers: []nn.Layer{nn.Conv(2, 3), nn.GlobalAvgPool()}}, nn.Input{Shape: []int{4}}), nn.Dense(2),
+		}},
 		"v1-maxsteps": {input: []int{6, 3}, layers: []nn.Layer{nn.MaxSteps(), nn.Dense(2)}},
 		"v1-laststep": {input: []int{6, 3}, layers: []nn.Layer{nn.LastStep(), nn.Dense(2)}},
 	}

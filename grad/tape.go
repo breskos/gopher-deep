@@ -120,6 +120,9 @@ type Tape struct {
 	err    error
 	back   []func()
 
+	watch   func(AttentionWeights)
+	padding []bool
+
 	// Vars and buffers are reused after Reset.
 	pass int
 	vars []*Var
@@ -188,7 +191,7 @@ func (t *Tape) Reset() {
 	}
 	clear(t.back)
 	t.back = t.back[:0]
-	t.used, t.err = 0, nil
+	t.used, t.err, t.padding = 0, nil, nil
 	t.pass++
 }
 

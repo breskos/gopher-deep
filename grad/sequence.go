@@ -297,3 +297,28 @@ func (t *Tape) MaxSteps(x *Var) *Var {
 		}
 	})
 }
+
+// ReverseSteps returns the steps of the sequences x [batch, steps, values] in
+// reverse order.
+func (t *Tape) ReverseSteps(x *Var) *Var {
+	if !t.ready("ReverseSteps", x) {
+		return t.failed()
+	}
+	if len(x.shape) != 3 {
+		return t.fail("ReverseSteps", ErrShape, "%v", x.shape)
+	}
+	steps, size := x.shape[1], x.shape[2]
+	y := t.result(x.shape, x)
+	other := func(i int) int { return i - i%steps + steps - 1 - i%steps }
+	for i := range len(x.data) / size {
+		copy(part(y.data, other(i), size), part(x.data, i, size))
+	}
+	if y.grad == nil {
+		return y
+	}
+	return t.record(y, func() {
+		for i := range len(x.data) / size {
+			kernels.Axpy(1, part(y.grad, other(i), size), part(x.grad, i, size))
+		}
+	})
+}
