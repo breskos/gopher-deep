@@ -1,10 +1,12 @@
-//go:build !(goexperiment.simd && go1.27)
+//go:build !(goexperiment.simd && go1.27) && (purego || !(arm64 || amd64))
 
 package kernels
 
-// SIMD reports whether the vector kernels are part of this build.
-const SIMD = false
+// vector reports whether the kernels with vector instructions can be used.
+const vector = false
 
-func matMul32(_, _, _ []float32, _, _, _ int) {}
+func matMul32(_, _, _ []float32, _, _, _ int) bool { return false }
 
 func matMulT32(_, _, _ []float32, _, _, _ int) bool { return false }
+
+func axpy32(_ float32, _, _ []float32) bool { return false }

@@ -11,6 +11,7 @@ Design decisions are explained in the [roadmap](ROADMAP.md) and in [docs/design]
 ## Ground rules
 
 - **Standard library only.** The library must not add dependencies or require cgo.
+- **Assembly only for matrix kernels.** Every kernel also exists in Go. Tests compare both; `go test -tags purego ./...` runs the Go version.
 - **Errors, not panics.** Library code returns errors and never calls `log.Fatal`, `os.Exit` or `panic` on bad input.
 - **Reproducible.** Anything random takes a seed or a `*rand.Rand`.
 - **Gradients are checked.** Every differentiable operation comes with a numerical gradient check in float64.
@@ -50,7 +51,7 @@ A new type of layer or a new layer option also needs a model file: add a network
 
 ## CI
 
-Every pull request runs vet, the short tests with the race detector and all tests with coverage on Go 1.24 and the latest Go, every fuzz target for 15 seconds, the short tests on 32-bit x86, emulated ARM and RISC-V and as WebAssembly, all tests with `GOEXPERIMENT=simd`, a benchmark comparison with the base branch that fails on slowdowns, and golangci-lint.
+Every pull request runs vet, the short tests with the race detector and all tests with coverage on Go 1.24 and the latest Go, every fuzz target for 15 seconds, the short tests on 32-bit x86, emulated ARM and RISC-V and as WebAssembly, all tests with the kernels in Go, with `GOEXPERIMENT=simd` and in assembly for arm64, a benchmark comparison with the base branch that fails on slowdowns, and golangci-lint.
 
 ## Pull requests
 

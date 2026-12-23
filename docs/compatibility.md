@@ -26,5 +26,5 @@ The same seed, data and configuration give the same network on the same machine,
 
 - Packages below `internal` and the programs in `examples`
 - Speed and memory use, although CI watches for slowdowns
-- Builds with `GOEXPERIMENT=simd`, which is an experiment of Go
+- Builds with `GOEXPERIMENT=simd`, which is an experiment of Go, and the build tag `purego`
 - The supported Go versions: a minor version can require a newer Go, but never newer than the two latest releases

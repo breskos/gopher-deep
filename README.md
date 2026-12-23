@@ -10,6 +10,7 @@ Train and fine-tune small deep learning models in pure Go: no cgo, no GPU, no de
 
 - **Easy to use:** describe the layers, call `Fit`, call `Classify`. Input sizes are inferred, and shape mistakes are reported when the network is created, not in the middle of training.
 - **Open for your own architectures:** automatic differentiation is a public package, so custom blocks need only a forward pass.
+- **Fast without setup:** matrix kernels in Go assembly for arm64 and amd64 are part of every build. No C compiler, no libraries.
 - **Made for CPUs:** convolutional networks, GRU, LSTM and small transformers, trained on all cores.
 - **More than training:** find out why a network does not learn, explain its predictions, search for good settings, answer requests over HTTP and export to ONNX.
 - **Reproducible:** the same seed gives the same network, bit for bit, for any number of cores on the same machine and build.

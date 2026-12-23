@@ -99,14 +99,44 @@ func scatter[T Float](c Conv, gx, cols []T) {
 	}
 }
 
+// plain reports whether the filters look at single pixels. The image then is the
+// matrix that gather would write.
+func (c Conv) plain() bool { return c.Size == 1 && c.Stride == 1 && c.Pad == 0 }
+
+// single computes the convolution for one channel, one filter and stride 1: every
+// filter weight adds a shifted copy of the rows. The products are added in the same
+// order as in MatMul.
+func single[T Float](c Conv, y, x, w []T) {
+	outH, outW := c.OutH(), c.OutW()
+	for ky := range c.Size {
+		for kx := range c.Size {
+			from, to := c.span(kx)
+			if from == to {
+				continue
+			}
+			for oy := max(0, c.Pad-ky); oy < min(outH, c.H+c.Pad-ky); oy++ {
+				src := (oy-c.Pad+ky)*c.W + from - c.Pad + kx
+				Axpy(w[ky*c.Size+kx], x[src:src+to-from], y[oy*outW+from:oy*outW+to])
+			}
+		}
+	}
+}
+
 // Conv2D computes the convolution of one image x with the filters w
 // [OutC, InC, Size, Size]. b may be nil.
 func Conv2D[T Float](c Conv, y, x, w, b, scratch []T) {
 	positions, patch := c.OutH()*c.OutW(), c.patch()
-	cols := scratch[:positions*patch]
-	gather(c, cols, x)
 	clear(y)
-	MatMul(y, w, cols, c.OutC, patch, positions)
+	switch {
+	case c.plain():
+		MatMul(y, w, x, c.OutC, patch, positions)
+	case c.InC == 1 && c.OutC == 1 && c.Stride == 1:
+		single(c, y, x, w)
+	default:
+		cols := scratch[:positions*patch]
+		gather(c, cols, x)
+		MatMul(y, w, cols, c.OutC, patch, positions)
+	}
 	for o, v := range b {
 		row := y[o*positions : (o+1)*positions]
 		for i := range row {
@@ -121,12 +151,23 @@ func Conv2DGrad[T Float](c Conv, gx, gw, gb, gy, x, w, scratch []T) {
 	positions, patch := c.OutH()*c.OutW(), c.patch()
 	cols, wT := scratch[:positions*patch], scratch[positions*patch:][:patch*c.OutC]
 	if gw != nil { // gw += gy·colsᵀ
-		gather(c, cols, x)
+		cols := cols
+		if c.plain() {
+			cols = x
+		} else {
+			gather(c, cols, x)
+		}
 		MatMulT(gw, gy, cols, c.OutC, patch, positions)
 	}
 	if gx != nil { // gcols = wᵀ·gy, then add the pixels back to the image
-		clear(cols)
 		Transpose(wT, w, c.OutC, patch)
+		if c.plain() {
+			MatMul(gx, wT, gy, patch, c.OutC, positions)
+			gx = nil
+		}
+	}
+	if gx != nil {
+		clear(cols)
 		MatMul(cols, wT, gy, patch, c.OutC, positions)
 		scatter(c, gx, cols)
 	}

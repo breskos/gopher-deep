@@ -37,6 +37,10 @@ func TestConv2D(t *testing.T) {
 		{InC: 1, H: 7, W: 5, OutC: 2, Size: 3, Stride: 2, Pad: 0},
 		{InC: 2, H: 4, W: 4, OutC: 2, Size: 1, Stride: 2, Pad: 0},
 		{InC: 1, H: 3, W: 2, OutC: 2, Size: 2, Stride: 1, Pad: 3}, // some patches lie outside
+		{InC: 3, H: 4, W: 5, OutC: 2, Size: 1, Stride: 1},         // computed without gathering pixels
+		{InC: 1, H: 6, W: 5, OutC: 1, Size: 3, Stride: 1, Pad: 1}, // one channel, one filter
+		{InC: 1, H: 3, W: 2, OutC: 1, Size: 2, Stride: 1, Pad: 3},
+		{InC: 1, H: 5, W: 5, OutC: 1, Size: 3, Stride: 2, Pad: 1},
 	} {
 		x, w, b := random(rng, c.InC*c.H*c.W), random(rng, c.OutC*c.patch()), random(rng, c.OutC)
 		want := naive(c, x, w, b)
@@ -111,5 +115,22 @@ func TestBatchNorm(t *testing.T) {
 	Moments(mean, variance, y, n, c, size)
 	if math.Abs(mean[1]) > 1e-12 || math.Abs(variance[1]-1) > 1e-4 {
 		t.Errorf("normalized values have mean %g and variance %g", mean[1], variance[1])
+	}
+}
+
+// A filter for a single channel takes a shorter way, which must not change a bit.
+func TestConvOfOneChannel(t *testing.T) {
+	rng := rand.New(rand.NewPCG(6, 5))
+	c := Conv{InC: 1, H: 9, W: 21, OutC: 1, Size: 3, Stride: 1, Pad: 1}
+	x, w := random32(rng, c.H*c.W), random32(rng, 9)
+	forward, _ := c.Scratch()
+	y, want, scratch := make([]float32, forward/9), make([]float32, forward/9), make([]float32, forward)
+	Conv2D(c, y, x, w, nil, scratch)
+	gather(c, scratch, x)
+	MatMul(want, w, scratch, 1, 9, len(want))
+	for i := range y {
+		if y[i] != want[i] {
+			t.Fatalf("value %d is %v, want %v", i, y[i], want[i])
+		}
 	}
 }

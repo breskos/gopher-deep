@@ -5,8 +5,9 @@ package kernels
 //	MatMulT: c += a·bᵀ, dot products of long rows
 //	MatMul:  c += a·b,  many short sums side by side
 //
-// Both have a vector version for float32, which is used in builds with
-// GOEXPERIMENT=simd.
+// Both have a version for float32 with vector instructions: in assembly for
+// arm64 and amd64, and with package simd in other builds with
+// GOEXPERIMENT=simd. The build tag purego leaves out the assembly.
 //
 // In both, a value depends only on its own row of a, not on the other rows.
 // Splitting the rows of a among several goroutines, or adding samples to a
@@ -32,7 +33,7 @@ func asFloat32[T Float](c, a, b []T) (c32, a32, b32 []float32, ok bool) {
 
 // MatMulT computes c += a·bᵀ, where a is m×k, b is n×k and c is m×n.
 func MatMulT[T Float](c, a, b []T, m, n, k int) {
-	if SIMD {
+	if vector {
 		if c, a, b, ok := asFloat32(c, a, b); ok && matMulT32(c, a, b, m, n, k) {
 			return
 		}
@@ -148,9 +149,8 @@ func tile4x4[T Float](c0, c1, c2, c3, a0, a1, a2, a3, b0, b1, b2, b3 []T) {
 
 // MatMul computes c += a·b, where a is m×k, b is k×n and c is m×n.
 func MatMul[T Float](c, a, b []T, m, k, n int) {
-	if SIMD {
-		if c, a, b, ok := asFloat32(c, a, b); ok {
-			matMul32(c, a, b, m, k, n)
+	if vector {
+		if c, a, b, ok := asFloat32(c, a, b); ok && matMul32(c, a, b, m, k, n) {
 			return
 		}
 	}

@@ -15,6 +15,13 @@ type Float interface{ ~float32 | ~float64 }
 // Axpy computes y += alpha·x for y[:len(x)].
 func Axpy[T Float](alpha T, x, y []T) {
 	y = y[:len(x)]
+	if vector && len(x) > 0 {
+		if x, ok := any(x).([]float32); ok {
+			if y, ok := any(y).([]float32); ok && axpy32(float32(alpha), x, y) {
+				return
+			}
+		}
+	}
 	i := 0
 	for ; i+4 <= len(x); i += 4 {
 		u, v := x[i:i+4:i+4], y[i:i+4:i+4]

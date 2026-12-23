@@ -60,18 +60,27 @@ jobs:
           go-version: stable
       - run: go test -run='^$' -fuzz='^${{ matrix.target.name }}$' -fuzztime=15s ${{ matrix.target.pkg }}
 
-  # The vector kernels are only part of builds with this experiment.
-  simd:
-    runs-on: ubuntu-latest
+  # The kernels exist in Go, in assembly and with package simd. The other jobs
+  # test the assembly for amd64.
+  kernels:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: plain Go, os: ubuntu-latest, tags: purego }
+          - { name: package simd, os: ubuntu-latest, tags: purego, experiment: simd }
+          - { name: assembly for arm64, os: ubuntu-24.04-arm }
+    name: kernels (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
     env:
-      GOEXPERIMENT: simd
+      GOEXPERIMENT: ${{ matrix.experiment }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version: stable
-      - run: go vet ./...
-      - run: go test ./...
+      - run: go vet -tags="${{ matrix.tags }}" ./...
+      - run: go test -tags="${{ matrix.tags }}" ./...
 
   # Compares training and prediction with the base branch.
   bench:

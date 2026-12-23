@@ -1,4 +1,4 @@
-//go:build goexperiment.simd && go1.27
+//go:build goexperiment.simd && go1.27 && (purego || !(arm64 || amd64))
 
 package kernels
 
@@ -8,8 +8,8 @@ import (
 	"sync"
 )
 
-// SIMD reports whether the vector kernels are part of this build.
-const SIMD = true
+// vector reports whether the kernels with vector instructions can be used.
+const vector = true
 
 // sameRounding is true if the compiler rounds scalar and vector sums of
 // products alike, so a row may be computed either way.
@@ -30,7 +30,10 @@ func lanes() (w, vectors int) {
 }
 
 // matMul32 is MatMul with vector instructions.
-func matMul32(c, a, b []float32, m, k, n int) {
+func matMul32(c, a, b []float32, m, k, n int) bool {
+	if m == 0 || k == 0 || n == 0 {
+		return true
+	}
 	a, b, c = a[:m*k], b[:k*n], c[:m*n]
 	w, vectors := lanes()
 	var packed []float32
@@ -66,11 +69,15 @@ func matMul32(c, a, b []float32, m, k, n int) {
 			}
 		}
 	}
+	return true
 }
 
 // matMulT32 is MatMulT with vector instructions. It turns the rows of b that a
 // tile needs into columns. It returns false if plain Go is at least as fast.
 func matMulT32(c, a, b []float32, m, n, k int) bool {
+	if m == 0 || k == 0 || n == 0 {
+		return true
+	}
 	w, vectors := lanes()
 	if sameRounding && m < 4 || n < w {
 		return false
@@ -216,3 +223,5 @@ func panel1x1(c, a, b []float32, stride int) {
 }
 
 func addTo(c []float32, v simd.Float32s) { simd.LoadFloat32s(c).Add(v).Store(c) }
+
+func axpy32(_ float32, _, _ []float32) bool { return false }
