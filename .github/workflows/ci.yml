@@ -1,9 +1,12 @@
 name: CI
 
+# Only by hand while the repository is private, because every run costs money.
+# Once it is public, add these lines again:
+#
+#   push:
+#     branches: [main]
+#   pull_request:
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:

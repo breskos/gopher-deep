@@ -21,7 +21,7 @@ Every step of a release, in order.
 - `CHANGELOG.md`: replace "unreleased" by the date.
 - `ROADMAP.md`: move what is done from "Next" to "What there is".
 
-Merge with a merge commit when CI is green.
+Start the workflow "CI" by hand and merge with a merge commit when it is green.
 
 ## 3. Tag
 
@@ -45,4 +45,5 @@ Afterwards [pkg.go.dev](https://pkg.go.dev/github.com/breskos/gopher-deep) shows
 
 1. Make [gopher-deep-data](https://github.com/breskos/gopher-deep-data) public first, because the guides link to it.
 2. Make gopher-deep public. The badges in the README work from then on.
-3. In the settings of gopher-deep, turn on private vulnerability reporting, which [SECURITY.md](SECURITY.md) relies on, and add topics such as `go`, `deep-learning`, `neural-network` and `pure-go`.
+3. Let CI and Dependabot start by themselves again: the comments in `.github/workflows/ci.yml` and `.github/dependabot.yml` tell how.
+4. In the settings of gopher-deep, turn on private vulnerability reporting, which [SECURITY.md](SECURITY.md) relies on, and add topics such as `go`, `deep-learning`, `neural-network` and `pure-go`.

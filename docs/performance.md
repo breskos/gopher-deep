@@ -61,4 +61,4 @@ Results of the kernels differ in the last digits, because they add the same prod
 
 ## In CI
 
-Every pull request compares the benchmarks with the base branch and fails if the geometric mean gets more than 10 % slower or a single benchmark more than 50 %. All tests run with every kind of kernel.
+For pull requests, CI compares the benchmarks with the base branch and fails if the geometric mean gets more than 10 % slower or a single benchmark more than 50 %. All tests run with every kind of kernel.

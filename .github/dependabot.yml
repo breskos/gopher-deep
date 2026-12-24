@@ -1,10 +1,13 @@
 version: 2
+# Paused while the repository is private: a limit of 0 opens no pull requests.
 updates:
   - package-ecosystem: gomod
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
