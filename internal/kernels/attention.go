@@ -372,6 +372,7 @@ func Rotate[T Float](y, x []T, size int, a *Angles, back bool) {
 type KeyCache struct {
 	n            int // steps
 	keys, values [][]float32
+	card         any // the keys and values on a device, see CardOf
 }
 
 // Len returns the number of steps.

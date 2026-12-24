@@ -134,6 +134,18 @@ const (
 	// Rotate turns pairs of neighboring values by angles: y, x, angles, which holds
 	// the cosine and the sine for every pair and repeats. Ints: 1 to turn back, add.
 	Rotate
+	// LinearBlocks computes y = x·wᵀ + b with packed weights: y [m, out], x [m, in], w the
+	// words of kernels.Blocks, b or nil. Ints: m, in, out, bits. Floats: the unit of the
+	// scales.
+	LinearBlocks
+	// Attend computes attention over kept keys and values: y [steps, heads·d], q [steps,
+	// heads·d], keys and values [≥ past+steps, keyHeads·d], scores with heads·steps·
+	// (past+steps) values for the work. Ints: steps, heads, keyHeads, d, past, 1 for causal,
+	// window. Floats: the scale of the scores.
+	Attend
+	// RMSNorm computes y = x / sqrt(mean(x²) + e) · gain for rows of x: y [rows, n], x,
+	// gain [n]. Ints: rows, n. Floats: e.
+	RMSNorm
 	// Kernels is the number of kernels.
 	Kernels
 )

@@ -180,6 +180,23 @@ func (r *Reference) Run(c Call) error {
 		pool(c.Kernel, y, a, b, n)
 	case Rotate:
 		rotate(y, a, b, n)
+	case LinearBlocks:
+		kernels.LinearWords(y, a, b, d, n[0], n[1], n[2], n[3], f[0])
+	case RMSNorm:
+		rows, size := n[0], n[1]
+		for r := range rows {
+			x := a[r*size : (r+1)*size]
+			var s float64
+			for _, v := range x {
+				s += float64(v) * float64(v)
+			}
+			scale := 1 / math.Sqrt(s/float64(size)+float64(f[0]))
+			for i, v := range x {
+				y[r*size+i] = float32(float64(v) * scale * float64(b[i]))
+			}
+		}
+	case Attend:
+		kernels.AttendWords(y, a, b, d, n[0], n[1], n[2], n[3], n[4], n[5] == 1, n[6], f[0])
 	}
 	return nil
 }

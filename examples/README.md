@@ -222,3 +222,12 @@ Trains the same network on both and tells which one is faster. It belongs to the
 cd gpu
 go run ./examples/compare -network resnet18
 ```
+
+## A language model on the graphics card
+
+Lets a language model answer the same question on the processor and on the card and tells how long each one takes. It needs a GGUF file and also belongs to the module for [graphics cards](../docs/gpu.md#predictions).
+
+```
+cd gpu
+go run ./examples/write model.gguf "What is the capital of France?"
+```

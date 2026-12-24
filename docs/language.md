@@ -155,7 +155,29 @@ Reading is much faster than writing, because many words are computed at once. Wr
 
 Go frees memory only after it has grown to about twice of what is needed. If a large model barely fits, set the limit that your computer can afford, for example `GOMEMLIMIT=10GiB`.
 
-The [graphics card](gpu.md) does not help yet: these weights are computed on the processor.
+### On the graphics card
+
+On a Mac, the graphics card writes faster than the processor. Open the card with the module [gpu](gpu.md) and pass it:
+
+```go
+card, err := gpu.Open()
+if err != nil {
+	return err
+}
+defer card.Close()
+m, err := language.Open("model.gguf", language.Config{Device: card})
+```
+
+The weights move to the card with the first answer and stay there, packed with 4 or 8 bits as in the file. The keys and values of every conversation stay there as well, so a token needs no copies back and forth, only its scores come back. A model of about 700 million weights with 4 bits, with random weights, on an Apple M4:
+
+| | Processor | Card |
+| --- | ---: | ---: |
+| Writing | 43 to 70 tokens/s | 85 tokens/s |
+| Reading 256 tokens | 183 tokens/s | 289 tokens/s |
+
+The processor varies with the load of other programs, the card hardly. The card computes the weights exactly as packed, the processor rounds the inputs to 8 bits first, so the scores differ in the last digits; with `Greedy` the answers were the same. `cd gpu && go test -run='^$' -bench=Language .` measures it, and `cd gpu && go run ./examples/write model.gguf "a question"` compares both with your model.
+
+On the card: the packed products, RMS normalization, the turning of positions, attention over the kept keys and the functions in between. Embeddings, choosing the next token, adapting with `Adapt` and learning from preferences stay on the processor. Several sessions share a card as they share a processor. A conversation stays on the device where it began; after `Session` cuts it back to the start, it may move.
 
 ## Other models
 

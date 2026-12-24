@@ -107,7 +107,7 @@ type Session struct {
 // NewSession starts a conversation, with instructions for the model if you like.
 func (m *Model) NewSession(system ...string) *Session {
 	s := &Session{
-		m: m, caches: make([]grad.KeyCache, len(m.blocks)), tape: grad.NewTape(grad.NoGrad(), grad.Workers(m.cfg.Workers)),
+		m: m, caches: make([]grad.KeyCache, len(m.blocks)), tape: grad.NewTape(m.writing()...),
 		turns: m.newTurns(0, 0),
 	}
 	for _, text := range system {
@@ -463,4 +463,16 @@ func (s *Session) Choose(ctx context.Context, messages []Message, options []stri
 		out[i] /= sum
 	}
 	return out, nil
+}
+
+// writing returns the options of the tapes that write: on the device of the model, if it has
+// one.
+func (m *Model) writing() []grad.Option { return writing(m.cfg) }
+
+func writing(cfg Config) []grad.Option {
+	opts := []grad.Option{grad.NoGrad(), grad.Workers(cfg.Workers)}
+	if cfg.Device != nil {
+		opts = append(opts, grad.On(cfg.Device), grad.KeepParams(), grad.AllOnDevice())
+	}
+	return opts
 }

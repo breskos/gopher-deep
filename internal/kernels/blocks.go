@@ -32,12 +32,14 @@ type Blocks struct {
 	// then those of the next four inputs. The lower half of a byte belongs to outputs 0 to
 	// 7, the upper one to outputs 8 to 15.
 	data []byte
+	// copies on devices, see CopyOn
+	devices *blockCopies
 }
 
 // NewBlocks returns weights that are all zero. bits is 4 or 8, top the largest absolute
 // value that Set will get as scale or least.
 func NewBlocks(out, in, bits int, top float32) *Blocks {
-	b := &Blocks{In: in, Out: out, Bits: bits, blocks: (in + BlockSize - 1) / BlockSize, planes: bits / 4}
+	b := &Blocks{In: in, Out: out, Bits: bits, blocks: (in + BlockSize - 1) / BlockSize, planes: bits / 4, devices: &blockCopies{of: map[any]any{}}}
 	_, exponent := math.Frexp(float64(top))
 	b.unit = float32(math.Ldexp(1, max(exponent-15, -100)))
 	b.data = make([]byte, (out+15)/16*b.panelSize())

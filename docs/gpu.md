@@ -56,6 +56,10 @@ The predictor copies the weights once. Make a new one after further training. Se
 
 [`serve`](production.md) collects requests into batches anyway, so a card fits well: set `serve.Config.Device`.
 
+Language models write on the card with `language.Config{Device: card}`, see [language models](language.md#on-the-graphics-card): their weights stay packed with 4 or 8 bits there.
+
+Networks with many small steps, which the card would leave to the processor one by one, run there completely with `grad.AllOnDevice()`.
+
 ## What runs where
 
 You do not have to know: an operation that the card does not have, or that is too small for it, runs on the processor, and the values move over and back by themselves. Every network works. Only the speed depends on it:
@@ -63,6 +67,7 @@ You do not have to know: an operation that the card does not have, or that is to
 | On the card | On the processor |
 | --- | --- |
 | dense layers, matrix products, attention | `LSTM`, `GRU`, embeddings |
+| weights of language models with 4 and 8 bits, attention over kept keys, RMS normalization | adapting language models |
 | convolutions of images and sequences, also with one filter per channel | volumes, filters in several groups, filters with gaps |
 | batch, layer and group normalization | |
 | `ReLU`, `GELU`, `SiLU`, `Tanh`, `Sigmoid` and others, dropout | rare functions such as `Erf`, `Pow` and `PReLU` |

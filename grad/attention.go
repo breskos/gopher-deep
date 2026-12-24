@@ -93,6 +93,11 @@ func (t *Tape) attends(q, k, v *Var, cfg AttentionConfig) (kernels.Attention, bo
 	if !t.ready("Attention", q, k, v) {
 		return kernels.Attention{}, false
 	}
+	return t.checkAttention(q, k, v, cfg)
+}
+
+// checkAttention checks the shapes and settings of an attention whose inputs are valid.
+func (t *Tape) checkAttention(q, k, v *Var, cfg AttentionConfig) (kernels.Attention, bool) {
 	a := kernels.Attention{Steps: q.Dim(1), Keys: k.Dim(1), Size: q.Dim(2), Heads: cfg.Heads, KeyHeads: cfg.KeyHeads, Causal: cfg.Causal, Past: cfg.Past,
 		Window: cfg.Window, Scale: cfg.Scale}
 	if a.Window < 0 || a.Window > 0 && !a.Causal || math.IsNaN(a.Scale) || math.IsInf(a.Scale, 0) {
@@ -245,15 +250,33 @@ type KeyCache = kernels.KeyCache
 // [1, steps, size] belong only to the new steps, and those of the earlier ones come from the
 // cache, which then also holds the new ones. It has no gradients.
 func (t *Tape) AttentionCached(q, k, v *Var, cache *KeyCache, cfg AttentionConfig) *Var {
-	a, ok := t.attends(q, k, v, cfg)
+	// On a device, the values stay where they are.
+	if !t.valid("AttentionCached", q, k, v) {
+		return t.failed()
+	}
+	a, ok := t.checkAttention(q, k, v, cfg)
 	if !ok {
 		return t.failed()
 	}
 	if cache == nil || q.shape[0] != 1 || a.Steps != a.Keys || cfg.Ignore != nil || cfg.Past != 0 || t.watch != nil {
 		return t.fail("AttentionCached", ErrValue, "it needs a cache, one sequence, as many keys as queries, and neither Ignore, Past nor WatchAttention")
 	}
-	if q.grad != nil || k.grad != nil || v.grad != nil {
+	if needs(q) || needs(k) || needs(v) {
 		return t.fail("AttentionCached", ErrValue, "it has no gradients")
+	}
+	if t.on != nil {
+		if y := t.on.attentionCached(t, q, k, v, cache, a, scoreScale(a, cfg)); y != nil {
+			return y
+		}
+		if !t.ready("AttentionCached", q, k, v) {
+			return t.failed()
+		}
+	}
+	if card := kernels.CardOf(cache); *card != nil {
+		if cache.Len() > 0 {
+			return t.fail("AttentionCached", ErrValue, "the cache is kept on a device")
+		}
+		*card = nil
 	}
 	y := t.result(q.shape, q, k, v)
 	t.work += 2 * int64(a.Steps) * int64(cache.Len()+a.Keys) * int64(a.Size)

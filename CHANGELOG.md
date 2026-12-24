@@ -3,7 +3,16 @@ All notable changes to this project will be documented in this file.
 
 Nothing is published yet. The versions below are steps of the development; the first release contains them all.
 
-## [1.24.0]
+## [1.25.0]
+
+Language models on Apple graphics cards. See [docs/language.md](docs/language.md#on-the-graphics-card).
+
+### Added
+- `language.Config.Device`: a language model writes on a graphics card, with its weights packed with 4 or 8 bits there and the keys and values of every conversation kept there; on an Apple M4 a model of 700 million weights writes 85 instead of 43 to 70 tokens per second and reads 289 instead of 183
+- `grad.AllOnDevice`: a tape runs every operation that its device has there, however small
+- `LinearPacked` and `AttentionCached` on devices, and `RMSNorm` in one step for predictions
+
+
 
 Mathematics. See [docs/grad.md](docs/grad.md#derivatives-forward-jacobian-and-hessian).
 

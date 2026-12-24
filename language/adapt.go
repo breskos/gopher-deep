@@ -142,7 +142,7 @@ func (a *Adaptation) Fit(ctx context.Context, train, val data.Dataset, cfg nn.Fi
 // follows further training, so do not use it while Fit runs.
 func (a *Adaptation) Model() *Model {
 	m := *a.model
-	m.adapter, m.together = a.adapter, newTogether(m.cfg.Workers)
+	m.adapter, m.together = a.adapter, newTogether(m.writing())
 	return &m
 }
 

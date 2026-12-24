@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/breskos/gopher-deep/internal/device"
+	"github.com/breskos/gopher-deep/internal/kernels"
 	"github.com/gogpu/wgpu"
 )
 
@@ -154,6 +155,28 @@ func calls(rng *rand.Rand) []call {
 	add(call{kernel: device.MaxPool, sizes: []int{y, x, 0}, ints: []int{images, h, w, window, stride, pad}})
 	turned := 2 * some(20)
 	add(call{kernel: device.Rotate, sizes: []int{turned * times, turned * times, turned}, ints: []int{bit(), bit()}})
+
+	// Packed weights need valid words: they come from weights rounded to 4 or 8 bits.
+	rows, in, out, bits := some(5), some(100), some(40), 4*(1+bit())
+	packed := kernels.NewBlocks(out, in, bits, 4)
+	for o := range out {
+		row := make([]float32, in)
+		for i := range row {
+			row[i] = float32(rng.NormFloat64())
+		}
+		packed.SetRow(o, row)
+	}
+	words := packed.Words()
+	for _, bias := range []int{0, out} {
+		add(call{kernel: device.LinearBlocks, sizes: []int{rows * out, rows * in, len(words), bias}, ints: []int{rows, in, out, bits},
+			floats: []float32{packed.Unit()}, change: func(m [][]float32) { copy(m[2], words) }})
+	}
+	rows, size = some(4), some(3000)
+	add(call{kernel: device.RMSNorm, sizes: []int{rows * size, rows * size, size}, ints: []int{rows, size}, floats: []float32{1e-5}})
+	heads, shared, d, past, steps := 2*some(3), 1+bit(), some(70), rng.IntN(80), some(4)
+	keys := (past + steps) * shared * d
+	add(call{kernel: device.Attend, sizes: []int{steps * heads * d, steps * heads * d, keys, keys, heads * steps * (past + steps)},
+		ints: []int{steps, heads, shared, d, past, bit(), rng.IntN(3) * 10}, floats: []float32{0.3}})
 	return all
 }
 

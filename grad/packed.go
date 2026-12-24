@@ -28,6 +28,11 @@ func NewPackedWeights(out, in, bits int, top float32) (*PackedWeights, error) {
 // LinearPacked is Linear with packed weights: x·wᵀ + b. b may be nil. The gradient reaches x
 // and b, but not the weights.
 func (t *Tape) LinearPacked(x *Var, w *PackedWeights, b *Var) *Var {
+	if t.on != nil && t.valid("LinearPacked", x) {
+		if y := t.on.linearPacked(t, x, w, b); y != nil {
+			return y
+		}
+	}
 	if !t.ready("LinearPacked", x) || b != nil && !t.ready("LinearPacked", b) {
 		return t.failed()
 	}

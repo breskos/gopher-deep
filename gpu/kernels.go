@@ -75,6 +75,12 @@ func (c *Card) Run(call device.Call) error {
 	switch call.Kernel {
 	case device.MatMul:
 		return c.matMul(m, n)
+	case device.LinearBlocks:
+		return c.packed(m, n, f)
+	case device.RMSNorm:
+		return c.norm(m, n, f)
+	case device.Attend:
+		return c.attention(m, n, f)
 	case device.Conv, device.ConvBack, device.ConvWeights:
 		return c.conv(call.Kernel, m, n)
 	case device.Unary:

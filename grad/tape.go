@@ -168,8 +168,9 @@ type Tape struct {
 	inner, outer *Tape
 	again        bool // values are computed a second time
 
-	on   *onDevice // not nil with the option On
-	keep bool      // see KeepParams
+	on    *onDevice // not nil with the option On
+	keep  bool      // see KeepParams
+	allOn bool      // see AllOnDevice
 }
 
 // Option configures a tape.

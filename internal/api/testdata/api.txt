@@ -422,6 +422,7 @@ grad: func (v *Var) Grad() []float32
 grad: func (v *Var) Item() float64
 grad: func (v *Var) Shape() []int
 grad: func ActiveDropout(rng *rand.Rand) Option
+grad: func AllOnDevice() Option
 grad: func FixedParams() Option
 grad: func Hessian(f func(t *Tape, x *Var) *Var, x *tensor.Tensor) (*tensor.Tensor, error)
 grad: func Jacobian(f func(t *Tape, x *Var) *Var, x *tensor.Tensor) (*tensor.Tensor, error)
@@ -523,7 +524,7 @@ language: func Zephyr(messages []Message, answer bool) []Part
 language: type: AdaptConfig struct {; Rank int; Steps int; Layers []string; Recompute bool; Rand *rand.Rand; }
 language: type: Adaptation struct {; Net *nn.Network; // contains filtered or unexported fields; }
 language: type: Answer struct {; Text string; Tokens, Read int; Complete bool; }
-language: type: Config struct {; Bits int; Context int; Template Template; Tokenizer *data.Vocabulary; Workers int; }
+language: type: Config struct {; Bits int; Context int; Template Template; Tokenizer *data.Vocabulary; Workers int; Device grad.Device; }
 language: type: Handler struct {; // contains filtered or unexported fields; }
 language: type: Info struct {; Name string; Architecture string; Blocks int; Width int; Context int; Weights int; Bytes int; }
 language: type: Message struct {; Role string `json:"role"`; Text string `json:"content"`; }

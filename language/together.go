@@ -32,8 +32,8 @@ type waiter struct {
 	err    error
 }
 
-func newTogether(workers int) *together {
-	return &together{arrive: make(chan struct{}, 1), tape: grad.NewTape(grad.NoGrad(), grad.Workers(workers))}
+func newTogether(opts []grad.Option) *together {
+	return &together{arrive: make(chan struct{}, 1), tape: grad.NewTape(opts...)}
 }
 
 // join and leave count the sessions that write.

@@ -33,6 +33,11 @@ func On(d Device) Option {
 // predictions.
 func KeepParams() Option { return func(t *Tape) { t.keep = true } }
 
+// AllOnDevice tells a tape with a device to run there every operation that the device has,
+// however small. Values then rarely move, which pays off for networks with many small steps,
+// such as language models that write one token at a time.
+func AllOnDevice() Option { return func(t *Tape) { t.allOn = true } }
+
 // onDevice is the part of a tape that uses a device.
 type onDevice struct {
 	dev     device.Device
@@ -233,7 +238,7 @@ func (o *onDevice) takes(t *Tape, work int64, inputs ...*Var) bool {
 		}
 		there = there || v.place != nil && v.place.value.onCard && v.param == nil
 	}
-	return there || o.all || work >= o.dev.Worth()
+	return there || o.all || t.allOn || work >= o.dev.Worth()
 }
 
 // host wraps the gradient step of an operation on the CPU, which reads and

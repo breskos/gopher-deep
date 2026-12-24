@@ -57,6 +57,8 @@ func (p program) source(add bool, replace ...string) string {
 			of = "vec4<f32>"
 		case "i":
 			of = "i32"
+		case "u":
+			of = "u32"
 		}
 		fmt.Fprintf(&s, "@group(0) @binding(%d) var<storage, %s> %s: array<%s>;\n", i, access, name, of)
 	}

@@ -54,6 +54,10 @@ type Config struct {
 	// Workers is the number of goroutines that compute at the same time. Zero uses
 	// GOMAXPROCS.
 	Workers int
+	// Device writes on a graphics card, such as one of the module gpu: the weights move there
+	// once, and the keys and values of every conversation stay there. Adapting and learning
+	// from preferences stay on the processor. Nil writes on the processor.
+	Device grad.Device
 }
 
 // Model is a language model.

@@ -824,6 +824,12 @@ func (o *onDevice) rmsNorm(t *Tape, x, gain *Var, e float64) *Var {
 	if x == nil || gain == nil || len(x.shape) == 0 || !(e > 0) || gain.size() != x.Dim(-1) || !o.takes(t, 0, x, gain) {
 		return nil
 	}
+	if !needs(x) && !needs(gain) {
+		// For predictions, in one go.
+		y := o.result(t, x.shape, x, gain)
+		o.run(t, device.RMSNorm, memories{y.place.value.memory, o.value(t, x), o.value(t, gain)}, []int{x.size() / gain.size(), gain.size()}, float32(e))
+		return o.record(t, y, nil)
+	}
 	defer o.stay()()
 	shape := append([]int(nil), x.shape...)
 	x = t.Reshape(x, -1, gain.size())
