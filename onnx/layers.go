@@ -261,6 +261,8 @@ func (g *graph) layer(l layer, path string, x result) (result, error) {
 		return keep(g.concat(1, g.add("Mul", []string{source, g.scalar(0)}), y))
 	case "sequential":
 		return g.sequential(l.Layers, path, x)
+	case "recompute":
+		return g.sequential(l.Layers, path+"body.", x)
 	case "residual":
 		return g.residual(l, path, x)
 	case "skip":

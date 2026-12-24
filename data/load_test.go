@@ -256,6 +256,34 @@ func TestReconstruction(t *testing.T) {
 	}
 }
 
+func TestViews(t *testing.T) {
+	set, _ := Classification(ramp(t, 3, 2), []int{0, 1, 0})
+	v, err := Views(set, 3, rng(), Noise(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := v.Batch([]int{2, 0})
+	if err != nil || !slices.Equal(b.X.Shape(), []int{2, 3, 2}) || b.Classes != nil || v.Len() != 3 {
+		t.Fatalf("%v %v", b.X, err)
+	}
+	if x := b.X.Data(); slices.Equal(x[:2], x[2:4]) {
+		t.Error("both views are the same")
+	}
+	plain, _ := Views(set, 2, nil)
+	if b, err := plain.Batch([]int{1}); err != nil || !slices.Equal(b.X.Data(), []float32{2, 3, 2, 3}) {
+		t.Errorf("%v %v", b.X, err)
+	}
+	if _, err := plain.Batch([]int{9}); err == nil {
+		t.Error("unknown sample")
+	}
+	if _, err := Views(nil, 2, nil); err == nil {
+		t.Error("nil")
+	}
+	if _, err := Views(set, 1, nil); err == nil {
+		t.Error("one view")
+	}
+}
+
 func writeFile(t *testing.T, content string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "file.csv")

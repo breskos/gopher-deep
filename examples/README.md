@@ -30,6 +30,22 @@ Predicts a generated electricity demand three hours ahead with a GRU and draws t
 go run ./examples/forecast
 ```
 
+## Similar
+
+Learns to compare handwritten digits without a single label and finds the most similar ones. See [docs/similarity.md](../docs/similarity.md).
+
+```
+go run ./examples/similar
+```
+
+## Recommend
+
+Learns from purchases which products suit which customers, and checks the suggestions with later purchases. See [docs/similarity.md](../docs/similarity.md#recommendations).
+
+```
+go run ./examples/recommend
+```
+
 ## Words
 
 Learns to recognize spoken words and listens to a stream of them, step by step. Without arguments it uses artificial words; pass a folder with one subfolder of WAV files per word with `-data`. See [docs/signals.md](../docs/signals.md).

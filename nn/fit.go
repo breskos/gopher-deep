@@ -455,6 +455,7 @@ type trainer struct {
 	tape    *grad.Tape
 	skipped int         // consecutive unusable steps
 	steps   int         // steps so far, for WarmupSteps
+	calls   int         // of Trainer.Step
 	average [][]float32 // nil without FitConfig.Average
 	zeros   [][]int32   // places that KeepZeros protects, per parameter
 }
@@ -594,8 +595,14 @@ func (tr *trainer) step(ctx context.Context, next func() (data.Batch, error), sa
 		}
 		s.Loss += l.Item()
 	}
+	tr.apply(lr, s)
+	return nil
+}
+
+// apply changes the weights along the gradients, unless something is not finite.
+func (tr *trainer) apply(lr float64, s *StepStats) {
 	var norm float64
-	for _, p := range params {
+	for _, p := range tr.n.params {
 		if p.Grad != nil {
 			for _, g := range p.Grad.Data() {
 				norm += float64(g) * float64(g)
@@ -606,14 +613,13 @@ func (tr *trainer) step(ctx context.Context, next func() (data.Batch, error), sa
 	s.GradNorm, s.LearningRate = norm, lr
 	if !finite(s.Loss) || !finite(norm) {
 		s.Skipped = true
-		return nil
+		return
 	}
 	if tr.steps++; tr.steps < tr.cfg.WarmupSteps {
 		lr *= float64(tr.steps) / float64(tr.cfg.WarmupSteps)
 		s.LearningRate = lr
 	}
 	tr.update(lr, norm)
-	return nil
 }
 
 // update changes the weights by one step along the gradients.

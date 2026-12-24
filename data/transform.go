@@ -139,3 +139,55 @@ func InMemory(set Dataset) (Dataset, error) {
 	}
 	return Classification(b.X, b.Classes)
 }
+
+type views struct {
+	Dataset
+	n   int
+	rng *rand.Rand
+	f   []Transform
+}
+
+// Views returns a data set for learning without labels: every sample is read
+// once and changed n times at random, so the input becomes [n, ...]. A network
+// that starts with nn.Twins learns with nn.Contrastive to recognize what the
+// variants have in common. Use strong changes, for example Crop, Color and Cut
+// for photos. The classes and targets of set are left out. A nil rng uses a
+// randomly seeded source.
+func Views(set Dataset, n int, rng *rand.Rand, transforms ...Transform) (Dataset, error) {
+	if set == nil {
+		return nil, errNoSet
+	}
+	if n < 2 {
+		return nil, fmt.Errorf("%w: at least two views are needed, got %d", ErrData, n)
+	}
+	if rng == nil {
+		rng = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	}
+	return &views{Dataset: set, n: n, rng: rng, f: transforms}, nil
+}
+
+func (v *views) Batch(indices []int) (Batch, error) {
+	b, err := v.Dataset.Batch(indices)
+	if err != nil {
+		return b, err
+	}
+	shape := b.X.Shape()
+	x, err := tensor.New(append([]int{shape[0] * v.n}, shape[1:]...)...)
+	if err != nil {
+		return Batch{}, fmt.Errorf("data: batch: %w", err)
+	}
+	size := b.X.Len() / shape[0]
+	for i := range x.Dim(0) {
+		row, err := x.Row(i)
+		if err != nil {
+			return Batch{}, err
+		}
+		from := i / v.n * size
+		copy(row.Data(), b.X.Data()[from:from+size])
+		for _, f := range v.f {
+			f(v.rng, row)
+		}
+	}
+	x, err = x.Reshape(append([]int{shape[0], v.n}, shape[1:]...)...)
+	return Batch{X: x}, err
+}

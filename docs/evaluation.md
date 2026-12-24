@@ -142,3 +142,33 @@ for _, s := range e.Suspects(50) {
 ```
 
 It lists samples for which the network is as sure of another label as it usually is for real samples of that label. Check them by hand. `data.Analyze` finds equal samples with different labels without any network, see [data](data.md#look-at-the-data-first).
+
+## Ranges
+
+A single number hides how sure a forecast is. There are two ways to a range.
+
+**A network for ranges.** It returns one value per level and learns with `nn.Quantiles`. The ranges are wide where the data varies much and narrow where it does not:
+
+```go
+net, err := nn.New(nn.Config{Input: []int{24, 4}, Layers: models.GRU(3, 32)}) // three levels
+history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{Loss: nn.Quantiles(0.1, 0.5, 0.9)})
+
+out, want, err := nn.Outputs(ctx, net, test)
+e, err := evaluation.NewIntervals(out, want.Y, 0.1, 0.5, 0.9)
+err = e.WriteSummary(os.Stdout) // promised and real shares
+```
+
+`Coverage` should be close to `Expected`, here 0.8. If it is lower, the network promises too much. Among honest networks, the one with the smallest `Width` is the best.
+
+**Any network for values.** Its errors on samples that it has not seen show how large a range must be:
+
+```go
+e, err := evaluation.Regress(ctx, net, calibration)
+margin := e.Margin(0.9) // 90 % of new targets lie within prediction ± margin
+```
+
+This holds for every network and every kind of error, as long as the new samples are like those of the calibration. The range has the same width everywhere.
+
+## Areas in images
+
+For networks that assign a class to every pixel, `IoU` tells how well the predicted and the real area of a label overlap, and `MeanIoU` is the mean over all labels. Unlike the accuracy, it is not high just because most pixels are background. As metric for `Fit`, use `evaluation.MeanIoU`.

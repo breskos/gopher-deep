@@ -83,6 +83,11 @@ A finished training is not repeated. To train longer, increase `Epochs`; to star
 | `BinaryCrossEntropy` | [Several labels](evaluation.md#several-labels-per-sample) per sample |
 | `MeanSquaredError` | Values; the default for data without classes |
 | `MeanAbsoluteError`, `Huber(delta)` | Values with outliers in the targets |
+| `Quantiles(0.1, 0.5, 0.9)` | A range instead of a single value, see [ranges](evaluation.md#ranges) |
+| `Gaussian` | A value and how sure it is |
+| `Focal(2)` | One class is much more frequent than the others, as in pictures with much background |
+| `Combine(CrossEntropy, Dice)` | A class for every pixel, with small areas that matter |
+| `Contrastive`, `Triplet`, `MatchPairs` | Similarity instead of classes, see [similarity](similarity.md) |
 
 ## Result
 
@@ -151,3 +156,22 @@ If the training loss falls while the validation loss rises, the network learns t
 ## Why float32
 
 All values are float32: half the memory of float64 and the common format of pretrained weights. Long sums, such as losses, are added up in float64. A quality test trains the same small network in both precisions with five seeds; the mean accuracy was 98.86 % in float32 and 98.87 % in float64.
+
+## Step by step
+
+`Fit` covers most cases. If the data depends on what the network does, or if two networks learn from each other, use a `Trainer`. It has the same optimizers and settings, but you write the loop:
+
+```go
+tr, err := nn.NewTrainer(net, nn.FitConfig{LearningRate: 0.001, ClipNorm: 1})
+for range 1000 {
+	stats, err := tr.Step(func(t *grad.Tape) *grad.Var {
+		return t.MSE(tr.Forward(t, t.Const(x)), t.Const(want))
+	})
+}
+```
+
+`Step` changes only the network of its trainer. Other networks that take part in the loss stay as they are. With `Average`, `SwapAverage` exchanges the weights and their running average.
+
+## Little memory
+
+Training keeps the results of all layers for the way back. If large batches of a deep network do not fit into memory, wrap its blocks in `nn.Recompute(layers...)`: their results are computed again when they are needed. That costs about a third more time and changes nothing else. `Accumulate` is the other way: several small batches count as a large one.

@@ -139,6 +139,10 @@ type Tape struct {
 	member     int
 	own        map[*Param]*ownGrad
 	owned      []*Param // the keys of own in this pass
+
+	// See Recompute.
+	inner, outer *Tape
+	again        bool // values are computed a second time
 }
 
 // Option configures a tape.
@@ -343,8 +347,12 @@ func (t *Tape) Param(p *Param) *Var {
 	if err := p.ensureGrad(); err != nil {
 		return t.fail("Param", ErrValue, "%v", err)
 	}
+	root := t
+	for root.outer != nil {
+		root = root.outer
+	}
 	if t.member > 0 {
-		v.grad = t.ownGrad(p)
+		v.grad = root.ownGrad(p)
 	} else {
 		v.grad = p.Grad.Data()
 	}
@@ -370,5 +378,5 @@ func (t *Tape) Backward(loss *Var) error {
 	for i := len(t.back) - 1; i >= 0; i-- {
 		t.back[i]()
 	}
-	return nil
+	return t.err
 }

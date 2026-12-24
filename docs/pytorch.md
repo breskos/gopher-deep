@@ -17,10 +17,12 @@ gopher-deep computes the same as PyTorch, up to the rounding of float32. Weights
 | `nn.GRU(in, hidden, batch_first=True, bidirectional=True)` | `nn.GRU(hidden, nn.Bidirectional())` |
 | `F.cross_entropy(weight=w, label_smoothing=s)` | `nn.CrossEntropyWith(nn.CrossEntropyConfig{Weights: w, Smoothing: s})` |
 | `F.binary_cross_entropy_with_logits` | `nn.BinaryCrossEntropy` |
+| `nn.TripletMarginLoss`, contrastive losses | `nn.Triplet`, `nn.Contrastive`, `nn.MatchPairs`, see [similarity](similarity.md) |
+| `torch.utils.checkpoint` | `nn.Recompute(layers...)` |
 | `optim.swa_utils.AveragedModel` | `FitConfig.Average` |
 | `nn.TransformerEncoderLayer(..., norm_first=True)` | `models.TransformerBlock(width, heads, dropout)` |
 | `forward` of an `nn.Module` | `Forward` of a [layer](layers.md) |
-| `DataLoader`, training loop | `nn.Fit` with a `data.Dataset` |
+| `DataLoader`, training loop | `nn.Fit` with a `data.Dataset`, or an `nn.Trainer` for loops of your own |
 | `loss.backward()`, `optimizer.zero_grad()` | `tape.Backward(loss)`, `param.ZeroGrad()` |
 | `model.eval()`, `torch.no_grad()` | nothing to do for `Predict`; otherwise a tape with `grad.NoGrad()` |
 | `requires_grad_(False)` | `net.Freeze(names...)` |

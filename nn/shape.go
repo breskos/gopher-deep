@@ -260,13 +260,23 @@ type inputs struct {
 func Inputs(in ...Input) Layer { return &inputs{inputs: slices.Clone(in)} }
 
 func (l *inputs) Build(b *Builder, in []int) ([]int, error) {
+	out, err := l.build(b, in)
+	width := 0
+	for _, n := range out {
+		width += n
+	}
+	return []int{width}, err
+}
+
+// build returns the number of values of every input after its layers.
+func (l *inputs) build(b *Builder, in []int) (widths []int, err error) {
 	if l.sizes != nil {
 		return nil, ErrBuilt
 	}
 	if len(l.inputs) == 0 {
 		return nil, errors.New("no inputs")
 	}
-	total, width := 0, 0
+	total := 0
 	for i, p := range l.inputs {
 		n, err := tensor.Size(p.Shape)
 		if err != nil || len(p.Shape) == 0 {
@@ -284,12 +294,12 @@ func (l *inputs) Build(b *Builder, in []int) ([]int, error) {
 			return nil, fmt.Errorf("input %d: the layers return %v, not one row; add Flatten", i, out)
 		}
 		l.bodies, l.sizes = append(l.bodies, body), append(l.sizes, n)
-		total, width = total+n, width+out[0]
+		total, widths = total+n, append(widths, out[0])
 	}
 	if len(in) != 1 || in[0] != total {
 		return nil, fmt.Errorf("the inputs need one row of %d values, got %v", total, in)
 	}
-	return []int{width}, nil
+	return widths, nil
 }
 
 func (l *inputs) Forward(t *grad.Tape, x *grad.Var) *grad.Var {

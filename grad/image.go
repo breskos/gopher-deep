@@ -212,15 +212,15 @@ func (t *Tape) BatchNorm(x, gain, shift *Var, mean, variance *Param, momentum fl
 	n := x.shape[0]
 	size := len(x.data) / (n * c)
 	count := n * size // values per channel, in all parts of a Split
-	if t.team != nil {
-		count = t.team.samples * size
-	}
-	batch := t.Training() && count > 1 && !mean.Frozen
+	batch := t.Training() && (count > 1 || t.team != nil) && !mean.Frozen
 	mu, va := mean.Value.Data(), variance.Value.Data()
 	if batch {
 		m, v := t.newVar(mean.Value.Shape()), t.newVar(mean.Value.Shape())
 		m.data, v.data, m.owned, v.owned = t.buffer(c), t.buffer(c), true, true
-		average := func() {
+		average := func(count int) {
+			if t.again {
+				return // the first time has moved them
+			}
 			// One bad batch must not spoil the averages for good.
 			if s := kernels.Sum(m.data) + kernels.Sum(v.data); s-s == 0 {
 				// The averages estimate the variance of all data, not only of this
@@ -234,15 +234,17 @@ func (t *Tape) BatchNorm(x, gain, shift *Var, mean, variance *Param, momentum fl
 		}
 		if t.team == nil {
 			kernels.Moments(m.data, v.data, x.data, n, c, size)
-			average()
+			average(count)
 		} else {
 			// Every part has its own mean, sum of squared differences and count.
 			own := make([]float64, 2*c+1)
+			at := 2 * c
 			kernels.PartMoments(own, x.data, n, c, size)
 			ok := t.team.meet(t.member, own, func(all [][]float64) {
-				kernels.JoinMoments(m.data, v.data, all)
-				average()
+				total := kernels.JoinMoments(m.data, v.data, all)
+				average(int(total))
 				for _, o := range all {
+					o[at] = total
 					for i := range c {
 						o[i], o[c+i] = float64(m.data[i]), float64(v.data[i])
 					}
@@ -251,6 +253,7 @@ func (t *Tape) BatchNorm(x, gain, shift *Var, mean, variance *Param, momentum fl
 			if !ok {
 				return t.Fail(errAlone)
 			}
+			count = int(own[at])
 			for i := range c {
 				m.data[i], v.data[i] = float32(own[i]), float32(own[c+i])
 			}

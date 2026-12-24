@@ -17,6 +17,7 @@ var (
 	BalancedAccuracy = classes("balanced accuracy", (*Classification).BalancedAccuracy)
 	MacroF1          = classes("macro f1", (*Classification).MacroF1)
 	MacroAUC         = classes("macro auc", (*Classification).MacroAUC)
+	MeanIoU          = classes("mean iou", (*Classification).MeanIoU)
 
 	MAE  = values("mae", false, (*Regression).MAE)
 	RMSE = values("rmse", false, (*Regression).RMSE)

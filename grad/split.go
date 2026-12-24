@@ -79,7 +79,7 @@ func (s *split) prepare(t *Tape, x *Var, parts int) {
 	}
 	parts = len(s.from) - 1
 	s.outs = append(s.outs[:0], make([]*Var, parts)...)
-	s.start(parts, int(t.run), n)
+	s.start(parts, int(t.run))
 	s.seeds = sync.Once{}
 	for i := range parts {
 		c := s.tapes[i]
@@ -161,7 +161,7 @@ func (s *split) join(t *Tape) *Var {
 	}
 	y.grad = t.buffer(n * size)
 	return t.record(y, func() {
-		s.start(parts, int(t.run), n)
+		s.start(parts, int(t.run))
 		s.run(func(i int) {
 			if g := s.outs[i].grad; g != nil {
 				kernels.Axpy(1, y.grad[s.from[i]*size:s.from[i+1]*size], g)
@@ -251,7 +251,6 @@ var errAlone = errors.New("grad: Split: the parts did not run the same operation
 // team lets the parts of a Split run at the same time and meet where an
 // operation needs all samples.
 type team struct {
-	samples int // of all parts together
 	members int
 	slots   chan struct{} // one entry per running goroutine; nil if all may run
 
@@ -266,8 +265,8 @@ type team struct {
 	grads   sync.Mutex // protects the creation of Param.Grad
 }
 
-func (m *team) start(members, workers, samples int) {
-	m.members, m.samples = members, samples
+func (m *team) start(members, workers int) {
+	m.members = members
 	m.ended, m.waiting, m.broken, m.panics = 0, 0, false, nil
 	m.values = append(m.values[:0], make([][]float64, members)...)
 	m.wake = sync.NewCond(&m.mu)

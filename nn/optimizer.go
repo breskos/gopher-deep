@@ -206,3 +206,67 @@ func (a *adagrad) Step(key int, params, grads []float32, lr float64) {
 		params[i] -= float32(lr) * g / (float32(math.Sqrt(float64(v[i]))) + 1e-10)
 	}
 }
+
+type lion struct {
+	slots
+	beta1, beta2 float32
+}
+
+// Lion returns an optimizer that looks only at the direction of the averaged
+// gradients, so every value changes by the learning rate. It needs half the
+// memory of Adam and learning rates three to ten times smaller, with a larger
+// WeightDecay. Common values are 0.9 and 0.99.
+func Lion(beta1, beta2 float64) Optimizer {
+	return &lion{newSlots("mean"), float32(beta1), float32(beta2)}
+}
+
+func (l *lion) Step(key int, params, grads []float32, lr float64) {
+	m, rate := l.get("mean", key, len(params))[:len(grads)], float32(lr)
+	params = params[:len(grads)]
+	for i, g := range grads {
+		switch s := l.beta1*m[i] + (1-l.beta1)*g; {
+		case s > 0:
+			params[i] -= rate
+		case s < 0:
+			params[i] += rate
+		}
+		m[i] = l.beta2*m[i] + (1-l.beta2)*g
+	}
+}
+
+type lamb struct {
+	slots
+	beta1, beta2, eps float64
+	step              []float32
+}
+
+// LAMB returns a variant of Adam for very large batches: the step of every
+// parameter is as large as the learning rate times the size of its weights.
+// Learning rates around 0.005 to 0.02 work well.
+func LAMB() Optimizer {
+	return &lamb{slots: newSlots("mean", "square", "steps"), beta1: 0.9, beta2: 0.999, eps: 1e-6}
+}
+
+func (l *lamb) Step(key int, params, grads []float32, lr float64) {
+	steps := l.get("steps", key, 1)
+	steps[0]++
+	c1, c2 := 1/(1-math.Pow(l.beta1, float64(steps[0]))), 1/(1-math.Pow(l.beta2, float64(steps[0])))
+	m, v := l.get("mean", key, len(params)), l.get("square", key, len(params))
+	b1, b2 := float32(l.beta1), float32(l.beta2)
+	l.step = append(l.step[:0], make([]float32, len(params))...)
+	var size, change float64
+	for i, g := range grads {
+		m[i] = b1*m[i] + (1-b1)*g
+		v[i] = b2*v[i] + (1-b2)*g*g
+		s := float64(m[i]) * c1 / (math.Sqrt(float64(v[i])*c2) + l.eps)
+		l.step[i] = float32(s)
+		size, change = size+float64(params[i])*float64(params[i]), change+s*s
+	}
+	rate := lr
+	if size > 0 && change > 0 { // new biases are zero and take plain steps
+		rate *= math.Sqrt(size / change)
+	}
+	for i, s := range l.step {
+		params[i] -= float32(rate) * s
+	}
+}

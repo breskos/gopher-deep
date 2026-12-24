@@ -1,8 +1,8 @@
 # Roadmap
 
-> **Train and fine-tune small deep learning models in pure Go — no cgo, no GPU, embeddable in any Go service.**
+> **Deep learning in pure Go — no cgo, no dependencies, embeddable in any Go service.**
 
-gopher-deep focuses on networks that train on an ordinary CPU in seconds to hours: small CNNs, recurrent networks and small transformers, and on everything a Go service needs around them. Every feature is judged against that focus.
+gopher-deep covers all disciplines of deep learning with networks that an ordinary computer can train in seconds to hours, and everything a Go service needs around them. A discipline counts as covered when it has a guide, an example, and a test that compares it with a simple method.
 
 ## What there is
 
@@ -19,24 +19,33 @@ gopher-deep focuses on networks that train on an ordinary CPU in seconds to hour
 | Operation | HTTP server, model versions, replacing and trying models, corrections | 0.12, 1.2 |
 | Models from elsewhere | Reading and writing ONNX, `nn.Graph` for any connections | 0.12, 1.3 |
 | Signals and streams | One step at a time, sound, unusual values | 1.4 |
+| Similarity | Search, recommendations, learning without labels, ranges instead of single values | 1.6 |
 | Many cores | Batches divided into parts, for training and predictions | 1.5 |
 
-The [changelog](CHANGELOG.md) has the details of every step. 1.5.0 is the first published version.
+The [changelog](CHANGELOG.md) has the details of every step. Nothing is published yet.
 
 ## Next
 
-First, what is written but not yet measured everywhere; [open checks](CHECKS.md) tells how you can help:
+New disciplines first, because they help most, then more speed and size:
+
+| Version | Contents |
+| --- | --- |
+| 1.7 See | Finding objects in images, vision transformers, images and texts together |
+| 1.8 Hear | Whole sentences of speech |
+| 1.9 Create | Variational autoencoders, two networks against each other, diffusion |
+| 1.10 Graphs and rewards | Networks for graphs, learning by reward, volumes and videos |
+| 1.11 Faster predictions | Computing with int8, AVX-512 |
+| 1.12 Ready-made models | Loading by name with a checksum, more ONNX operators |
+| 1.13 Graphics cards | As a separate module, so this one stays without dependencies. A prototype decides |
+| 1.14 Small language models | Running and adapting models with up to a few billion weights |
+| 1.15 Several computers | Training that is divided among them |
+
+Some things are written but not yet measured everywhere; [open checks](CHECKS.md) tells how you can help:
 
 - the speed on real Intel and AMD processors
 - time and memory on small devices such as a Raspberry Pi
 - ResNet-34, ResNet-50 and MobileNet with their published weights
 - spoken words of real people
-
-Then, if somebody needs it:
-
-- kernels for AVX-512
-- computing with int8. A first prototype was slower than float32, see [small devices](docs/small-devices.md#small-files)
-- more ONNX operators that fit the existing layers
 
 Is something missing for your task? Open an [issue](https://github.com/breskos/gopher-deep/issues) and describe the task, not only the feature.
 
@@ -65,7 +74,6 @@ Is something missing for your task? Open an [issue](https://github.com/breskos/g
 
 ## Not planned
 
-- **GPU and other accelerators.** Possible without cgo by now, but with large dependencies.
-- **Large language models.** Training is out of reach for a CPU.
+- **Training large language models from scratch.** That needs far more than one computer.
 - **Tabular data and online learning.** See [gopher-learn](https://github.com/breskos/gopher-learn).
 - **A complete ONNX runtime.** The operator set is far larger than the scope of this library. `onnx` reads only the part that fits its layers.

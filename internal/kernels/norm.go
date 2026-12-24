@@ -38,10 +38,10 @@ func PartMoments[T Float](own []float64, x []T, n, c, size int) {
 	own[2*c] = float64(n * size)
 }
 
-// JoinMoments computes mean and variance of a batch from its parts.
-func JoinMoments[T Float](mean, variance []T, parts [][]float64) {
+// JoinMoments computes mean and variance of a batch from its parts and returns
+// the number of values per channel.
+func JoinMoments[T Float](mean, variance []T, parts [][]float64) (count float64) {
 	c := len(mean)
-	var count float64
 	for _, p := range parts {
 		count += p[2*c]
 	}
@@ -56,6 +56,7 @@ func JoinMoments[T Float](mean, variance []T, parts [][]float64) {
 		}
 		mean[ch], variance[ch] = T(m), T(q/count)
 	}
+	return count
 }
 
 // BatchNorm computes y = (x - mean) / sqrt(variance) · gain + shift for every

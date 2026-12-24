@@ -238,6 +238,42 @@ func (e *Classification) BalancedAccuracy() float64 {
 	return e.mean(func(c int) float64 { return e.Recall(e.Labels[c]) })
 }
 
+// IoU returns how well the predicted area of a label and the real one overlap,
+// for networks that assign a class to every pixel: the pixels that both share,
+// divided by those that at least one of them covers. 1 is perfect. It is NaN if
+// the label occurs in neither.
+func (e *Classification) IoU(label string) float64 {
+	c := e.class(label)
+	if c < 0 {
+		return math.NaN()
+	}
+	return e.iou(c)
+}
+
+func (e *Classification) iou(c int) float64 {
+	either := -e.Confusion[c][c]
+	for i := range e.Labels {
+		either += e.Confusion[c][i] + e.Confusion[i][c]
+	}
+	if either == 0 {
+		return math.NaN()
+	}
+	return float64(e.Confusion[c][c]) / float64(either)
+}
+
+// MeanIoU returns the mean of IoU over all labels that occur, the usual measure
+// for the segmentation of images.
+func (e *Classification) MeanIoU() float64 {
+	var sum float64
+	n := 0
+	for c := range e.Labels {
+		if v := e.iou(c); !math.IsNaN(v) {
+			sum, n = sum+v, n+1
+		}
+	}
+	return sum / float64(n)
+}
+
 // AUC returns the area under the ROC curve of a label against all others: the
 // probability that a sample of the label gets a higher score than another one.
 // 0.5 is guessing, 1 is perfect.

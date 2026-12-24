@@ -86,7 +86,7 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 	out := make([]Layer, len(specs))
 	for i, s := range specs {
 		var inner []Layer
-		if s.Type != "inputs" {
+		if s.Type != "inputs" && s.Type != "towers" {
 			var err error
 			if inner, err = layersFrom(s.Layers, depth+1); err != nil {
 				return nil, err
@@ -181,7 +181,7 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 			out[i] = Parallel(inner...)
 		case "skip":
 			out[i] = Skip(inner...)
-		case "inputs":
+		case "inputs", "towers":
 			inputs := make([]Input, len(s.Layers))
 			for k, l := range s.Layers {
 				if l.Type != "input" {
@@ -193,7 +193,19 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 				}
 				inputs[k] = Input{Shape: l.Shape, Layers: layers}
 			}
-			out[i] = Inputs(inputs...)
+			if s.Type == "towers" {
+				out[i] = Towers(inputs...)
+			} else {
+				out[i] = Inputs(inputs...)
+			}
+		case "twins":
+			out[i] = Twins(inner...)
+		case "recompute":
+			out[i] = Recompute(inner...)
+		case "unitlength":
+			out[i] = UnitLength()
+		case "dot":
+			out[i] = Dot()
 		case "graph":
 			g, err := graphFrom(s.Nodes, inner)
 			if err != nil {

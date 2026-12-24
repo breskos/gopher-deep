@@ -17,6 +17,7 @@ tensor: var: ErrShape = errors.New("tensor: invalid shape")
 grad: func (p *Param) ZeroGrad()
 grad: func (t *Tape) Abs(x *Var) *Var
 grad: func (t *Tape) Add(a, b *Var) *Var
+grad: func (t *Tape) AddScalar(x *Var, c float64) *Var
 grad: func (t *Tape) Attention(q, k, v *Var, heads int, causal bool) *Var
 grad: func (t *Tape) AttentionWith(q, k, v *Var, cfg AttentionConfig) *Var
 grad: func (t *Tape) AvgPool2D(x *Var, size, stride, pad int) *Var
@@ -63,7 +64,9 @@ grad: func (t *Tape) Padding() []bool
 grad: func (t *Tape) Param(p *Param) *Var
 grad: func (t *Tape) Permute(x *Var, order ...int) *Var
 grad: func (t *Tape) Pow(x *Var, exponent float64) *Var
+grad: func (t *Tape) Quantiles(x, want *Var, levels ...float64) *Var
 grad: func (t *Tape) ReLU(x *Var) *Var
+grad: func (t *Tape) Recompute(x *Var, f func(t *Tape, x *Var) *Var) *Var
 grad: func (t *Tape) Reset()
 grad: func (t *Tape) Reshape(x *Var, shape ...int) *Var
 grad: func (t *Tape) ReverseSteps(x *Var) *Var
@@ -174,6 +177,7 @@ data: func SampleClasses(set Dataset) ([]int, error)
 data: func Shift(n int) Transform
 data: func Split(set Dataset, ratio float64, rng *rand.Rand) (first, second Dataset, err error)
 data: func Subset(set Dataset, indices []int) (Dataset, error)
+data: func Views(set Dataset, n int, rng *rand.Rand, transforms ...Transform) (Dataset, error)
 data: func Windows(series *tensor.Tensor, steps, ahead int, columns ...int) (Dataset, error)
 data: type: Analysis struct {; Samples int; Shape []int; Columns []Column; Classes []int; Duplicates [][]int; Conflicts [][]int; Outliers []int; }
 data: type: Batch struct {; X *tensor.Tensor; Classes []int; Y *tensor.Tensor; }
@@ -217,6 +221,7 @@ nn: func (n *Network) Scores(x *tensor.Tensor) (map[string]float32, error)
 nn: func (n *Network) SetTemperature(t float64) error
 nn: func (n *Network) String() string
 nn: func (n *Network) Temperature() float64
+nn: func (n *Network) Tower(i int) (*Network, error)
 nn: func (n *Network) Trace(t *grad.Tape, x *grad.Var, visit func(layer int, y *grad.Var)) *grad.Var
 nn: func (n *Network) Unfreeze(names ...string) error
 nn: func (n *Network) WriteSummary(w io.Writer) error
@@ -226,6 +231,10 @@ nn: func (p *Predictor) Scores(x *tensor.Tensor) (map[string]float32, error)
 nn: func (s *Stepper) Len() int
 nn: func (s *Stepper) Reset()
 nn: func (s *Stepper) Step(values ...float32) ([]float32, error)
+nn: func (t *Trainer) Forward(tape *grad.Tape, x *grad.Var) *grad.Var
+nn: func (t *Trainer) SetLearningRate(rate float64) error
+nn: func (t *Trainer) Step(loss func(t *grad.Tape) *grad.Var) (StepStats, error)
+nn: func (t *Trainer) SwapAverage()
 nn: func Adagrad() Optimizer
 nn: func Adam(beta1, beta2, eps float64) Optimizer
 nn: func ArgMax(x []float32) int
@@ -236,6 +245,8 @@ nn: func Bidirectional() RecurrentOption
 nn: func BinaryCrossEntropy(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var
 nn: func Causal() AttentionOption
 nn: func ChannelsLast() Layer
+nn: func Combine(losses ...Loss) Loss
+nn: func Contrastive(temperature float64) Loss
 nn: func Conv(filters, size int, opts ...ConvOption) Layer
 nn: func Conv1D(filters, size int, opts ...ConvOption) Layer
 nn: func ConvTranspose(filters, size int, opts ...ConvOption) Layer
@@ -245,8 +256,10 @@ nn: func CrossEntropy(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var
 nn: func CrossEntropyWith(cfg CrossEntropyConfig) Loss
 nn: func DefaultAdam() Optimizer
 nn: func Dense(outputs int) Layer
+nn: func Dice(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var
 nn: func Dilation(n int) ConvOption
 nn: func Distill(teacher *Network, temperature, share float64) Loss
+nn: func Dot() Layer
 nn: func Dropout(rate float64) Layer
 nn: func Embedding(entries, size int, opts ...EmbeddingOption) Layer
 nn: func Epsilon(e float64) NormOption
@@ -254,8 +267,10 @@ nn: func Evaluate(ctx context.Context, n *Network, set data.Dataset) (Evaluation
 nn: func FindLearningRate(ctx context.Context, n *Network, train data.Dataset, steps int, cfg FitConfig) (*RateSearch, error)
 nn: func Fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig) (*History, error)
 nn: func Flatten() Layer
+nn: func Focal(gamma float64) Loss
 nn: func GELU() Layer
 nn: func GRU(hidden int, opts ...RecurrentOption) Layer
+nn: func Gaussian(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var
 nn: func GlobalAvgPool() Layer
 nn: func Graph(nodes ...Node) Layer
 nn: func GroupNorm(groups int) Layer
@@ -264,11 +279,14 @@ nn: func Heads(heads ...Head) Loss
 nn: func Huber(delta float64) Loss
 nn: func IgnorePadding() AttentionOption
 nn: func Inputs(in ...Input) Layer
+nn: func LAMB() Optimizer
 nn: func LSTM(hidden int, opts ...RecurrentOption) Layer
 nn: func LastStep() Layer
 nn: func LayerNorm(opts ...NormOption) Layer
 nn: func LeakyReLU(slope float64) Layer
+nn: func Lion(beta1, beta2 float64) Optimizer
 nn: func MarkPadding(pad int) EmbeddingOption
+nn: func MatchPairs(temperature float64) Loss
 nn: func MaxPool(size int, opts ...ConvOption) Layer
 nn: func MaxSteps() Layer
 nn: func MeanAbsoluteError(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var
@@ -278,6 +296,7 @@ nn: func MeanTokens() Layer
 nn: func Momentum(beta float64) Optimizer
 nn: func Nesterov(beta float64) Optimizer
 nn: func New(cfg Config) (*Network, error)
+nn: func NewTrainer(n *Network, cfg FitConfig) (*Trainer, error)
 nn: func NoBias() ConvOption
 nn: func Normalize(mean, deviation []float32) Layer
 nn: func OneCycle(epochs int) Schedule
@@ -287,9 +306,11 @@ nn: func Parallel(branches ...Layer) Layer
 nn: func Part(from, to int, layers ...Layer) Layer
 nn: func PastOnly() ConvOption
 nn: func Positions() Layer
+nn: func Quantiles(levels ...float64) Loss
 nn: func RMSprop(decay float64) Optimizer
 nn: func ReLU() Layer
 nn: func ReLU6() Layer
+nn: func Recompute(layers ...Layer) Layer
 nn: func Reshape(shape ...int) Layer
 nn: func Residual(layers ...Layer) Layer
 nn: func Restore(data []byte, source Source) (*Network, error)
@@ -303,6 +324,10 @@ nn: func StepDecay(every int, factor float64) Schedule
 nn: func Steps(from, to int) Layer
 nn: func Stride(n int) ConvOption
 nn: func Tanh() Layer
+nn: func Towers(in ...Input) Layer
+nn: func Triplet(margin float64) Loss
+nn: func Twins(layers ...Layer) Layer
+nn: func UnitLength() Layer
 nn: func Upsample(factor int) Layer
 nn: type: AttentionOption func(*attention)
 nn: type: Builder struct {; // contains filtered or unexported fields; }
@@ -334,6 +359,7 @@ nn: type: StatefulOptimizer interface {; Optimizer; State() map[string][]float32
 nn: type: StepStats struct {; Epoch, Step, Steps int; Loss float64; GradNorm float64; LearningRate float64; Skipped bool; }
 nn: type: Stepper struct {; // contains filtered or unexported fields; }
 nn: type: StopReason string
+nn: type: Trainer struct {; // contains filtered or unexported fields; }
 nn: type: TrainingState struct {; Values map[string][]float32; Info []byte; }
 nn: var: ErrBuilt = errors.New("nn: layer is already part of a network")
 nn: var: ErrCustomLayer = errors.New("nn: custom layers have no saved architecture")
@@ -356,6 +382,7 @@ models: func LanguageModel(entries int, cfg TransformerConfig) []nn.Layer
 models: func MaskedLanguageModel(entries int, cfg TransformerConfig) []nn.Layer
 models: func MobileNet(classes int) []nn.Layer
 models: func MobileNetNames(head bool) func(param string) string
+models: func Recommender(users, items, size int) []nn.Layer
 models: func ResNet(classes, blocks, width int) []nn.Layer
 models: func ResNet18(classes int) []nn.Layer
 models: func ResNet18Names(head bool) func(param string) string
@@ -368,6 +395,7 @@ models: func TextCNN(entries, classes int) []nn.Layer
 models: func TextTransformer(entries, classes int, cfg TransformerConfig) []nn.Layer
 models: func TransformerBlock(width, heads int, dropout float64, opts ...nn.AttentionOption) nn.Layer
 models: func Translate(net *nn.Network, source []int, start, end int) ([]int, error)
+models: func TranslateBeam(net *nn.Network, source []int, start, end, beams int) ([]int, error)
 models: func Translator(entries, source, target int, cfg TransformerConfig) []nn.Layer
 models: func UNet(classes, width, levels int) []nn.Layer
 models: type: GenerateConfig struct {; Tokens int; Temperature float64; TopK int; TopP float64; Stop []int; Never []int; Rand *rand.Rand; OnToken func(token int) bool; }
@@ -405,9 +433,11 @@ evaluation: func (e *Classification) BalancedAccuracy() float64
 evaluation: func (e *Classification) BestThreshold(label string, falseAlarm, miss float64) (threshold, cost float64, err error)
 evaluation: func (e *Classification) Calibration(bins int) (table []CalibrationBin, gap float64)
 evaluation: func (e *Classification) F1(label string) float64
+evaluation: func (e *Classification) IoU(label string) float64
 evaluation: func (e *Classification) LogLoss() float64
 evaluation: func (e *Classification) MacroAUC() float64
 evaluation: func (e *Classification) MacroF1() float64
+evaluation: func (e *Classification) MeanIoU() float64
 evaluation: func (e *Classification) Mistakes(n int) []Mistake
 evaluation: func (e *Classification) Precision(label string) float64
 evaluation: func (e *Classification) Recall(label string) float64
@@ -417,6 +447,12 @@ evaluation: func (e *Classification) TopK(k int) float64
 evaluation: func (e *Classification) Worst(n int) []Prediction
 evaluation: func (e *Classification) WriteConfusionMatrix(w io.Writer) error
 evaluation: func (e *Classification) WriteSummary(w io.Writer) error
+evaluation: func (e *Intervals) Below(level int) float64
+evaluation: func (e *Intervals) Coverage() float64
+evaluation: func (e *Intervals) Expected() float64
+evaluation: func (e *Intervals) Loss() float64
+evaluation: func (e *Intervals) Width() float64
+evaluation: func (e *Intervals) WriteSummary(w io.Writer) error
 evaluation: func (e *MultiLabel) AUC(label string) float64
 evaluation: func (e *MultiLabel) ExactMatch() float64
 evaluation: func (e *MultiLabel) F1(label string) float64
@@ -425,8 +461,14 @@ evaluation: func (e *MultiLabel) MicroF1() float64
 evaluation: func (e *MultiLabel) Precision(label string) float64
 evaluation: func (e *MultiLabel) Recall(label string) float64
 evaluation: func (e *MultiLabel) WriteSummary(w io.Writer) error
+evaluation: func (e *Ranking) HitRate(k int) float64
+evaluation: func (e *Ranking) MRR() float64
+evaluation: func (e *Ranking) NDCG(k int) float64
+evaluation: func (e *Ranking) Recall(k int) float64
+evaluation: func (e *Ranking) WriteSummary(w io.Writer) error
 evaluation: func (e *Regression) Bias() float64
 evaluation: func (e *Regression) MAE() float64
+evaluation: func (e *Regression) Margin(share float64) float64
 evaluation: func (e *Regression) R2() float64
 evaluation: func (e *Regression) RMSE() float64
 evaluation: func (e *Regression) Worst(n int) []ValueError
@@ -434,8 +476,12 @@ evaluation: func (e *Regression) WriteSummary(w io.Writer) error
 evaluation: func Classify(ctx context.Context, n *nn.Network, set data.Dataset) (*Classification, error)
 evaluation: func Compare(ctx context.Context, current, candidate *nn.Network, set data.Dataset) (*Comparison, error)
 evaluation: func F1(class int) nn.Metric
+evaluation: func MatchRate(k int) nn.Metric
+evaluation: func Matches(out *tensor.Tensor, classes []int) (*Ranking, error)
 evaluation: func NewClassification(labels []string, out *tensor.Tensor, classes []int) (*Classification, error)
+evaluation: func NewIntervals(out, want *tensor.Tensor, levels ...float64) (*Intervals, error)
 evaluation: func NewMultiLabel(labels []string, out, want *tensor.Tensor, threshold float64) (*MultiLabel, error)
+evaluation: func NewRanking(scores *tensor.Tensor, relevant [][]int) (*Ranking, error)
 evaluation: func NewRegression(predicted, actual *tensor.Tensor) (*Regression, error)
 evaluation: func Regress(ctx context.Context, n *nn.Network, set data.Dataset) (*Regression, error)
 evaluation: func Tag(ctx context.Context, n *nn.Network, set data.Dataset, threshold float64) (*MultiLabel, error)
@@ -445,9 +491,11 @@ evaluation: func Uncertainty(n *nn.Network, x *tensor.Tensor, runs int, rng *ran
 evaluation: type: CalibrationBin struct {; Low, High float64; Count int; Confidence, Accuracy float64; }
 evaluation: type: Classification struct {; Labels []string; Confusion [][]int; Actual, Predicted []int; Probabilities *tensor.Tensor; // contains filtered or unexported fields; }
 evaluation: type: Comparison struct {; Samples int; Current, Candidate float64; Gain, Error float64; }
+evaluation: type: Intervals struct {; Levels []float64; Predicted *tensor.Tensor; Actual []float32; }
 evaluation: type: Mistake struct {; Actual, Predicted string; Count int; Share float64; }
 evaluation: type: MultiLabel struct {; Labels []string; Threshold float64; // contains filtered or unexported fields; }
 evaluation: type: Prediction struct {; Sample, Step int; Actual, Predicted string; Probability float64; Loss float64; }
+evaluation: type: Ranking struct {; Positions [][]int; }
 evaluation: type: Regression struct {; Predicted, Actual *tensor.Tensor; }
 evaluation: type: Suspect struct {; Prediction; Given float64; }
 evaluation: type: ValueError struct {; Sample, Output int; Actual, Predicted float64; }
@@ -457,7 +505,9 @@ evaluation: var: ErrTargets = errors.New("evaluation: targets do not fit the out
 evaluation: var: MAE = values("mae", false, (*Regression).MAE)
 evaluation: var: MacroAUC = classes("macro auc", (*Classification).MacroAUC)
 evaluation: var: MacroF1 = classes("macro f1", (*Classification).MacroF1)
+evaluation: var: MeanIoU = classes("mean iou", (*Classification).MeanIoU)
 evaluation: var: MicroF1 = nn.Metric{Name: "micro f1", Higher: true, Value: func(out *tensor.Tensor, want data.Batch) (float64, error) {; e, err := NewMultiLabel(nil, out, want.Y, 0.5); if err != nil {; return 0, err; }; return e.MicroF1(), nil; }}
+evaluation: var: NearestNeighbor = nn.Metric{Name: "nearest neighbor", Higher: true, Value: nearest}
 evaluation: var: R2 = values("r2", true, (*Regression).R2)
 evaluation: var: RMSE = values("rmse", false, (*Regression).RMSE)
 diagnose: const: Note Severity = "note"

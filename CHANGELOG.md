@@ -1,9 +1,27 @@
 # Change Log
 All notable changes to this project will be documented in this file.
 
-1.5.0 is the first published version. The versions before it are steps of the development: they have no tag of their own, and everything they list is part of 1.5.0.
+Nothing is published yet. The versions below are steps of the development; the first release contains them all.
 
-## [1.5.0] unreleased
+## [1.6.0]
+
+Similarity, recommendations and honest ranges. See [docs/similarity.md](docs/similarity.md) and [docs/evaluation.md](docs/evaluation.md#ranges).
+
+### Added
+- `nn.Contrastive`, `Triplet` and `MatchPairs`: losses for networks that compare instead of classifying
+- `nn.Towers`, `Twins`, `UnitLength` and `Dot`, and `Network.Tower` to take out one tower
+- `data.Views` for learning without labels, `models.Recommender`
+- `nn.Quantiles` and `nn.Gaussian` for predictions with a range, `evaluation.NewIntervals`, `Regression.Margin`
+- `nn.Focal`, `Dice` and `Combine`; `Classification.IoU` and `MeanIoU`
+- `evaluation.NewRanking`, `Matches`, `MatchRate` and `NearestNeighbor`
+- `nn.Trainer` for training loops of your own with all settings of `Fit`
+- `nn.Recompute` and `Tape.Recompute` save memory by computing twice
+- `nn.Lion` and `nn.LAMB`
+- `models.TranslateBeam` follows several beginnings at the same time
+- `Tape.Quantiles` and `AddScalar`
+- examples `similar` and `recommend`
+
+## [1.5.0]
 
 Many cores at once: training divides every batch into parts that are computed at the same time. See [docs/performance.md](docs/performance.md#many-cores).
 

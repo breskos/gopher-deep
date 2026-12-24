@@ -140,17 +140,27 @@ func TestTranslator(t *testing.T) {
 	n, _ := train(t, []int{13}, Translator(entries, 6, 7, TransformerConfig{Width: 32, Heads: 4, Blocks: 1, Dropout: -1}), set,
 		nn.FitConfig{Epochs: epochs, LearningRate: 0.005, WarmupSteps: 100, ClipNorm: 1, Schedule: nn.CosineDecay(epochs)})
 	source, target = pairs(200, 2)
-	right := 0
+	right, beams := 0, 0
 	for i := range source {
 		got, err := Translate(n, source[i], start, end)
 		if err != nil {
 			t.Fatal(err)
 		}
+		wide, err := TranslateBeam(n, source[i], start, end, 4)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.Equal(wide, target[i]) {
+			beams++
+		}
 		if slices.Equal(got, target[i]) {
 			right++
 		}
 	}
-	t.Logf("%v: %d of 200 are right", n, right)
+	t.Logf("%v: %d of 200 are right, %d with 4 beams", n, right, beams)
+	if beams < right-2 {
+		t.Errorf("a wider search is worse: %d and %d", beams, right)
+	}
 	if right < 180 {
 		t.Errorf("only %d of 200 are right", right)
 	}
@@ -174,8 +184,21 @@ func TestTranslateErrors(t *testing.T) {
 	if _, err := Translate(n, []int{9}, 3, 4); err == nil {
 		t.Error("an unknown token was accepted")
 	}
-	if got, err := Translate(n, []int{2, 2, 2, 2}, 3, 99); err != nil || len(got) != 3 {
-		t.Errorf("%v %v", got, err)
+	greedy, err := Translate(n, []int{2, 2, 2, 2}, 3, 99)
+	if err != nil || len(greedy) != 3 {
+		t.Errorf("%v %v", greedy, err)
+	}
+	if got, err := TranslateBeam(n, []int{2, 2, 2, 2}, 3, 99, 1); err != nil || !slices.Equal(got, greedy) {
+		t.Errorf("one beam finds %v instead of %v, %v", got, greedy, err)
+	}
+	if _, err := TranslateBeam(n, []int{9}, 3, 4, 2); err == nil {
+		t.Error("an unknown token was accepted")
+	}
+	if _, err := TranslateBeam(n, nil, 3, 4, 0); err == nil {
+		t.Error("no beams: no error")
+	}
+	if _, err := TranslateBeam(nil, nil, 3, 4, 1); err == nil {
+		t.Error("no network: no error")
 	}
 }
 

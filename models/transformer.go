@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"math"
 	"math/rand/v2"
+	"runtime"
 	"slices"
 
 	"github.com/breskos/gopher-deep/data"
+	"github.com/breskos/gopher-deep/grad"
+	"github.com/breskos/gopher-deep/internal/kernels"
 	"github.com/breskos/gopher-deep/nn"
 	"github.com/breskos/gopher-deep/tensor"
 )
@@ -120,24 +123,10 @@ func Translator(entries, source, target int, cfg TransformerConfig) []nn.Layer {
 // returns the most likely target without start and end. start and end are the
 // tokens used in data.Pairs.
 func Translate(net *nn.Network, source []int, start, end int) ([]int, error) {
-	if net == nil {
-		return nil, errors.New("models: Translate needs a network, not nil")
-	}
-	in, out := net.Input(), net.Output()
-	if len(in) != 1 || len(out) != 2 || out[0] >= in[0] {
-		return nil, fmt.Errorf("models: Translate needs a translator, not a network from %v to %v", in, out)
-	}
-	target, entries := out[0], out[1]
-	from := in[0] - target
-	x, err := tensor.New(in...)
+	from, target, entries, x, err := translation(net, source, start)
 	if err != nil {
 		return nil, err
 	}
-	source = source[:min(len(source), from)]
-	for i, token := range source {
-		x.Data()[from-len(source)+i] = float32(token)
-	}
-	x.Data()[from] = float32(start)
 	p := net.NewPredictor()
 	var tokens []int
 	for i := range target {
@@ -155,6 +144,104 @@ func Translate(net *nn.Network, source []int, start, end int) ([]int, error) {
 		}
 	}
 	return tokens, nil
+}
+
+// translation prepares the input of a translator.
+func translation(net *nn.Network, source []int, start int) (from, target, entries int, x *tensor.Tensor, err error) {
+	if net == nil {
+		return 0, 0, 0, nil, errors.New("models: Translate needs a network, not nil")
+	}
+	in, out := net.Input(), net.Output()
+	if len(in) != 1 || len(out) != 2 || out[0] >= in[0] {
+		return 0, 0, 0, nil, fmt.Errorf("models: Translate needs a translator, not a network from %v to %v", in, out)
+	}
+	target, entries = out[0], out[1]
+	from = in[0] - target
+	if x, err = tensor.New(in...); err != nil {
+		return 0, 0, 0, nil, err
+	}
+	source = source[:min(len(source), from)]
+	for i, token := range source {
+		x.Data()[from-len(source)+i] = float32(token)
+	}
+	x.Data()[from] = float32(start)
+	return from, target, entries, x, nil
+}
+
+// TranslateBeam is Translate with a wider search: it follows the beams most
+// likely beginnings at the same time instead of only the best one and returns
+// the target with the highest probability per token. 3 to 8 beams are common;
+// the result is often a little better, and the time grows with the number.
+func TranslateBeam(net *nn.Network, source []int, start, end, beams int) ([]int, error) {
+	if beams < 1 {
+		return nil, fmt.Errorf("models: TranslateBeam needs at least one beam, got %d", beams)
+	}
+	from, target, entries, x, err := translation(net, source, start)
+	if err != nil {
+		return nil, err
+	}
+	type beam struct {
+		tokens []int
+		score  float64 // sum of the logarithms of the probabilities
+	}
+	per := func(b beam, more int) float64 { return b.score / float64(len(b.tokens)+more) }
+	open := []beam{{}}
+	var best *beam
+	logs := make([]float32, entries)
+	t := grad.NewTape(grad.NoGrad(), grad.Workers(runtime.GOMAXPROCS(0)))
+	for step := range target {
+		batch, err := tensor.New(len(open), x.Len())
+		if err != nil {
+			return nil, err
+		}
+		for i, b := range open {
+			row := batch.Data()[i*x.Len() : (i+1)*x.Len()]
+			copy(row, x.Data())
+			for k, token := range b.tokens {
+				if from+k+1 < len(row) {
+					row[from+k+1] = float32(token)
+				}
+			}
+		}
+		t.Reset()
+		out := net.Forward(t, t.Const(batch))
+		if err := t.Err(); err != nil {
+			return nil, err
+		}
+		var next []beam
+		for i, b := range open {
+			at := (i*target + step) * entries
+			kernels.LogSoftmax(logs, out.Data()[at:at+entries], entries)
+			for token, l := range logs {
+				n := beam{b.tokens, b.score + float64(l)}
+				if token == end {
+					if best == nil || per(n, 1) > per(*best, 1) {
+						best = &n
+					}
+					continue
+				}
+				n.tokens = append(slices.Clip(b.tokens), token)
+				if len(next) < beams || n.score > next[len(next)-1].score {
+					k, _ := slices.BinarySearchFunc(next, n, func(a, b beam) int { return cmp.Compare(b.score, a.score) })
+					next = slices.Insert(next, k, n)
+					next = next[:min(len(next), beams)]
+				}
+			}
+		}
+		open = next
+		// A longer target can only get less likely per step; stop when none is
+		// better any more.
+		if len(open) == 0 || best != nil && open[0].score/float64(target+1) < per(*best, 1) {
+			break
+		}
+	}
+	if best == nil {
+		if len(open) == 0 {
+			return nil, nil
+		}
+		best = &open[0]
+	}
+	return best.tokens, nil
 }
 
 // LanguageModel returns a small transformer that predicts the next token after

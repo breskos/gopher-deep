@@ -67,6 +67,21 @@ func (t *Tape) Scale(x *Var, factor float64) *Var {
 	return t.record(y, func() { kernels.Axpy(f, y.grad, x.grad) })
 }
 
+// AddScalar returns x + c.
+func (t *Tape) AddScalar(x *Var, c float64) *Var {
+	if !t.ready("AddScalar", x) {
+		return t.failed()
+	}
+	y := t.result(x.shape, x)
+	for i, v := range x.data {
+		y.data[i] = v + float32(c)
+	}
+	if y.grad == nil {
+		return y
+	}
+	return t.record(y, func() { kernels.Axpy(1, y.grad, x.grad) })
+}
+
 // MatMul returns the matrix product of a [..., m, k] and b. If b is a matrix
 // [k, n], it is applied to all matrices of a. Otherwise b must have the same
 // leading dimensions as a, and the matrices are multiplied pairwise.

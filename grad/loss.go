@@ -122,3 +122,28 @@ func (t *Tape) Huber(x, want *Var, delta float64) *Var {
 		func(x, want []float32) float64 { return kernels.Huber(x, want, delta) },
 		func(gx []float32, g float32, x, want []float32) { kernels.HuberGrad(gx, g, x, want, delta) })
 }
+
+// Quantiles returns the mean loss of predictions for several levels, also called
+// pinball loss. Every row of x [..., levels] holds one value per level, and want
+// has one target per row. With a level of 0.9, x learns the value that 90 % of
+// the targets stay below. No gradient flows to want.
+func (t *Tape) Quantiles(x, want *Var, levels ...float64) *Var {
+	if !t.ready("Quantiles", x, want) {
+		return t.failed()
+	}
+	for _, q := range levels {
+		if !(q > 0 && q < 1) {
+			return t.fail("Quantiles", ErrValue, "levels must be between 0 and 1, got %v", q)
+		}
+	}
+	if len(levels) == 0 || x.Dim(-1) != len(levels) || len(want.data)*len(levels) != len(x.data) {
+		return t.fail("Quantiles", ErrShape, "%v for %d levels and targets %v", x.shape, len(levels), want.shape)
+	}
+	levels = slices.Clone(levels)
+	y := t.result(nil, x)
+	y.data[0] = float32(kernels.Pinball(x.data, want.data, levels))
+	if y.grad == nil {
+		return y
+	}
+	return t.record(y, func() { kernels.PinballGrad(x.grad, y.grad[0], x.data, want.data, levels) })
+}

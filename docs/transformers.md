@@ -70,6 +70,8 @@ net, err := nn.New(nn.Config{Input: []int{20 + 24}, Layers: models.Translator(v.
 tokens, err := models.Translate(net, v.Encode(text), start, end)
 ```
 
+`models.TranslateBeam` takes one more argument, for example 4: it follows that many beginnings at the same time instead of only the most likely one, which often gives slightly better targets.
+
 In a quality test, a network with 31,000 parameters learns to reverse sequences and gets all of 200 new ones right.
 
 ## Training
