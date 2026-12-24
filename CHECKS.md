@@ -19,6 +19,7 @@ What nobody has checked yet, and how to do it. If you have the hardware or the d
 | **Small devices** | No Raspberry Pi or similar was at hand | [Measure your device](docs/small-devices.md#measure-your-device) |
 | **Weights of ResNet-34, ResNet-50 and MobileNet** | Their structure and names are tested, their published files (87, 102 and 14 MB) were never loaded. ResNet-18 was | Load them as in [docs/finetuning.md](docs/finetuning.md) and compare the classes of a few photos |
 | **Spoken words of real people** | The example `words` was tried with artificial words and with computer voices | A public collection of spoken words, one folder per word, with speakers in the test that are not in the training |
+| **Published language models** | One was run: Dolphin 3.0 Llama 3.1 with 8 billion weights and 4 bits. Qwen, SmolLM, Mistral and TinyLlama are only tested with small files made for the tests, and adapting only with those | `go run ./examples/language chat model.gguf`, and `classify` with a table of your own |
 | **ONNX files of current tools** | Read were the test models of ONNX and files made for the tests | Export networks with the current version of the program you use and compare the results |
 | **A day of `serve`** | One minute with 1.1 million requests and 988 replaced models went well: no failed request, 3 MB of memory throughout | The same for a day, on the machine that will run it |
 

@@ -1,6 +1,7 @@
 package grad
 
 import (
+	"cmp"
 	"math"
 	"slices"
 
@@ -722,14 +723,17 @@ func (o *onDevice) stay() func() {
 // attention is made of operations that have gradients themselves.
 func (o *onDevice) attention(t *Tape, q, k, v *Var, cfg AttentionConfig) *Var {
 	if q == nil || k == nil || v == nil || t.watch != nil || len(q.shape) != 3 || len(k.shape) != 3 || !slices.Equal(k.shape, v.shape) ||
-		k.shape[0] != q.shape[0] || k.shape[2] != q.shape[2] || cfg.Heads < 1 || q.shape[2]%cfg.Heads != 0 || cfg.Past < 0 {
+		k.shape[0] != q.shape[0] || cfg.Heads < 1 || q.shape[2]%cfg.Heads != 0 || cfg.Past < 0 {
 		return nil
 	}
 	n, steps, keys, size := q.shape[0], q.shape[1], k.shape[1], q.shape[2]
+	if h := cmp.Or(cfg.KeyHeads, cfg.Heads); h < 1 || cfg.Heads%h != 0 || k.shape[2] != size/cfg.Heads*h {
+		return nil
+	}
 	if cfg.Ignore != nil && len(cfg.Ignore) != n*keys || !o.takes(t, 2*int64(n*steps)*int64(keys*size), q, k, v) {
 		return nil
 	}
-	d := size / cfg.Heads
+	d, keyHeads := size/cfg.Heads, cmp.Or(cfg.KeyHeads, cfg.Heads)
 	mask := softmaxMask{}
 	if cfg.Causal {
 		mask.steps, mask.past = steps, cfg.Past
@@ -744,12 +748,21 @@ func (o *onDevice) attention(t *Tape, q, k, v *Var, cfg AttentionConfig) *Var {
 		t.release(hide)
 	}
 	defer o.stay()()
-	heads := func(x *Var) *Var {
+	heads := func(x *Var, h int) *Var {
 		s := x.shape[1]
-		return t.Reshape(t.Permute(t.Reshape(x, n, s, cfg.Heads, d), 0, 2, 1, 3), n*cfg.Heads, s, d)
+		x = t.Reshape(t.Permute(t.Reshape(x, n, s, h, d), 0, 2, 1, 3), n*h, s, d)
+		if h == cfg.Heads || t.err != nil {
+			return x
+		}
+		// Neighboring heads of the queries share one of the keys.
+		same := make([]*Var, cfg.Heads/h)
+		for i := range same {
+			same[i] = t.Reshape(x, n*h, 1, s*d)
+		}
+		return t.Reshape(t.Concat(1, same...), n*cfg.Heads, s, d)
 	}
-	hq := t.Scale(heads(q), 1/math.Sqrt(float64(d)))
-	hk, hv := heads(k), heads(v)
+	hq := t.Scale(heads(q, cfg.Heads), 1/math.Sqrt(float64(d)))
+	hk, hv := heads(k, keyHeads), heads(v, keyHeads)
 	if t.err != nil {
 		return t.failed()
 	}
@@ -764,20 +777,16 @@ func (o *onDevice) attention(t *Tape, q, k, v *Var, cfg AttentionConfig) *Var {
 	return t.Reshape(t.Permute(t.Reshape(y, n, cfg.Heads, steps, d), 0, 2, 1, 3), n, steps, size)
 }
 
-func (o *onDevice) rotary(t *Tape, x *Var, heads, first int) *Var {
-	if x == nil || len(x.shape) != 3 || heads < 1 || x.shape[2]%(2*heads) != 0 || !o.takes(t, 0, x) {
+func (o *onDevice) rotary(t *Tape, x *Var, a *Angles) *Var {
+	if x == nil || a == nil || len(x.shape) != 3 || a.Pairs() == 0 || x.shape[2]%(2*a.Pairs()) != 0 || x.shape[1] > a.Steps() || !o.takes(t, 0, x) {
 		return nil
 	}
 	steps, size := x.shape[1], x.shape[2]
-	d := size / heads
 	angles := t.buffer(steps * size)
-	for p := 0; p < d; p += 2 {
-		speed := math.Pow(10000, -float64(p)/float64(d))
-		for s := range steps {
-			sin, cos := math.Sincos(float64(first+s) * speed)
-			for h := s*size + p; h < (s+1)*size; h += d {
-				angles[h], angles[h+1] = float32(cos), float32(sin)
-			}
+	for s := range steps {
+		turns := a.Of(s)
+		for h := s * size; h < (s+1)*size; h += len(turns) {
+			copy(angles[h:], turns)
 		}
 	}
 	turn := o.send(t, angles)
@@ -807,4 +816,26 @@ func (o *onDevice) modulate(t *Tape, x, scale, shift *Var) *Var {
 		return t.failed()
 	}
 	return y
+}
+
+// rmsNorm computes x / sqrt(mean(x²) + e) · gain.
+func (o *onDevice) rmsNorm(t *Tape, x, gain *Var, e float64) *Var {
+	if x == nil || gain == nil || len(x.shape) == 0 || !(e > 0) || gain.size() != x.Dim(-1) || !o.takes(t, 0, x, gain) {
+		return nil
+	}
+	defer o.stay()()
+	shape := append([]int(nil), x.shape...)
+	x = t.Reshape(x, -1, gain.size())
+	size := t.Sqrt(t.AddScalar(t.MeanLast(t.Mul(x, x), 1), e))
+	if t.err != nil {
+		return t.failed()
+	}
+	y := o.combine(t, device.Div, x, size, gain.size())
+	if y == nil {
+		return t.failed()
+	}
+	if y = o.combine(t, device.Mul, y, gain, 1); y == nil {
+		return t.failed()
+	}
+	return t.Reshape(y, shape...)
 }

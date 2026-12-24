@@ -17,6 +17,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"slices"
 	"sort"
 )
 
@@ -185,12 +186,43 @@ func (f *File) Float32(name string) ([]float32, []int, error) {
 	if !ok {
 		return nil, nil, fmt.Errorf("safetensors: no tensor %q", name)
 	}
-	raw := make([]byte, t.end-t.begin)
-	if _, err := f.r.ReadAt(raw, t.begin); err != nil && (!errors.Is(err, io.EOF) || len(raw) > 0) {
-		return nil, nil, fmt.Errorf("%w: reading %q: %v", ErrCorrupt, name, err)
+	out := make([]float32, t.NumElements())
+	if err := f.Part(name, 0, out); err != nil {
+		return nil, nil, err
 	}
-	n := t.NumElements()
-	out := make([]float32, n)
+	return out, append([]int(nil), t.Shape...), nil
+}
+
+// Part reads the values of a tensor from number from on into out. Goroutines may call it at
+// the same time.
+func (f *File) Part(name string, from int, out []float32) error {
+	t, ok := f.tensors[name]
+	if !ok {
+		return fmt.Errorf("safetensors: no tensor %q", name)
+	}
+	raw, err := f.Bytes(t, from, len(out), nil)
+	if err != nil {
+		return err
+	}
+	return t.Decode(out, raw)
+}
+
+// Bytes reads n values from number from on as they are in the file. It uses the memory of
+// buffer if that is enough.
+func (f *File) Bytes(t Tensor, from, n int, buffer []byte) ([]byte, error) {
+	size := dtypeSize[t.DType]
+	if from < 0 || n < 0 || from+n > t.NumElements() {
+		return nil, fmt.Errorf("safetensors: tensor %q has no values %d to %d", t.Name, from, from+n)
+	}
+	buffer = slices.Grow(buffer[:0], size*n)[:size*n]
+	if n, err := f.r.ReadAt(buffer, t.begin+int64(size)*int64(from)); n < len(buffer) {
+		return nil, fmt.Errorf("%w: reading %q: %v", ErrCorrupt, t.Name, err)
+	}
+	return buffer, nil
+}
+
+// Decode turns the bytes of values into float32.
+func (t Tensor) Decode(out []float32, raw []byte) error {
 	switch t.DType {
 	case "F32":
 		for i := range out {
@@ -213,9 +245,9 @@ func (f *File) Float32(name string) ([]float32, []int, error) {
 			out[i] = float32(int8(raw[i]))
 		}
 	default:
-		return nil, nil, fmt.Errorf("%w: tensor %q has dtype %s, not a float", ErrUnsupported, name, t.DType)
+		return fmt.Errorf("%w: tensor %q has dtype %s, not a float", ErrUnsupported, t.Name, t.DType)
 	}
-	return out, append([]int(nil), t.Shape...), nil
+	return nil
 }
 
 // Float16ToFloat32 converts an IEEE 754 half-precision value exactly.

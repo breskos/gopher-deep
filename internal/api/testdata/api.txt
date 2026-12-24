@@ -16,6 +16,11 @@ agents: type: Stats struct {; Steps int; Episodes int; Reward float64; Length fl
 agents: type: World interface {; Spec() (see []int, actions Actions); Reset() (seen []float32, err error); Step(a Action) (seen []float32, reward float64, done bool, err error); }
 data: const: Characters Tokenizer = "characters"
 data: const: PadToken = 0
+data: const: SplitGPT2 Splitting = "gpt-2"
+data: const: SplitLlama3 Splitting = "llama-3"
+data: const: SplitQwen Splitting = "qwen"
+data: const: SplitSmolLM Splitting = "smollm"
+data: const: SplitSpaces Splitting = "spaces"
 data: const: Subwords Tokenizer = "subwords"
 data: const: UnknownToken = 1
 data: const: Words Tokenizer = "words"
@@ -27,12 +32,15 @@ data: func (c *CSVFile) Columns() []string
 data: func (c *CSVFile) Labels() []string
 data: func (c *CSVFile) Len() int
 data: func (s ImageSize) Shape() []int
+data: func (v *Vocabulary) Bytes(token int) []byte
 data: func (v *Vocabulary) Decode(tokens []int) string
 data: func (v *Vocabulary) Encode(text string) []int
+data: func (v *Vocabulary) EncodeText(text string) []int
 data: func (v *Vocabulary) Input(text string, steps int) (*tensor.Tensor, error)
 data: func (v *Vocabulary) Len() int
 data: func (v *Vocabulary) MarshalJSON() ([]byte, error)
 data: func (v *Vocabulary) Padding() int
+data: func (v *Vocabulary) Special() map[string]int
 data: func (v *Vocabulary) Texts(texts []string, classes []int, steps int) (Dataset, error)
 data: func (v *Vocabulary) Token(token string) (number int, ok bool)
 data: func (v *Vocabulary) UnmarshalJSON(b []byte) error
@@ -61,6 +69,7 @@ data: func MNIST(imageFile, labelFile string) (Dataset, error)
 data: func MaskedTokens(tokens []int, steps, mask, entries int, share float64, rng *rand.Rand) (Dataset, error)
 data: func MixUp(set Dataset, classes int, alpha float64, rng *rand.Rand) (Dataset, error)
 data: func Moments(set Dataset) (mean, deviation []float32, err error)
+data: func NewTokenizer(cfg TokenizerConfig) (*Vocabulary, error)
 data: func NewVocabulary(tokenizer Tokenizer, texts []string, max int) (*Vocabulary, error)
 data: func NextTokens(tokens []int, steps, stride int) (Dataset, error)
 data: func Noise(deviation float64) Transform
@@ -89,7 +98,9 @@ data: type: Column struct {; Mean, Deviation, Low, High float64; Invalid int; Ou
 data: type: Dataset interface {; Len() int; Batch(indices []int) (Batch, error); }
 data: type: ImageSize struct {; Width, Height int; Gray bool; Crop bool; }
 data: type: Sample struct {; X *tensor.Tensor; Class int; Y []float32; }
+data: type: Splitting string
 data: type: Tokenizer string
+data: type: TokenizerConfig struct {; Tokens []string; Merges []string; Scores []float32; Splitting Splitting; Whole []int; Special []int; Before, After []int; Padding int; NoSpace bool; }
 data: type: Transform func(rng *rand.Rand, x *tensor.Tensor)
 data: type: Vocabulary struct {; // contains filtered or unexported fields; }
 data: var: ErrData = errors.New("data: invalid data set")
@@ -272,12 +283,14 @@ gpu: var: ErrMemory = device.ErrMemory
 gpu: var: ErrNoCard = errors.New("gpu: no graphics card found")
 grad: const: MaxOfLinks
 grad: const: MeanOfLinks Gathering = iota
+grad: const: PackSize = 32
 grad: const: SumOfLinks
 grad: func (p *Param) ZeroGrad()
 grad: func (t *Tape) Abs(x *Var) *Var
 grad: func (t *Tape) Add(a, b *Var) *Var
 grad: func (t *Tape) AddScalar(x *Var, c float64) *Var
 grad: func (t *Tape) Attention(q, k, v *Var, heads int, causal bool) *Var
+grad: func (t *Tape) AttentionCached(q, k, v *Var, cache *KeyCache, cfg AttentionConfig) *Var
 grad: func (t *Tape) AttentionWith(q, k, v *Var, cfg AttentionConfig) *Var
 grad: func (t *Tape) AvgPool2D(x *Var, size, stride, pad int) *Var
 grad: func (t *Tape) AvgPool3D(x *Var, size, stride, pad int) *Var
@@ -298,6 +311,7 @@ grad: func (t *Tape) CrossEntropy(x *Var, classes []int) *Var
 grad: func (t *Tape) Div(a, b *Var) *Var
 grad: func (t *Tape) Dropout(x *Var, rate float64) *Var
 grad: func (t *Tape) Embedding(table, x *Var) *Var
+grad: func (t *Tape) EmbeddingPacked(w *PackedWeights, x *Var) *Var
 grad: func (t *Tape) Erf(x *Var) *Var
 grad: func (t *Tape) Err() error
 grad: func (t *Tape) Exp(x *Var) *Var
@@ -315,6 +329,7 @@ grad: func (t *Tape) LayerNormWith(x, gain, shift *Var, epsilon float64) *Var
 grad: func (t *Tape) LeakyReLU(x *Var, slope float64) *Var
 grad: func (t *Tape) Linear(x, w, b *Var) *Var
 grad: func (t *Tape) LinearInt8(x *Var, w *Int8Weights, b *Var) *Var
+grad: func (t *Tape) LinearPacked(x *Var, w *PackedWeights, b *Var) *Var
 grad: func (t *Tape) LinkAttention(q, k, v, bias *Var, heads int) *Var
 grad: func (t *Tape) Links() *Links
 grad: func (t *Tape) Log(x *Var) *Var
@@ -337,6 +352,7 @@ grad: func (t *Tape) Param(p *Param) *Var
 grad: func (t *Tape) Permute(x *Var, order ...int) *Var
 grad: func (t *Tape) Pow(x *Var, exponent float64) *Var
 grad: func (t *Tape) Quantiles(x, want *Var, levels ...float64) *Var
+grad: func (t *Tape) RMSNorm(x, gain *Var, epsilon float64) *Var
 grad: func (t *Tape) ReLU(x *Var) *Var
 grad: func (t *Tape) Recompute(x *Var, f func(t *Tape, x *Var) *Var) *Var
 grad: func (t *Tape) Records() bool
@@ -344,6 +360,7 @@ grad: func (t *Tape) Reset()
 grad: func (t *Tape) Reshape(x *Var, shape ...int) *Var
 grad: func (t *Tape) ReverseSteps(x *Var) *Var
 grad: func (t *Tape) Rotary(x *Var, heads, first int) *Var
+grad: func (t *Tape) RotaryWith(x *Var, a *Angles) *Var
 grad: func (t *Tape) Scale(x *Var, factor float64) *Var
 grad: func (t *Tape) Select(x *Var, dim int, indices ...int) *Var
 grad: func (t *Tape) SetCondition(v *Var)
@@ -377,21 +394,27 @@ grad: func (v *Var) Shape() []int
 grad: func ActiveDropout(rng *rand.Rand) Option
 grad: func FixedParams() Option
 grad: func KeepParams() Option
+grad: func NewAngles(first, steps int, speeds []float64) *Angles
 grad: func NewInt8Weights(p *Param) (*Int8Weights, error)
+grad: func NewPackedWeights(out, in, bits int, top float32) (*PackedWeights, error)
 grad: func NewParam(name string, value *tensor.Tensor) *Param
 grad: func NewTape(opts ...Option) *Tape
 grad: func NoGrad() Option
 grad: func On(d Device) Option
+grad: func RotarySpeeds(d int, base float64) []float64
 grad: func Training(rng *rand.Rand) Option
 grad: func WatchAttention(f func(AttentionWeights)) Option
 grad: func Workers(n int) Option
-grad: type: AttentionConfig struct {; Heads int; Causal bool; Past int; Ignore []bool; }
+grad: type: Angles = kernels.Angles
+grad: type: AttentionConfig struct {; Heads int; Causal bool; Past int; Ignore []bool; KeyHeads int; }
 grad: type: AttentionWeights struct {; Weights *tensor.Tensor; }
 grad: type: Device = device.Device
 grad: type: Gathering int
 grad: type: Int8Weights struct {; // contains filtered or unexported fields; }
+grad: type: KeyCache = kernels.KeyCache
 grad: type: Links struct {; Count int; From []int32; Values []float32; Size int; }
 grad: type: Option func(*Tape)
+grad: type: PackedWeights = kernels.Blocks
 grad: type: Param struct {; Name string; Value *tensor.Tensor; Grad *tensor.Tensor; Buffer bool; Frozen bool; }
 grad: type: Tape struct {; // contains filtered or unexported fields; }
 grad: type: Var struct {; // contains filtered or unexported fields; }
@@ -431,6 +454,52 @@ hub: type: TextConfig struct {; Config; persist.TextEncoderConfig; }
 hub: var: ErrHash = errors.New("hub: wrong checksum")
 hub: var: ErrOffline = errors.New("hub: the file is not on this computer")
 hub: var: ErrUnknown = errors.New("hub: unknown model")
+language: func (a *Adaptation) Fit(ctx context.Context, train, val data.Dataset, cfg nn.FitConfig) (*nn.History, error)
+language: func (a *Adaptation) Model() *Model
+language: func (a *Adaptation) Save(path string) error
+language: func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request)
+language: func (m *Model) Adapt(cfg AdaptConfig) (*Adaptation, error)
+language: func (m *Model) Chat(ctx context.Context, messages []Message, o Options) (Answer, error)
+language: func (m *Model) Choose(ctx context.Context, messages []Message, options []string) ([]float64, error)
+language: func (m *Model) Conversations(examples [][]Message, steps int) (data.Dataset, error)
+language: func (m *Model) Generate(ctx context.Context, prompt string, o Options) (Answer, error)
+language: func (m *Model) Info() Info
+language: func (m *Model) NewSession(system ...string) *Session
+language: func (m *Model) Perplexity(ctx context.Context, text string) (float64, error)
+language: func (m *Model) String() string
+language: func (m *Model) Text(text string, steps int) (data.Dataset, error)
+language: func (m *Model) Tokens(messages []Message, answer bool) ([]int, error)
+language: func (m *Model) Vocabulary() *data.Vocabulary
+language: func (m *Model) WithCorrections(path string) (*Model, error)
+language: func (s *Session) Ask(ctx context.Context, question string, o Options) (Answer, error)
+language: func (s *Session) Bytes() (n int)
+language: func (s *Session) Chat(ctx context.Context, messages []Message, o Options) (Answer, error)
+language: func (s *Session) Choose(ctx context.Context, messages []Message, options []string) ([]float64, error)
+language: func (s *Session) Generate(ctx context.Context, prompt string, o Options) (Answer, error)
+language: func (s *Session) Len() int
+language: func ChatML(messages []Message, answer bool) []Part
+language: func Llama3(messages []Message, answer bool) []Part
+language: func Mistral(messages []Message, answer bool) []Part
+language: func NewHandler(m *Model, cfg ServerConfig) (*Handler, error)
+language: func Open(path string, cfg Config) (*Model, error)
+language: func Plain(messages []Message, answer bool) []Part
+language: func Zephyr(messages []Message, answer bool) []Part
+language: type: AdaptConfig struct {; Rank int; Steps int; Layers []string; Recompute bool; Rand *rand.Rand; }
+language: type: Adaptation struct {; Net *nn.Network; // contains filtered or unexported fields; }
+language: type: Answer struct {; Text string; Tokens, Read int; Complete bool; }
+language: type: Config struct {; Bits int; Context int; Template Template; Tokenizer *data.Vocabulary; Workers int; }
+language: type: Handler struct {; // contains filtered or unexported fields; }
+language: type: Info struct {; Name string; Architecture string; Blocks int; Width int; Context int; Weights int; Bytes int; }
+language: type: Message struct {; Role string `json:"role"`; Text string `json:"content"`; }
+language: type: Model struct {; // contains filtered or unexported fields; }
+language: type: Options struct {; Tokens int; Temperature float64; Greedy bool; TopK int; TopP float64; Repeat float64; Stop []string; Rand *rand.Rand; OnText func(text string) bool; }
+language: type: Part struct {; Text string; Control bool; }
+language: type: ServerConfig struct {; Models map[string]*Model; Sessions int; Waiting int; Tokens int; Options Options; }
+language: type: Session struct {; Messages []Message; // contains filtered or unexported fields; }
+language: type: Template func(messages []Message, answer bool) []Part
+language: var: ErrModel = errors.New("language: unsupported model")
+language: var: ErrTemplate = errors.New("language: no known template for conversations; set Config.Template, or use Generate if the model only continues texts")
+language: var: ErrTooLong = errors.New("language: text too long")
 models: const: AutoencoderCode = "5"
 models: const: EfficientNetHead = "21"
 models: const: MobileNetHead = "22"
@@ -574,6 +643,7 @@ nn: func Huber(delta float64) Loss
 nn: func IgnorePadding() AttentionOption
 nn: func Inputs(in ...Input) Layer
 nn: func Int8(keep ...string) OptimizeOption
+nn: func KeyHeads(n int) AttentionOption
 nn: func LAMB() Optimizer
 nn: func LSTM(hidden int, opts ...RecurrentOption) Layer
 nn: func LastStep() Layer
@@ -609,6 +679,7 @@ nn: func PastOnly() ConvOption
 nn: func PixelSteps() Layer
 nn: func Positions() Layer
 nn: func Quantiles(levels ...float64) Loss
+nn: func RMSNorm() Layer
 nn: func RMSprop(decay float64) Optimizer
 nn: func ReLU() Layer
 nn: func ReLU6() Layer
@@ -626,6 +697,7 @@ nn: func StepDecay(every int, factor float64) Schedule
 nn: func Steps(from, to int) Layer
 nn: func Stride(n int) ConvOption
 nn: func SumLinks() MessageOption
+nn: func SwiGLU(hidden int) Layer
 nn: func Tanh() Layer
 nn: func Towers(in ...Input) Layer
 nn: func Triplet(margin float64) Loss

@@ -47,6 +47,7 @@ type spec struct {
 	Dilation int  `json:"dilation,omitempty"`
 	Flat     bool `json:"flat,omitempty"`
 	Gather   int  `json:"gather,omitempty"`
+	KeyHeads int  `json:"key_heads,omitempty"`
 }
 
 // specifier is implemented by all built-in layers.
@@ -159,7 +160,7 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 		case "attention", "crossattention":
 			out[i] = &attention{
 				heads: s.Heads, causal: s.Causal, ignorePadding: s.Padding, rotary: s.Rotary,
-				cross: s.Type == "crossattention", source: s.To,
+				cross: s.Type == "crossattention", source: s.To, keyHeads: s.KeyHeads, shared: s.KeyHeads != 0,
 			}
 		case "steps":
 			out[i] = Steps(s.From, s.To)
@@ -245,6 +246,10 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 			out[i] = g
 		case "layernorm":
 			out[i] = LayerNorm(Epsilon(s.Epsilon))
+		case "rmsnorm":
+			out[i] = RMSNorm()
+		case "swiglu":
+			out[i] = SwiGLU(s.Size)
 		case "positions":
 			out[i] = Positions()
 		case "gelu":

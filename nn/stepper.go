@@ -36,7 +36,7 @@ type Stepper struct {
 }
 
 // NewStepper returns a Stepper for a network whose steps do not depend on later
-// ones: Embedding, Positions, Dense, activations, Dropout, LayerNorm, Normalize, GRU, LSTM
+// ones: Embedding, Positions, Dense, activations, Dropout, LayerNorm, RMSNorm, SwiGLU, Normalize, GRU, LSTM,
 // Attention with Causal and Conv1D with PastOnly, also inside Sequential,
 // Residual, Skip and Parallel. LastStep, MeanSteps and MaxSteps are possible,
 // too, with layers behind them that need no sequence: they give the result for
@@ -92,7 +92,7 @@ func stepwise(l Layer) bool {
 		return !slices.ContainsFunc(layers, func(l Layer) bool { return !stepwise(l) })
 	}
 	switch l := l.(type) {
-	case *dense, activation, leaky, dropout, *layerNorm, *embedding, *positions, normalize:
+	case *dense, activation, leaky, dropout, *layerNorm, *rmsNorm, *swiGLU, *embedding, *positions, normalize:
 		return true
 	case *recurrent:
 		return !l.both
@@ -188,9 +188,9 @@ func (s *Stepper) run(l Layer, x *grad.Var) *grad.Var {
 	case *attention:
 		q, k, v := l.query.Forward(t, x), l.key.Forward(t, x), l.value.Forward(t, x)
 		if l.rotary {
-			q, k = t.Rotary(q, l.heads, s.steps), t.Rotary(k, l.heads, s.steps)
+			q, k = l.turn(t, q, k, s.steps)
 		}
-		return l.output.Forward(t, t.AttentionWith(q, s.append(l, 0, k), s.append(l, 1, v), grad.AttentionConfig{Heads: l.heads}))
+		return l.output.Forward(t, t.AttentionWith(q, s.append(l, 0, k), s.append(l, 1, v), grad.AttentionConfig{Heads: l.heads, KeyHeads: l.keyHeads}))
 	case *recurrent:
 		return s.recurrent(l, x)
 	case *conv1d:

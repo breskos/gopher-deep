@@ -177,6 +177,15 @@ Learns by reward to balance a pole, to swing up a pendulum, or to find the way o
 go run ./examples/agents -world pendulum
 ```
 
+## Language models
+
+Talks with a language model, serves it over HTTP, or lets it sort texts without training. You need a file with a model. See [docs/language.md](../docs/language.md).
+
+```
+go run ./examples/language chat model.gguf
+go run ./examples/language classify model.gguf reviews.csv
+```
+
 ## Processor or graphics card
 
 Trains the same network on both and tells which one is faster. It belongs to the module for [graphics cards](../docs/gpu.md) and needs Go 1.27.

@@ -26,6 +26,7 @@ New here? Read [getting started](getting-started.md) first, then the guide for y
 | [Graphs](graphs.md) | Things and the links between them: molecules, networks of people |
 | [Learning by reward](agents.md) | Games, control, decisions with late consequences |
 | [Transformers](transformers.md) | Classify and write texts, turn one sequence into another |
+| [Language models](language.md) | Llama, Qwen and others: ask, sort texts without training, adapt, serve |
 
 ## Train
 

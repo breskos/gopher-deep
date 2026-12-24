@@ -1,6 +1,7 @@
 package data
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -13,9 +14,10 @@ import (
 
 // ReadTokenizer reads the tokenizer.json of a model from the Hugging Face hub,
 // so that texts get the numbers the model was trained with. It supports
-// WordPiece, used by BERT and its relatives, byte-level BPE as in GPT-2 and
-// RoBERTa, and Unigram of SentencePiece as in XLM-RoBERTa and other models for
-// many languages. Files with other parts are an error.
+// WordPiece, used by BERT and its relatives, byte-level BPE as in GPT-2, RoBERTa,
+// Llama 3, Qwen and SmolLM, and SentencePiece as in XLM-RoBERTa, Llama 2 and Mistral.
+// Files with other parts are an error. Letters with accents should be single characters
+// (normal form C), as in nearly all texts.
 //
 // Unlike with vocabularies of your own, Encode adds the special tokens of the
 // model, such as [CLS] and [SEP], and short texts are filled up at the end, as
@@ -56,8 +58,11 @@ type pretrained struct {
 
 	unigram *unigram // nil for all others
 
-	merges      *merges // nil for WordPiece
-	prefixSpace bool    // byte level: start every text with a space
+	merges      *merges               // nil for WordPiece
+	prefixSpace bool                  // byte level: start every text with a space
+	pieces      func(string) []string // byte level: divides a text into words
+	spaced      *spaced               // nil for byte level
+	words       bool                  // byte level: a word that is a token is not divided
 
 	prefix                           string // WordPiece: marks the inner parts of a word
 	longest                          int
@@ -110,6 +115,8 @@ type component struct {
 	Dropout      *float64          `json:"dropout"`
 	ByteFallback bool              `json:"byte_fallback"`
 	IgnoreMerges bool              `json:"ignore_merges"`
+	Digits       bool              `json:"individual_digits"`
+	Prepend      string            `json:"prepend"`
 	Vocab        map[string]int    `json:"vocab"`
 	Merges       []json.RawMessage `json:"merges"`
 }
@@ -132,6 +139,9 @@ func newPretrained(b []byte) (*pretrained, error) {
 		PreTokenizer  *component      `json:"pre_tokenizer"`
 		PostProcessor *component      `json:"post_processor"`
 		Model         json.RawMessage `json:"model"`
+		Padding       *struct {
+			ID int `json:"pad_id"`
+		} `json:"padding"`
 	}
 	if err := json.Unmarshal(b, &f); err != nil {
 		return nil, fmt.Errorf("%w: tokenizer: %v", ErrData, err)
@@ -196,6 +206,11 @@ func newPretrained(b []byte) (*pretrained, error) {
 			p.pad = a.ID
 		}
 	}
+	if f.Padding != nil {
+		if _, ok := p.tokens[f.Padding.ID]; ok {
+			p.pad = f.Padding.ID
+		}
+	}
 	if m.Unknown != nil {
 		id, ok := p.index[*m.Unknown]
 		if !ok {
@@ -229,15 +244,19 @@ func (p *pretrained) token(id int, text string) error {
 }
 
 func (p *pretrained) bytePairs(m component, normalizer, pre *component) error {
-	switch {
-	case normalizer != nil:
-		return unsupported("normalizer for BPE", normalizer.Type)
-	case pre == nil || pre.Type != "ByteLevel" || !isTrue(pre.UseRegex, true):
-		return unsupported("BPE without the splitting of", "GPT-2")
-	case m.Prefix != nil && *m.Prefix != "" || m.Suffix != nil && *m.Suffix != "" || m.ByteFallback || m.IgnoreMerges || m.Dropout != nil && *m.Dropout != 0:
+	if m.Prefix != nil && *m.Prefix != "" || m.Suffix != nil && *m.Suffix != "" || m.IgnoreMerges && m.ByteFallback || m.Dropout != nil && *m.Dropout != 0 {
 		return unsupported("option of the model", "BPE")
 	}
-	p.prefixSpace = isTrue(pre.AddPrefixSpace, true)
+	var err error
+	p.words = m.IgnoreMerges
+	if m.ByteFallback {
+		p.spaced, err = newSpaced(normalizer, pre)
+	} else {
+		err = p.byteLevel(normalizer, pre)
+	}
+	if err != nil {
+		return err
+	}
 	list := make([][2]string, len(m.Merges))
 	for i, raw := range m.Merges {
 		var pair []string
@@ -257,6 +276,33 @@ func (p *pretrained) bytePairs(m component, normalizer, pre *component) error {
 		list[i] = [2]string{pair[0], pair[1]}
 	}
 	p.merges = newMerges(list)
+	return nil
+}
+
+// byteLevel reads how a text is divided into words.
+func (p *pretrained) byteLevel(normalizer, pre *component) error {
+	if normalizer != nil && normalizer.Type != "NFC" && (normalizer.Type != "Sequence" || len(normalizer.Normalizers) > 0) {
+		return unsupported("normalizer for BPE", normalizer.Type)
+	}
+	p.pieces = pieces
+	if pre != nil && pre.Type == "Sequence" && len(pre.PreTokenizers) == 2 {
+		first := pre.PreTokenizers[0]
+		pre = &pre.PreTokenizers[1]
+		switch f, ok := splits[first.Pattern.Regex]; {
+		case first.Type == "Digits" && first.Digits && isTrue(pre.UseRegex, true):
+			p.pieces = singleDigits
+		case first.Type == "Split" && ok && !isTrue(pre.UseRegex, true):
+			p.pieces = f
+		default:
+			return unsupported("splitting for BPE", first.Type+" "+first.Pattern.Regex)
+		}
+	} else if pre != nil && !isTrue(pre.UseRegex, true) {
+		return unsupported("BPE without the splitting of", "GPT-2")
+	}
+	if pre == nil || pre.Type != "ByteLevel" {
+		return unsupported("BPE without", "ByteLevel")
+	}
+	p.prefixSpace = isTrue(pre.AddPrefixSpace, true)
 	return nil
 }
 
@@ -342,39 +388,7 @@ func tokenNumber(v []any) (int, bool) {
 // encode returns the numbers of a text with at most limit tokens including the
 // special ones around it. Zero as limit means no limit.
 func (p *pretrained) encode(text string, limit int) []int {
-	text = strings.ToValidUTF8(text, "\uFFFD")
-	var ids []int
-	for start := true; text != ""; start = false {
-		// Added tokens are found first, the longest one at every place.
-		at, end, found := len(text), len(text), -1
-		for i, a := range p.added {
-			k := strings.Index(text, a.Content)
-			if k >= 0 && (k < at || k == at && found >= 0 && len(a.Content) > len(p.added[found].Content)) {
-				at, end, found = k, k+len(a.Content), i
-			}
-		}
-		before := text[:at]
-		text = text[end:]
-		if found >= 0 && p.added[found].LStrip {
-			before = strings.TrimRightFunc(before, unicode.IsSpace)
-		}
-		if found >= 0 && p.added[found].RStrip {
-			text = strings.TrimLeftFunc(text, unicode.IsSpace)
-		}
-		if before != "" {
-			switch {
-			case p.unigram != nil:
-				ids = p.encodeUnigram(ids, before, start)
-			case p.merges != nil:
-				ids = p.encodeBytes(ids, before)
-			default:
-				ids = p.encodeWords(ids, before)
-			}
-		}
-		if found >= 0 {
-			ids = append(ids, p.added[found].ID)
-		}
-	}
+	ids := p.encodeWith(text, p.added)
 	if limit > 0 {
 		ids = ids[:min(len(ids), max(limit-len(p.before)-len(p.after), 0))]
 	}
@@ -383,6 +397,46 @@ func (p *pretrained) encode(text string, limit int) []int {
 		out = out[:min(len(out), limit)]
 	}
 	return out
+}
+
+// encodeWith looks for the tokens in added and divides everything else.
+func (p *pretrained) encodeWith(text string, added []addedToken) []int {
+	text = strings.ToValidUTF8(text, "\uFFFD")
+	var ids []int
+	for start := true; text != ""; start = false {
+		// Added tokens are found first, the longest one at every place.
+		at, end, found := len(text), len(text), -1
+		for i, a := range added {
+			k := strings.Index(text, a.Content)
+			if k >= 0 && (k < at || k == at && found >= 0 && len(a.Content) > len(added[found].Content)) {
+				at, end, found = k, k+len(a.Content), i
+			}
+		}
+		before := text[:at]
+		text = text[end:]
+		if found >= 0 && added[found].LStrip {
+			before = strings.TrimRightFunc(before, unicode.IsSpace)
+		}
+		if found >= 0 && added[found].RStrip {
+			text = strings.TrimLeftFunc(text, unicode.IsSpace)
+		}
+		if before != "" {
+			switch {
+			case p.unigram != nil:
+				ids = p.encodeUnigram(ids, before, start)
+			case p.spaced != nil:
+				ids = p.encodeSpaced(ids, before, start)
+			case p.merges != nil:
+				ids = p.encodeBytes(ids, before)
+			default:
+				ids = p.encodeWords(ids, before)
+			}
+		}
+		if found >= 0 {
+			ids = append(ids, added[found].ID)
+		}
+	}
+	return ids
 }
 
 // byteRunes shows every byte as a visible character: printable ones stand for
@@ -405,13 +459,19 @@ func (p *pretrained) encodeBytes(ids []int, text string) []int {
 	if p.prefixSpace && text[0] != ' ' {
 		text = " " + text
 	}
-	for _, piece := range pieces(text) {
+	for _, piece := range p.pieces(text) {
 		parts := make([]string, 0, len(piece))
 		for _, b := range []byte(piece) {
 			if _, ok := p.index[byteRunes[b]]; ok {
 				parts = append(parts, byteRunes[b])
 			} else if p.unknown >= 0 {
 				parts = append(parts, p.tokens[p.unknown])
+			}
+		}
+		if p.words {
+			if id, ok := p.index[strings.Join(parts, "")]; ok {
+				ids = append(ids, id)
+				continue
 			}
 		}
 		for _, t := range p.merges.apply(parts) {
@@ -550,14 +610,14 @@ func (p *pretrained) decode(ids []int) string {
 				t = strings.TrimPrefix(t, " ")
 			}
 			b.WriteString(t)
-		case p.merges != nil:
-			for _, r := range t {
-				if c, ok := runeBytes[r]; ok {
-					raw = append(raw, c)
-				} else {
-					raw = utf8.AppendRune(raw, r)
-				}
+		case p.spaced != nil:
+			c := p.bytes(id)
+			if b.Len() == 0 && len(raw) == 0 && p.spaced.starts() {
+				c = bytes.TrimPrefix(c, []byte(" "))
 			}
+			raw = append(raw, c...)
+		case p.merges != nil:
+			raw = append(raw, p.bytes(id)...)
 		case strings.HasPrefix(t, p.prefix):
 			b.WriteString(t[len(p.prefix):])
 		default:
@@ -569,4 +629,32 @@ func (p *pretrained) decode(ids []int) string {
 	}
 	flush()
 	return b.String()
+}
+
+// bytes returns what a token stands for. Not every token is valid text on its own.
+func (p *pretrained) bytes(id int) []byte {
+	t := p.tokens[id]
+	if p.special[id] {
+		return nil
+	}
+	var raw []byte
+	switch {
+	case p.unigram != nil:
+		return []byte(strings.ReplaceAll(t, p.unigram.marker, " "))
+	case p.spaced != nil:
+		if b, ok := byteToken(t); ok {
+			return []byte{b}
+		}
+		return []byte(strings.ReplaceAll(t, spaceMark, " "))
+	case p.merges != nil:
+		for _, r := range t {
+			if c, ok := runeBytes[r]; ok {
+				raw = append(raw, c)
+			} else {
+				raw = utf8.AppendRune(raw, r)
+			}
+		}
+		return raw
+	}
+	return []byte(t)
 }

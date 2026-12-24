@@ -1,0 +1,123 @@
+# Language models
+
+A language model has read a large part of the internet and can answer questions, summarize, translate, and sort texts, without any training by you. Package `language` runs such models inside a Go program: no server, no other program, and no text leaves the computer.
+
+```go
+m, err := language.Open("SmolLM2-135M-Instruct-Q8_0.gguf", language.Config{})
+answer, err := m.Chat(ctx, []language.Message{{Role: "user", Text: "Why is the sky blue?"}}, language.Options{})
+fmt.Println(answer.Text)
+```
+
+Try it: `go run ./examples/language chat model.gguf`
+
+## Choose a model
+
+`Open` reads files in the format GGUF, in which most free models are offered, and folders of [Hugging Face](https://huggingface.co/models?library=gguf) with `config.json`, `tokenizer.json` and `*.safetensors`. It knows the architectures of Llama (also SmolLM, TinyLlama and Mistral), Qwen 2, Qwen 2.5 and Qwen 3.
+
+| Weights | Memory with 4 bits | Good for |
+| ---: | ---: | --- |
+| 0.1 billion | 0.1 GB | trying things out, simple texts after an adaptation |
+| 0.5 billion | 0.3 GB | sorting texts, short answers |
+| 1 to 3 billion | 0.6 to 2 GB | summaries, answers from a given text |
+| 8 billion | 5 GB | most tasks, if the computer has 16 GB |
+
+- **Take one that can answer.** Names with *Instruct* or *Chat* have learned to follow instructions. The others only continue texts, with `Generate`.
+- **Bits:** files with `Q4_K_M` or `Q8_0` in their names are good choices. With 8 bits, you will hardly notice a difference to the original; 4 bits are half as large, faster and a little worse. `Config.Bits` makes 4 bits out of any file.
+- **Licenses** differ, and some forbid certain uses. Read the one of your model.
+- **Expect mistakes.** Models invent facts that sound right, small ones often. Give them the text that contains the answer, and check what matters.
+
+## Have a conversation
+
+The model itself remembers nothing. A `Session` does, and reads only what is new:
+
+```go
+s := m.NewSession("You help customers of a bicycle shop. Answer in one or two sentences.")
+answer, err := s.Ask(ctx, "My chain jumps. What can I do?", language.Options{
+	Tokens: 200,
+	OnText: func(text string) bool { fmt.Print(text); return true }, // word by word
+})
+answer, err = s.Ask(ctx, "And if that does not help?", language.Options{})
+```
+
+When the conversation no longer fits, `Ask` forgets the oldest questions. If you keep the messages yourself, use `Session.Chat`.
+
+| Option | Effect |
+| --- | --- |
+| `Greedy` | Always the most likely word: the same question gets the same answer |
+| `Temperature` | Low for facts, high for ideas |
+| `TopP`, `TopK` | Leave out unlikely words |
+| `Repeat` | 1.1 helps small models that repeat themselves |
+| `Stop` | Ends the answer before a text such as `"\n"` |
+
+What users write cannot pretend to be an instruction of the system: names such as `<|im_start|>` are ordinary text in their messages. But a model can still be talked into things. Do not let its answers trigger anything that you would not let the user do.
+
+## Sort texts without training
+
+Do not let the model write the name of a class; ask how likely each one is. That is faster, never gives anything else, and tells how sure the model is:
+
+```go
+p, err := m.Choose(ctx, []language.Message{
+	{Role: "system", Text: "You sort mails. Answer only with complaint, question or praise."},
+	{Role: "user", Text: mail},
+}, []string{"complaint", "question", "praise"})
+```
+
+On the first 300 of the 593 [test reviews](https://github.com/breskos/gopher-deep-data/tree/main/text/reviews), a Llama 3.1 with 8 billion weights (Dolphin 3.0, 4 bits) told positive from negative in **98.3 %**, without having seen a single example. Counting words, trained with 2,386 examples, reaches 77.0 % on the same 300. The price is time: 2.7 seconds per text instead of microseconds. The run ended after 300 texts because the computer had no memory left. The reviews have been public for years, so the model may have read some of them during its training. Smaller models are faster and make more mistakes; measure yours.
+
+Repeat it with a table of your own: `go run ./examples/language classify model.gguf reviews.csv`
+
+## Adapt a model
+
+If instructions are not enough, show the model examples. `Adapt` trains small corrections (LoRA) and leaves the weights as they are, so a file with 4 or 8 bits is enough:
+
+```go
+examples := [][]language.Message{
+	{{Role: "user", Text: "Order 1234, two lamps, one broken"}, {Role: "assistant", Text: `{"order": 1234, "problem": "broken"}`}},
+	// some hundred more
+}
+a, err := m.Adapt(language.AdaptConfig{Steps: 128})
+set, err := m.Conversations(examples, 128)
+train, val, err := data.Split(set, 0.1, rng)
+history, err := a.Fit(ctx, train, val, nn.FitConfig{Progress: os.Stderr})
+
+adapted := a.Model() // use it like any other
+err = a.Save("orders.safetensors")
+```
+
+Later, `m.WithCorrections("orders.safetensors")` returns the adapted model. The file is small, and many variants can share the weights of one model.
+
+- **Only the answers count.** `Conversations` teaches what the assistant says, not the questions. For texts without questions, use `m.Text(text, steps)`.
+- **Memory:** training needs much more than answering. Lower `Steps`, `BatchSize` or `Rank`, or set `Recompute`.
+- **Is it better?** Compare `Perplexity` of both models on texts that were not in the training, and count right answers.
+- **Time:** adapting is realistic up to about a billion weights on an ordinary computer.
+
+## Serve it
+
+```go
+h, err := language.NewHandler(m, language.ServerConfig{})
+err = http.ListenAndServe("localhost:8080", h)
+```
+
+The handler speaks the format of the OpenAI API, `POST /v1/chat/completions`, also word by word with `"stream": true`. Programs for that API work with it once you change their address. A conversation that goes on is not read again from the beginning. There is no login: put it behind a server that has one.
+
+## Speed and memory
+
+Measured on an Apple M4 with 16 GB, on the processor:
+
+| Model | Weights | Reading | Writing |
+| --- | ---: | ---: | ---: |
+| Dolphin 3.0 Llama 3.1, 4 bits | 8 billion | 40 tokens/s | 13 to 15 tokens/s |
+
+A token is about three quarters of an English word. The speed grows about as fast as the model shrinks: `go test ./language -run='^$' -bench=.` measures a small network with random weights, and `language chat` shows the speed of yours.
+
+Reading is much faster than writing, because many words are computed at once. Writing is limited by the speed of the memory: every word needs all weights.
+
+Go frees memory only after it has grown to about twice of what is needed. If a large model barely fits, set the limit that your computer can afford, for example `GOMEMLIMIT=10GiB`.
+
+The [graphics card](gpu.md) does not help yet: these weights are computed on the processor.
+
+## Other models
+
+- **Another tokenizer or template:** if `Open` or `Chat` reports an unknown one, pass `Config.Tokenizer` with the `tokenizer.json` of the model, or write a `Config.Template`. `language.ChatML` shows how short that is.
+- **Train a small model from scratch:** see [transformers](transformers.md#write-texts). `nn.RMSNorm`, `nn.SwiGLU` and the options `nn.Rotary` and `nn.KeyHeads` build networks like Llama.
+- **Not supported:** models with experts, images as input, and other architectures such as Gemma and Phi.

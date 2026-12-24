@@ -24,8 +24,8 @@ A `Tape` records operations while they run. `Backward` walks the record in rever
 | Shape | `Reshape`, `Concat`, `Slice`, `Transpose`, `ReverseSteps` |
 | Losses | `CrossEntropy`, `SoftCrossEntropy`, `BinaryCrossEntropy`, `MSE`, `Huber` |
 | Images | `Conv2D`, `GroupedConv2D`, `ConvTranspose2D`, `Upsample2D`, `MaxPool2D`, `AvgPool2D` |
-| Sequences | `Embedding`, `GRU`, `LSTM`, `Windows`, `Step`, `MeanSteps`, `MaxSteps`, `Attention`, `AttentionWith`, `Rotary` |
-| Normalization, training | `BatchNorm`, `GroupNorm`, `LayerNorm`, `Normalize`, `Dropout` |
+| Sequences | `Embedding`, `GRU`, `LSTM`, `Windows`, `Step`, `MeanSteps`, `MaxSteps`, `Attention`, `AttentionWith`, `AttentionCached`, `Rotary`, `RotaryWith` |
+| Normalization, training | `BatchNorm`, `GroupNorm`, `LayerNorm`, `RMSNorm`, `Normalize`, `Dropout` |
 
 Read results with `Var.Data`, or `Var.Item` for a single value. A `Param` comes from `net.Params()` or, without a network, from `grad.NewParam(name, value)`.
 

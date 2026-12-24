@@ -3,6 +3,23 @@ All notable changes to this project will be documented in this file.
 
 Nothing is published yet. The versions below are steps of the development; the first release contains them all.
 
+## [1.14.0]
+
+Language models. See [docs/language.md](docs/language.md).
+
+### Added
+- package `language`: runs Llama, Mistral, SmolLM, Qwen 2, 2.5 and 3 from GGUF files or folders of Hugging Face, with 4 or 8 bits per weight. `Chat`, `Generate`, `Choose` for sorting texts without training, `Perplexity`, and a `Session` that remembers what it has read
+- `Model.Adapt`: learns from examples with small corrections (LoRA) next to weights of 4 or 8 bits
+- `language.NewHandler`: answers over HTTP in the format of the OpenAI API, also word by word
+- `data.ReadTokenizer` also reads the tokenizers of Llama 2 and 3, Mistral, Qwen and SmolLM; `data.NewTokenizer`, `Vocabulary.EncodeText`, `Bytes` and `Special`
+- `nn.RMSNorm`, `nn.SwiGLU` and the option `nn.KeyHeads` for attention
+- `Tape.RMSNorm`, `RotaryWith`, `AttentionCached`, `LinearPacked` and `EmbeddingPacked` with `grad.NewPackedWeights`; `AttentionConfig.KeyHeads`
+- the example [language](examples/language)
+
+### Changed
+- tokenizers divide very long words much faster
+- choosing the next word with `TopK` or `TopP` is faster for large vocabularies; the results stay the same
+
 ## [1.13.0]
 
 Graphics cards. See [docs/gpu.md](docs/gpu.md).

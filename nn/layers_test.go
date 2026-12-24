@@ -41,6 +41,7 @@ func TestNewLayers(t *testing.T) {
 		"both gru":      {sequence, []int{6, 6}, func() []Layer { return []Layer{GRU(3, Bidirectional())} }},
 		"both lstm":     {sequence, []int{6, 6}, func() []Layer { return []Layer{LSTM(3, Bidirectional())} }},
 		"rotary":        {sequence, sequence, func() []Layer { return []Layer{Attention(2, Rotary(), Causal())} }},
+		"modern":        {sequence, sequence, func() []Layer { return []Layer{RMSNorm(), Attention(2, KeyHeads(1), Causal()), SwiGLU(5)} }},
 		"part":          {sequence, sequence, func() []Layer { return []Layer{Part(1, 4, Dense(4))} }},
 		"steps":         {sequence, []int{2, 5}, func() []Layer { return []Layer{Dense(5), Steps(4, 0)} }},
 		"cross":         {sequence, sequence, func() []Layer { return []Layer{Residual(CrossAttention(2, 4))} }},
@@ -121,6 +122,9 @@ func TestLayerErrors(t *testing.T) {
 		"side by side":    {image, []Layer{Skip(MaxPool(2))}, "side by side"},
 		"skip":            {image, []Layer{Skip()}, "no layers"},
 		"rotary":          {sequence, []Layer{Attention(4, Rotary())}, "even number"},
+		"shared keys":     {sequence, []Layer{Attention(4, KeyHeads(3))}, "cannot share"},
+		"no keys":         {sequence, []Layer{Attention(4, KeyHeads(0))}, "cannot share"},
+		"swiglu":          {sequence, []Layer{SwiGLU(0)}, "positive"},
 		"source":          {sequence, []Layer{CrossAttention(2, 6)}, "source"},
 		"cross causal":    {sequence, []Layer{CrossAttention(2, 3, Causal())}, "not possible"},
 		"part":            {sequence, []Layer{Part(3, 7, Dense(4))}, "do not exist"},
@@ -210,6 +214,9 @@ func TestStepper(t *testing.T) {
 		"transformer": {[]int{6}, []Layer{
 			Embedding(9, 8), Positions(), Residual(LayerNorm(), Attention(2, Causal()), Dropout(0.1)),
 			Residual(LayerNorm(), Attention(4, Causal(), Rotary())), Skip(Dense(3), GELU()), Dense(9),
+		}},
+		"modern": {[]int{6}, []Layer{
+			Embedding(9, 8), Residual(RMSNorm(), Attention(4, Causal(), Rotary(), KeyHeads(2))), Residual(RMSNorm(), SwiGLU(12)), Dense(9),
 		}},
 		"recurrent": {[]int{6, 3}, []Layer{Normalize([]float32{1, 2, 3}, []float32{1, 2, 4}), GRU(5), Residual(LSTM(4)), Parallel(Dense(2), Sequential(Dense(3), LeakyReLU(0.1)))}},
 		"past":      {[]int{6, 3}, []Layer{Conv1D(4, 3, PastOnly()), ReLU(), Residual(Conv1D(4, 2, PastOnly(), Dilation(3), NoBias()), Tanh()), Conv1D(3, 1, PastOnly())}},

@@ -26,6 +26,7 @@ label, err := net.Classify(x)
 - **One program from data to production:** train, evaluate, explain, serve over HTTP, notice when the inputs change, and replace the model without losing a request.
 - **Fast on ordinary processors:** matrix kernels in Go assembly for arm64 and amd64 are part of every build, and training uses all cores. `go build` is all you need.
 - **Starts from what others have trained:** ResNet with ImageNet weights, text encoders such as BERT and RoBERTa, and networks in the ONNX format, with LoRA to adapt them.
+- **Runs language models:** Llama, Qwen, Mistral and SmolLM answer questions and sort texts inside your program, with 4 or 8 bits per weight, and learn from your examples.
 - **Open for your own ideas:** automatic differentiation is a public package, so a layer of your own needs only a forward pass.
 - **Reproducible:** the same seed gives the same network, bit for bit, for any number of cores on the same machine and build.
 - **Tested thoroughly:** every gradient is checked numerically, outputs and training steps are compared with PyTorch, every loader is fuzz-tested, and every package has a test coverage of at least 95 %. Mistakes are errors, not panics.
@@ -137,6 +138,7 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 | --- | --- | --- | --- |
 | Classify texts with a pretrained encoder | `hub.Texts` | [Fine-tuning](docs/finetuning.md#classify-texts-with-a-pretrained-encoder) | |
 | Classify short texts from scratch | `data.Vocabulary`, `models.TextCNN` | [Sequences](docs/sequences.md#text) | [sentiment](examples/sentiment) |
+| Ask a language model, sort texts without training | `language.Open` | [Language models](docs/language.md) | [language](examples/language) |
 | Generate text | `models.LanguageModel`, `models.Generate` | [Transformers](docs/transformers.md#write-texts) | [textgen](examples/textgen) |
 | Turn a sequence into another | `models.Translator`, `models.Translate` | [Transformers](docs/transformers.md#turn-one-sequence-into-another) | |
 
@@ -190,6 +192,7 @@ Measured on an Apple M4, see [performance](docs/performance.md):
 | `nn` | Layers, optimizers, training with `Fit`, predictions without allocations |
 | `models` | Ready-made architectures |
 | `hub` | Pretrained networks by name, downloaded once and checked |
+| `language` | Language models such as Llama and Qwen: answers, sorting, adapting, a server |
 | `data` | Data sets, images, CSV files, time series, texts and tokenizers, augmentation |
 | `graphs` | Networks for things and the links between them |
 | `agents` | Learning by reward |

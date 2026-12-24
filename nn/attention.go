@@ -26,8 +26,15 @@ func IgnorePadding() AttentionOption { return func(a *attention) { a.ignorePaddi
 // number of values per head must be even.
 func Rotary() AttentionOption { return func(a *attention) { a.rotary = true } }
 
+// KeyHeads lets neighboring heads share their keys and values, so that there are only n
+// heads of them. n must divide the number of heads. It saves weights and, when a network
+// writes texts, memory for the earlier steps. Large language models do so.
+func KeyHeads(n int) AttentionOption { return func(a *attention) { a.keyHeads, a.shared = n, true } }
+
 type attention struct {
 	heads                     int
+	keyHeads                  int // 0 without KeyHeads
+	shared                    bool
 	causal                    bool
 	ignorePadding, rotary     bool
 	cross                     bool
@@ -61,6 +68,9 @@ func (a *attention) Build(b *Builder, in []int) ([]int, error) {
 	if a.heads < 1 || in[1]%a.heads != 0 {
 		return nil, fmt.Errorf("%d values cannot be divided among %d heads", in[1], a.heads)
 	}
+	if a.shared && (a.keyHeads < 1 || a.heads%a.keyHeads != 0) {
+		return nil, fmt.Errorf("%d heads cannot share %d heads of keys", a.heads, a.keyHeads)
+	}
 	if a.rotary && in[1]/a.heads%2 != 0 {
 		return nil, fmt.Errorf("Rotary needs an even number of values per head, got %d", in[1]/a.heads)
 	}
@@ -70,7 +80,11 @@ func (a *attention) Build(b *Builder, in []int) ([]int, error) {
 	if a.cross && (a.causal || a.rotary) {
 		return nil, errors.New("Causal and Rotary are not possible for CrossAttention")
 	}
-	a.query, a.key, a.value, a.output = Dense(in[1]), Dense(in[1]), Dense(in[1]), Dense(in[1])
+	keys := in[1]
+	if a.shared {
+		keys = in[1] / a.heads * a.keyHeads
+	}
+	a.query, a.key, a.value, a.output = Dense(in[1]), Dense(keys), Dense(keys), Dense(in[1])
 	for _, l := range []struct {
 		name  string
 		layer Layer
@@ -83,7 +97,7 @@ func (a *attention) Build(b *Builder, in []int) ([]int, error) {
 }
 
 func (a *attention) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
-	cfg := grad.AttentionConfig{Heads: a.heads, Causal: a.causal}
+	cfg := grad.AttentionConfig{Heads: a.heads, KeyHeads: a.keyHeads, Causal: a.causal}
 	if a.ignorePadding {
 		mask, ok := padding(t, x)
 		if !ok {
@@ -96,9 +110,18 @@ func (a *attention) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 	}
 	q, k := a.query.Forward(t, x), a.key.Forward(t, x)
 	if a.rotary {
-		q, k = t.Rotary(q, a.heads, 0), t.Rotary(k, a.heads, 0)
+		q, k = a.turn(t, q, k, 0)
 	}
 	return a.output.Forward(t, t.AttentionWith(q, k, a.value.Forward(t, x), cfg))
+}
+
+// turn applies Rotary to queries and keys from step first on.
+func (a *attention) turn(t *grad.Tape, q, k *grad.Var, first int) (*grad.Var, *grad.Var) {
+	if t.Err() != nil {
+		return q, k
+	}
+	angles := grad.NewAngles(first, q.Dim(1), grad.RotarySpeeds(q.Dim(2)/a.heads, 10000))
+	return t.RotaryWith(q, angles), t.RotaryWith(k, angles)
 }
 
 // look lets the steps after the source look at the source.
@@ -117,7 +140,7 @@ func (a *attention) look(t *grad.Tape, x *grad.Var, cfg grad.AttentionConfig) *g
 }
 
 func (a *attention) spec() spec {
-	s := spec{Type: "attention", Heads: a.heads, Causal: a.causal, Padding: a.ignorePadding, Rotary: a.rotary}
+	s := spec{Type: "attention", Heads: a.heads, Causal: a.causal, Padding: a.ignorePadding, Rotary: a.rotary, KeyHeads: a.keyHeads}
 	if a.cross {
 		s.Type, s.To = "crossattention", a.source
 	}
@@ -235,6 +258,61 @@ func (n *layerNorm) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 	return t.LayerNorm(x, t.Param(n.gain), t.Param(n.shift))
 }
 func (n *layerNorm) spec() spec { return spec{Type: "layernorm", Epsilon: n.epsilon} }
+
+type rmsNorm struct {
+	gain    *grad.Param
+	epsilon float64
+}
+
+// RMSNorm returns a layer that divides the last dimension, for example the values of every
+// step, by the square root of its mean square. It is a simpler LayerNorm that most large
+// language models use.
+func RMSNorm() Layer { return &rmsNorm{epsilon: 1e-6} }
+
+func (n *rmsNorm) Build(b *Builder, in []int) ([]int, error) {
+	if n.gain != nil {
+		return nil, ErrBuilt
+	}
+	n.gain = b.Constant("gain", 1, in[len(in)-1])
+	return in, nil
+}
+
+func (n *rmsNorm) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
+	return t.RMSNorm(x, t.Param(n.gain), n.epsilon)
+}
+func (n *rmsNorm) spec() spec { return spec{Type: "rmsnorm"} }
+
+type swiGLU struct {
+	hidden              int
+	gate, value, output Layer
+}
+
+// SwiGLU returns the dense part of the blocks of most large language models:
+// output(SiLU(gate(x))·value(x)), three dense layers without bias. hidden is the number of
+// values in between, often 8/3 of the width. It learns a little better than Dense, GELU and
+// Dense of the same size.
+func SwiGLU(hidden int) Layer { return &swiGLU{hidden: hidden} }
+
+func (s *swiGLU) Build(b *Builder, in []int) ([]int, error) {
+	if s.gate != nil {
+		return nil, ErrBuilt
+	}
+	s.gate, s.value = &dense{outputs: s.hidden, noBias: true}, &dense{outputs: s.hidden, noBias: true}
+	s.output = &dense{outputs: in[len(in)-1], noBias: true}
+	inner, err := b.Build("gate", s.gate, in)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := b.Build("value", s.value, in); err != nil {
+		return nil, err
+	}
+	return b.Build("output", s.output, inner)
+}
+
+func (s *swiGLU) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
+	return s.output.Forward(t, t.Mul(t.SiLU(s.gate.Forward(t, x)), s.value.Forward(t, x)))
+}
+func (s *swiGLU) spec() spec { return spec{Type: "swiglu", Size: s.hidden} }
 
 type positions struct{ table *grad.Param }
 

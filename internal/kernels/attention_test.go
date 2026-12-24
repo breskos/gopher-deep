@@ -66,10 +66,10 @@ func TestGroupNorm(t *testing.T) {
 func TestRotate(t *testing.T) {
 	x := random(rand.New(rand.NewPCG(13, 1)), 24)
 	check(t, "Rotate", 24, [][]float64{x},
-		func(y []float64) { Rotate(y, x, 8, 2, 5, false) },
+		func(y []float64) { Rotate(y, x, 8, NewAngles(5, 3, RotarySpeeds(4, 10000)), false) },
 		func(gy, _ []float64) [][]float64 {
 			gx := zeros(x)
-			Rotate(gx, gy, 8, 2, 5, true)
+			Rotate(gx, gy, 8, NewAngles(5, 3, RotarySpeeds(4, 10000)), true)
 			return [][]float64{gx}
 		})
 }

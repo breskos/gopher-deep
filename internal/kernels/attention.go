@@ -1,17 +1,38 @@
 package kernels
 
-import "math"
+import (
+	"math"
+	"sync"
+)
 
 // Attention describes multi-head attention for one sample: Steps queries look
 // at Keys keys and values, all rows of Size values that are divided among the
 // heads. If Causal is set, a query sees only keys up to its own position; the
 // first Past keys come before the first query. Keys for which Ignore is true are
 // seen by nobody.
+//
+// With KeyHeads, there are fewer heads of keys and values than of queries, and
+// neighboring heads share them. Zero means as many. Size belongs to the queries.
 type Attention struct {
 	Steps, Keys, Size, Heads int
+	KeyHeads                 int
 	Causal                   bool
 	Past                     int
 	Ignore                   []bool // nil or one value per key
+}
+
+// share returns the head of the keys and values for head h, and the size of a row of them.
+func (a Attention) share(h int) (head, size int) {
+	if a.KeyHeads == 0 {
+		return h, a.Size
+	}
+	return h * a.KeyHeads / a.Heads, a.Size / a.Heads * a.KeyHeads
+}
+
+// KeySize returns the length of a row of keys or values.
+func (a Attention) KeySize() int {
+	_, size := a.share(0)
+	return size
 }
 
 // Weights returns the number of attention weights, [Heads, Steps, Keys].
@@ -59,8 +80,9 @@ func AttentionForward[T Float](a Attention, y, q, k, v, weights, scratch []T) {
 	for h := range a.Heads {
 		w := weights[h*n : (h+1)*n]
 		head(qh, q, h, d, a.Size)
-		head(kh, k, h, d, a.Size)
-		head(vh, v, h, d, a.Size)
+		keyHead, keySize := a.share(h)
+		head(kh, k, keyHead, d, keySize)
+		head(vh, v, keyHead, d, keySize)
 		for i := range qh {
 			qh[i] *= scale
 		}
@@ -117,18 +139,19 @@ func AttentionBackward[T Float](a Attention, gq, gk, gv, gy, q, k, v, weights, s
 	scale := T(1 / math.Sqrt(float64(d)))
 	for h := range a.Heads {
 		w := weights[h*n : (h+1)*n]
+		keyHead, keySize := a.share(h)
 		head(gyh, gy, h, d, a.Size)
 		if gv != nil { // gv += wᵀ·gy
 			Transpose(turned, w, a.Steps, a.Keys)
 			clear(sum)
 			MatMul(sum, turned, gyh, a.Keys, a.Steps, d)
-			addHead(gv, sum, h, d, a.Size)
+			addHead(gv, sum, keyHead, d, keySize)
 		}
 		if gq == nil && gk == nil {
 			continue
 		}
 		// The gradient of the scores before the softmax goes to gw.
-		head(keys, v, h, d, a.Size)
+		head(keys, v, keyHead, d, keySize)
 		clear(turned)
 		MatMulT(turned, gyh, keys, a.Steps, a.Keys, d)
 		clear(gw)
@@ -140,7 +163,7 @@ func AttentionBackward[T Float](a Attention, gq, gk, gv, gy, q, k, v, weights, s
 			gw[i] *= scale
 		}
 		if gq != nil { // gq += gw·k
-			head(keys, k, h, d, a.Size)
+			head(keys, k, keyHead, d, keySize)
 			clear(other)
 			MatMul(other, gw, keys, a.Steps, a.Keys, d)
 			addHead(gq, other, h, d, a.Size)
@@ -150,7 +173,7 @@ func AttentionBackward[T Float](a Attention, gq, gk, gv, gy, q, k, v, weights, s
 			Transpose(turned, gw, a.Steps, a.Keys)
 			clear(sum)
 			MatMul(sum, turned, other, a.Keys, a.Steps, d)
-			addHead(gk, sum, h, d, a.Size)
+			addHead(gk, sum, keyHead, d, keySize)
 		}
 	}
 }
@@ -206,25 +229,206 @@ func LayerNormGrad[T Float](gx, gg, gs, gy, x, gain []T, n int, e float64) {
 	}
 }
 
+// RMSNorm divides every row of n values of x by the square root of their mean square and
+// multiplies by gain. e is added to the mean.
+func RMSNorm[T Float](y, x, gain []T, n int, e float64) {
+	for o := 0; o < len(x); o += n {
+		row, out := x[o:o+n], y[o:o+n]
+		inv := T(1 / math.Sqrt(squares(row)/float64(n)+e))
+		for i, v := range row {
+			out[i] = v * inv * gain[i]
+		}
+	}
+}
+
+func squares[T Float](x []T) (sum float64) {
+	for _, v := range x {
+		sum += float64(v) * float64(v)
+	}
+	return sum
+}
+
+// RMSNormGrad adds the gradients of RMSNorm. gx and gg may be nil.
+func RMSNormGrad[T Float](gx, gg, gy, x, gain []T, n int, e float64) {
+	for o := 0; o < len(x); o += n {
+		row, g := x[o:o+n], gy[o:o+n]
+		inv := T(1 / math.Sqrt(squares(row)/float64(n)+e))
+		var dot float64
+		for i, v := range row {
+			if gg != nil {
+				gg[i] += g[i] * v * inv
+			}
+			dot += float64(g[i]) * float64(gain[i]) * float64(v)
+		}
+		if gx == nil {
+			continue
+		}
+		f, dst := T(dot/float64(n))*inv*inv*inv, gx[o:o+n]
+		for i, v := range row {
+			dst[i] += g[i]*gain[i]*inv - v*f
+		}
+	}
+}
+
+// Angles holds the cosine and sine for the turns of a rotary position embedding: for
+// every step one pair per pair of neighboring values of a head.
+type Angles struct {
+	first, pairs int
+	speeds       []float64
+	turns        []float32 // cos, sin
+}
+
+// RotarySpeeds returns by how much every pair of the d values of a head turns from one step
+// to the next: base^(-2i/d). The usual base is 10000.
+func RotarySpeeds(d int, base float64) []float64 {
+	s := make([]float64, d/2)
+	for i := range s {
+		s[i] = math.Pow(base, -float64(2*i)/float64(d))
+	}
+	return s
+}
+
+// NewAngles computes the turns for steps from first on.
+func NewAngles(first, steps int, speeds []float64) *Angles {
+	a := &Angles{pairs: len(speeds), speeds: speeds}
+	a.Move(first, steps)
+	return a
+}
+
+// Move computes the turns for other steps and reuses the memory.
+func (a *Angles) Move(first, steps int) {
+	a.first = first
+	if n := 2 * a.pairs * steps; cap(a.turns) < n {
+		a.turns = make([]float32, n)
+	} else {
+		a.turns = a.turns[:n]
+	}
+	for s := range steps {
+		row := a.turns[2*a.pairs*s:]
+		for p, speed := range a.speeds {
+			sin, cos := math.Sincos(float64(first+s) * speed)
+			row[2*p], row[2*p+1] = float32(cos), float32(sin)
+		}
+	}
+}
+
+// Steps returns the number of steps.
+func (a *Angles) Steps() int { return len(a.turns) / max(2*a.pairs, 1) }
+
+// Pairs returns the number of pairs of a head.
+func (a *Angles) Pairs() int { return a.pairs }
+
+// Of returns the cosine and sine of every pair for step s.
+func (a *Angles) Of(s int) []float32 { return a.turns[2*a.pairs*s : 2*a.pairs*(s+1)] }
+
 // Rotate turns every pair of neighboring values of x [steps, size] by an angle
 // that grows with the position of the step and is different for every pair of a
-// head, known as rotary position embedding. first is the position of the first
-// step. back turns in the other direction, which is also the gradient.
-func Rotate[T Float](y, x []T, size, heads, first int, back bool) {
-	d := size / heads
-	for o := 0; o < len(x); o += size {
-		position := float64(first + o/size)
-		for p := 0; p+1 < d; p += 2 {
-			sin, cos := math.Sincos(position * math.Pow(10000, -float64(p)/float64(d)))
-			if back {
-				sin = -sin
-			}
-			s, c := T(sin), T(cos)
-			for h := o + p; h < o+size; h += d {
-				a, b := x[h], x[h+1]
-				y[h] += a*c - b*s
-				y[h+1] += a*s + b*c
+// head, known as rotary position embedding. back turns in the other direction, which
+// is also the gradient.
+func Rotate[T Float](y, x []T, size int, a *Angles, back bool) {
+	d := 2 * a.pairs
+	for s := 0; s*size < len(x); s++ {
+		turns := a.Of(s)
+		for h := s * size; h < (s+1)*size; h += d {
+			from, to := x[h:h+d], y[h:h+d]
+			for p := 0; p+1 < len(turns); p += 2 {
+				c, s := T(turns[p]), T(turns[p+1])
+				if back {
+					s = -s
+				}
+				a, b := from[p], from[p+1]
+				to[p] += a*c - b*s
+				to[p+1] += a*s + b*c
 			}
 		}
 	}
 }
+
+// KeyCache keeps the keys and values of earlier steps, so that attention needs to compute
+// only the new ones. Those of a head lie next to each other.
+type KeyCache struct {
+	n            int // steps
+	keys, values [][]float32
+}
+
+// Len returns the number of steps.
+func (c *KeyCache) Len() int { return c.n }
+
+// Cut forgets all steps but the first n.
+func (c *KeyCache) Cut(n int) {
+	c.n = min(c.n, max(n, 0))
+}
+
+// Bytes returns the size of the memory.
+func (c *KeyCache) Bytes() (n int) {
+	for h := range c.keys {
+		n += 4 * (cap(c.keys[h]) + cap(c.values[h]))
+	}
+	return n
+}
+
+// add appends new rows of keys and values [steps, KeySize].
+func (c *KeyCache) add(a Attention, k, v []float32) {
+	d, size := a.Size/a.Heads, a.KeySize()
+	if c.keys == nil {
+		c.keys, c.values = make([][]float32, size/d), make([][]float32, size/d)
+	}
+	for h := range c.keys {
+		for _, s := range []struct {
+			to   *[]float32
+			from []float32
+		}{{&c.keys[h], k}, {&c.values[h], v}} {
+			*s.to = (*s.to)[:c.n*d]
+			for o := h * d; o < len(s.from); o += size {
+				*s.to = append(*s.to, s.from[o:o+d]...)
+			}
+		}
+	}
+	c.n += len(k) / size
+}
+
+// AttentionCached computes y [steps, Size] for new queries q that see all steps of the cache
+// and the new keys k and values v up to their own, which it adds to the cache.
+func AttentionCached(run Workers, a Attention, y, q, k, v []float32, c *KeyCache) {
+	past := c.n
+	c.add(a, k, v)
+	d, keys := a.Size/a.Heads, c.n
+	scale := float32(1 / math.Sqrt(float64(d)))
+	work := func(lo, hi int) {
+		s := keySpaces.Get().(*[]float32)
+		defer keySpaces.Put(s)
+		if n := a.Steps * (2*d + keys); cap(*s) < n {
+			*s = make([]float32, n+n/2)
+		}
+		scratch := (*s)[:cap(*s)]
+		qh, yh := cut(&scratch, a.Steps*d), cut(&scratch, a.Steps*d)
+		w := cut(&scratch, a.Steps*keys)
+		for h := lo; h < hi; h++ {
+			head(qh, q, h, d, a.Size)
+			for i := range qh {
+				qh[i] *= scale
+			}
+			from, _ := a.share(h)
+			clear(w)
+			MatMulT(w, qh, c.keys[from][:keys*d], a.Steps, keys, d)
+			for i := range a.Steps {
+				row := w[i*keys : (i+1)*keys]
+				seen := past + i + 1
+				Softmax(row[:seen], row[:seen], seen)
+				clear(row[seen:])
+			}
+			clear(yh)
+			MatMul(yh, w, c.values[from][:keys*d], a.Steps, keys, d)
+			for i, o := 0, h*d; o < len(y); i, o = i+d, o+a.Size {
+				copy(y[o:o+d], yh[i:i+d])
+			}
+		}
+	}
+	if cost := a.Steps * keys * d; run.Serial(a.Heads, cost) {
+		work(0, a.Heads)
+	} else {
+		run.DoSoon(a.Heads, cost, work)
+	}
+}
+
+var keySpaces = sync.Pool{New: func() any { return new([]float32) }}

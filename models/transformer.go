@@ -4,13 +4,13 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"math"
 	"math/rand/v2"
 	"runtime"
 	"slices"
 
 	"github.com/breskos/gopher-deep/data"
 	"github.com/breskos/gopher-deep/grad"
+	"github.com/breskos/gopher-deep/internal/choice"
 	"github.com/breskos/gopher-deep/internal/kernels"
 	"github.com/breskos/gopher-deep/nn"
 	"github.com/breskos/gopher-deep/tensor"
@@ -316,15 +316,15 @@ func Generate(net *nn.Network, prompt []int, cfg GenerateConfig) ([]int, error) 
 		return nil, err
 	}
 	text := slices.Clone(prompt)
-	c := chooser{cfg: cfg, options: make([]option, 0, out[1])}
+	c := choice.Chooser{Temperature: cfg.Temperature, TopK: cfg.TopK, TopP: cfg.TopP, Never: cfg.Never, Rand: cfg.Rand}
 	for range cfg.Tokens {
 		scores, err := next(text)
 		if err != nil {
 			return nil, err
 		}
-		token, err := c.choose(scores)
+		token, err := c.Choose(scores)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("models: %w", err)
 		}
 		if slices.Contains(cfg.Stop, token) {
 			break
@@ -382,63 +382,4 @@ func reader(net *nn.Network, steps, entries int) (func(text []int) ([]float32, e
 		}
 		return y[(len(seen)-1)*entries : len(seen)*entries], nil
 	}, nil
-}
-
-type option struct {
-	token  int
-	weight float64
-}
-
-// chooser draws tokens from the scores of a network.
-type chooser struct {
-	cfg     GenerateConfig
-	options []option
-}
-
-func (c *chooser) choose(scores []float32) (int, error) {
-	c.options = c.options[:0]
-	top := math.Inf(-1)
-	for i, s := range scores {
-		if !slices.Contains(c.cfg.Never, i) {
-			c.options = append(c.options, option{i, float64(s)})
-			top = max(top, float64(s))
-		}
-	}
-	if len(c.options) == 0 || math.IsNaN(top) || math.IsInf(top, 0) {
-		return 0, errors.New("models: no token can be chosen; the scores of the network are not finite or Never excludes all")
-	}
-	var sum float64
-	for i, o := range c.options {
-		w := math.Exp((o.weight - top) / c.cfg.Temperature)
-		c.options[i].weight, sum = w, sum+w
-	}
-	options := c.options
-	if c.cfg.TopK > 0 || c.cfg.TopP > 0 {
-		slices.SortStableFunc(options, func(a, b option) int { return cmp.Compare(b.weight, a.weight) })
-		if c.cfg.TopK > 0 {
-			options = options[:min(c.cfg.TopK, len(options))]
-		}
-		reached, limit := 0.0, c.cfg.TopP*sum
-		for i, o := range options {
-			if reached += o.weight; limit > 0 && reached >= limit {
-				options = options[:i+1]
-				break
-			}
-		}
-		sum = 0
-		for _, o := range options {
-			sum += o.weight
-		}
-	}
-	r := c.cfg.Rand.Float64() * sum
-	best := options[0]
-	for _, o := range options {
-		if r -= o.weight; r < 0 {
-			return o.token, nil
-		}
-		if o.weight > best.weight {
-			best = o
-		}
-	}
-	return best.token, nil // only after rounding errors
 }

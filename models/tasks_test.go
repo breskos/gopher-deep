@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/breskos/gopher-deep/data"
+	"github.com/breskos/gopher-deep/internal/choice"
 	"github.com/breskos/gopher-deep/internal/synth"
 	"github.com/breskos/gopher-deep/nn"
 	"github.com/breskos/gopher-deep/persist"
@@ -249,52 +250,6 @@ func TestMaskedLanguageModel(t *testing.T) {
 	}
 }
 
-func TestChoose(t *testing.T) {
-	scores := []float32{9, 9, 3, 2.9, 1, 0, -5}
-	seen := func(cfg GenerateConfig) []int {
-		cfg.Rand, cfg.Temperature = synth.Rand(1), 1
-		if cfg.Never == nil {
-			cfg.Never = []int{0, 1}
-		}
-		c, count := chooser{cfg: cfg}, map[int]bool{}
-		for range 2000 {
-			token, err := c.choose(scores)
-			if err != nil {
-				t.Fatal(err)
-			}
-			count[token] = true
-		}
-		var out []int
-		for i := range scores {
-			if count[i] {
-				out = append(out, i)
-			}
-		}
-		return out
-	}
-	for name, c := range map[string]struct {
-		cfg  GenerateConfig
-		want []int
-	}{
-		"all":   {GenerateConfig{Never: []int{0, 1, 6}}, []int{2, 3, 4, 5}},
-		"top k": {GenerateConfig{TopK: 2}, []int{2, 3}},
-		"top p": {GenerateConfig{TopP: 0.6}, []int{2, 3}},
-		"both":  {GenerateConfig{TopP: 0.9, TopK: 1}, []int{2}},
-		"never": {GenerateConfig{Never: []int{}, TopP: 0.9}, []int{0, 1}},
-	} {
-		if got := seen(c.cfg); !slices.Equal(got, c.want) {
-			t.Errorf("%s: tokens %v, want %v", name, got, c.want)
-		}
-	}
-	c := chooser{cfg: GenerateConfig{Never: []int{0}, Rand: synth.Rand(1), Temperature: 1}}
-	if _, err := c.choose([]float32{1}); err == nil {
-		t.Error("nothing to choose: no error")
-	}
-	if _, err := c.choose([]float32{1, float32(math.NaN())}); err == nil {
-		t.Error("NaN: no error")
-	}
-}
-
 // With and without memory, the network must write the same text.
 func TestGenerateWithMemory(t *testing.T) {
 	n, err := nn.New(nn.Config{Input: []int{8}, Layers: LanguageModel(9, TransformerConfig{Width: 16, Heads: 2, Blocks: 2, Rotary: true}), Rand: synth.Rand(4)})
@@ -307,7 +262,7 @@ func TestGenerateWithMemory(t *testing.T) {
 		t.Fatal(err)
 	}
 	x, _ := tensor.New(8)
-	c := chooser{cfg: GenerateConfig{Temperature: 0.8, Never: []int{0, 1}, Rand: synth.Rand(5)}}
+	c := choice.Chooser{Temperature: 0.8, Never: []int{0, 1}, Rand: synth.Rand(5)}
 	text := []int{2, 3}
 	for range 6 {
 		for i, token := range text {
@@ -317,7 +272,7 @@ func TestGenerateWithMemory(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		token, err := c.choose(y[(len(text)-1)*9 : len(text)*9])
+		token, err := c.Choose(y[(len(text)-1)*9 : len(text)*9])
 		if err != nil {
 			t.Fatal(err)
 		}

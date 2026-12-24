@@ -61,6 +61,9 @@ func TestOldFiles(t *testing.T) {
 				nn.Node{Op: "layer", In: []int{6}, Layer: nn.LayerNorm()}, nn.Node{Op: "concat", In: []int{7, 3}, Dims: []int{-1}},
 			), nn.Flatten(), nn.Dense(2),
 		}},
+		"v1.14-language": {input: []int{6}, tokens: true, compact: true, layers: []nn.Layer{
+			nn.Embedding(12, 8), nn.Residual(nn.RMSNorm(), nn.Attention(4, nn.Causal(), nn.Rotary(), nn.KeyHeads(2))), nn.Residual(nn.RMSNorm(), nn.SwiGLU(12)), nn.LastStep(), nn.Dense(2),
+		}},
 		"v1.4-past": {input: []int{8, 3}, layers: []nn.Layer{nn.Conv1D(4, 3, nn.PastOnly(), nn.Dilation(2)), nn.ReLU(), nn.Conv1D(4, 3, nn.Dilation(2), nn.Stride(2)), nn.LastStep(), nn.Dense(2)}},
 		"v1.10-volume": {input: []int{1, 4, 6, 6}, layers: []nn.Layer{
 			nn.Conv(2, 3, nn.Flat()), nn.ReLU(), nn.MaxPool(2, nn.Flat()), nn.Conv(2, 3), nn.GlobalAvgPool(), nn.Dense(2),

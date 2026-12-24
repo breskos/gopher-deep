@@ -162,7 +162,7 @@ func TestReadTokenizerErrors(t *testing.T) {
 		"numbers":        `{"model":{"type":"BPE","vocab":{"a":-1}}}`,
 		"twice":          `{"model":{"type":"BPE","vocab":{"a":0,"b":0}}}`,
 		"unknown token":  `{"model":{"type":"BPE","vocab":{"a":0},"unk_token":"x"}}`,
-		"normalizer":     `{` + bpe + `,` + pre + `,"normalizer":{"type":"NFC"}}`,
+		"normalizer":     `{` + bpe + `,` + pre + `,"normalizer":{"type":"Lowercase"}}`,
 		"split":          `{` + bpe + `,"pre_tokenizer":{"type":"Split"}}`,
 		"suffix":         `{"model":{"type":"BPE","vocab":{"a":0},"end_of_word_suffix":"x"},` + pre + `}`,
 		"merge":          `{"model":{"type":"BPE","vocab":{"a":0},"merges":["a b"]},` + pre + `}`,

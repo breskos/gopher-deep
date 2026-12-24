@@ -80,6 +80,9 @@ func newMerges(list [][2]string) *merges {
 
 // apply merges the parts of one piece until no rule fits.
 func (m *merges) apply(parts []string) []string {
+	if len(parts) > 40 {
+		return m.applyLong(parts)
+	}
 	for len(parts) > 1 {
 		best, pair := len(m.list), [2]string{}
 		for i := range len(parts) - 1 {
@@ -93,6 +96,69 @@ func (m *merges) apply(parts []string) []string {
 		parts = replace(parts, pair)
 	}
 	return parts
+}
+
+// place is a pair of neighbors in a long piece that could be joined.
+type place struct {
+	rank, at int
+	size     int // of both, to notice that one has changed
+}
+
+type places []place
+
+func (p places) Len() int { return len(p) }
+func (p places) Less(i, j int) bool {
+	return p[i].rank < p[j].rank || p[i].rank == p[j].rank && p[i].at < p[j].at
+}
+func (p places) Swap(i, j int) { p[i], p[j] = p[j], p[i] }
+func (p *places) Push(x any)   { *p = append(*p, x.(place)) }
+func (p *places) Pop() any {
+	old := *p
+	x := old[len(old)-1]
+	*p = old[:len(old)-1]
+	return x
+}
+
+// applyLong is apply for long pieces. Its time grows only a little faster than their length.
+func (m *merges) applyLong(parts []string) []string {
+	parts = slices.Clone(parts)
+	n := len(parts)
+	next, before := make([]int, n), make([]int, n)
+	for i := range parts {
+		next[i], before[i] = i+1, i-1
+	}
+	var queue places
+	look := func(at int) {
+		if at < 0 || next[at] >= n {
+			return
+		}
+		b := parts[next[at]]
+		if r, ok := m.rank[[2]string{parts[at], b}]; ok {
+			heap.Push(&queue, place{r, at, len(parts[at]) + len(b)})
+		}
+	}
+	for i := range parts {
+		look(i)
+	}
+	for queue.Len() > 0 {
+		p := heap.Pop(&queue).(place)
+		if parts[p.at] == "" || next[p.at] >= n {
+			continue
+		}
+		other := next[p.at]
+		if r, ok := m.rank[[2]string{parts[p.at], parts[other]}]; !ok || r != p.rank || len(parts[p.at])+len(parts[other]) != p.size {
+			continue // an old entry
+		}
+		parts[p.at] += parts[other]
+		parts[other] = ""
+		next[p.at] = next[other]
+		if next[p.at] < n {
+			before[next[p.at]] = p.at
+		}
+		look(before[p.at])
+		look(p.at)
+	}
+	return slices.DeleteFunc(parts, func(s string) bool { return s == "" })
 }
 
 // replace joins every occurrence of pair, from the left.

@@ -61,6 +61,7 @@ jobs:
           - { name: FuzzReadModel, pkg: ./persist/ }
           - { name: FuzzReadIDX, pkg: ./data/ }
           - { name: FuzzReadTokenizer, pkg: ./data/ }
+          - { name: FuzzRead, pkg: ./internal/gguf/ }
           - { name: FuzzRead, pkg: ./onnx/ }
           - { name: FuzzRead, pkg: ./sound/ }
     name: fuzz (${{ matrix.target.name }} ${{ matrix.target.pkg }})

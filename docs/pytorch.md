@@ -10,7 +10,7 @@ gopher-deep computes the same as PyTorch, up to the rounding of float32. Weights
 | `nn.Conv2d(in, out, 3, padding="same")` | `nn.Conv(out, 3)` |
 | `nn.Conv2d(in, out, 3)` | `nn.Conv(out, 3, nn.Padding(0))` |
 | `nn.MaxPool2d(2)`, `nn.AvgPool2d(2)`, `nn.AdaptiveAvgPool2d(1)` | `nn.MaxPool(2)`, `nn.AvgPool(2)`, `nn.GlobalAvgPool()` |
-| `nn.BatchNorm2d(n)`, `nn.LayerNorm(n)` | `nn.BatchNorm()`, `nn.LayerNorm()` |
+| `nn.BatchNorm2d(n)`, `nn.LayerNorm(n)`, `nn.RMSNorm(n)` | `nn.BatchNorm()`, `nn.LayerNorm()`, `nn.RMSNorm()` |
 | `nn.GroupNorm(g, n)` | `nn.GroupNorm(g)` |
 | `nn.Conv2d(..., groups=g)` | `nn.Conv(..., nn.Groups(g))` |
 | `nn.ConvTranspose2d(in, out, 4, 2, 1)` | `nn.ConvTranspose(out, 4, nn.Stride(2))` |

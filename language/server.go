@@ -1,0 +1,378 @@
+package language
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// ServerConfig configures NewHandler. The zero value of every field selects its default.
+type ServerConfig struct {
+	// Models are offered under their names, next to the one of NewHandler, for example
+	// variants from Model.WithCorrections.
+	Models map[string]*Model
+	// Sessions is the number of answers that are written at the same time. They share the
+	// processor, so more make each of them slower. Default 1.
+	Sessions int
+	// Waiting is the number of requests that may wait for a session. The others get status
+	// 503. Default 16.
+	Waiting int
+	// Tokens is the largest number of new tokens per answer. Default 1024.
+	Tokens int
+	// Options are used for everything that a request leaves open.
+	Options Options
+}
+
+// Handler answers over HTTP in the format of the API of OpenAI, which many programs can use:
+//
+//	POST /v1/chat/completions   {"messages": [{"role": "user", "content": "Hello!"}], "stream": true}
+//	GET  /v1/models             the names of the models
+//	GET  /health                200 while the program works
+//
+// It knows model, messages, stream, max_tokens, max_completion_tokens, temperature, top_p, stop
+// and seed, and ignores other fields. A conversation that grows from request to request is not
+// read again from the beginning.
+//
+// It has no login and no encryption. Put it behind a server that has, before you open it to
+// the internet.
+type Handler struct {
+	cfg     ServerConfig
+	mux     *http.ServeMux
+	names   []string
+	models  map[string]*Model
+	slots   chan struct{}
+	waiting atomic.Int64
+	id      atomic.Int64
+
+	mu   sync.Mutex
+	idle []*Session // the one used last at the end
+}
+
+// NewHandler returns a handler for a model.
+func NewHandler(m *Model, cfg ServerConfig) (*Handler, error) {
+	if m == nil || cfg.Sessions < 0 || cfg.Waiting < 0 || cfg.Tokens < 0 {
+		return nil, errors.New("language: NewHandler needs a model and no negative numbers")
+	}
+	o := cfg.Options
+	if err := o.prepare(); err != nil {
+		return nil, err
+	}
+	for _, v := range []struct {
+		n       *int
+		usually int
+	}{{&cfg.Sessions, 1}, {&cfg.Waiting, 16}, {&cfg.Tokens, 1024}} {
+		if *v.n == 0 {
+			*v.n = v.usually
+		}
+	}
+	h := &Handler{cfg: cfg, mux: http.NewServeMux(), models: map[string]*Model{m.info.Name: m}, slots: make(chan struct{}, cfg.Sessions)}
+	for name, m := range cfg.Models {
+		if m == nil {
+			return nil, fmt.Errorf("language: model %q is nil", name)
+		}
+		h.models[name] = m
+	}
+	for name, m := range h.models {
+		if m.template == nil {
+			return nil, fmt.Errorf("%w (model %q)", ErrTemplate, name)
+		}
+		h.names = append(h.names, name)
+	}
+	slices.Sort(h.names)
+	h.models[""] = m
+	h.mux.HandleFunc("POST /v1/chat/completions", h.chat)
+	h.mux.HandleFunc("GET /v1/models", h.list)
+	h.mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
+		answer(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+	return h, nil
+}
+
+// ServeHTTP implements http.Handler.
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) { h.mux.ServeHTTP(w, r) }
+
+func answer(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func refuse(w http.ResponseWriter, status int, err error) {
+	kind := "invalid_request_error"
+	if status >= 500 {
+		kind = "server_error"
+	}
+	answer(w, status, map[string]any{"error": map[string]any{"message": err.Error(), "type": kind}})
+}
+
+func (h *Handler) list(w http.ResponseWriter, _ *http.Request) {
+	list := []any{}
+	for _, name := range h.names {
+		list = append(list, map[string]any{"id": name, "object": "model", "owned_by": "gopher-deep"})
+	}
+	answer(w, http.StatusOK, map[string]any{"object": "list", "data": list})
+}
+
+// content is a text, or a list of parts with texts.
+type content string
+
+func (c *content) UnmarshalJSON(b []byte) error {
+	var parts []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if err := json.Unmarshal(b, (*string)(c)); err == nil {
+		return nil
+	}
+	if err := json.Unmarshal(b, &parts); err != nil {
+		return errors.New("content must be a text or a list of parts")
+	}
+	for _, p := range parts {
+		if p.Type != "text" {
+			return fmt.Errorf("content of type %q is not possible, only text", p.Type)
+		}
+		*c += content(p.Text)
+	}
+	return nil
+}
+
+// texts is a text or a list of texts.
+type texts []string
+
+func (t *texts) UnmarshalJSON(b []byte) error {
+	var one *string
+	if err := json.Unmarshal(b, &one); err == nil {
+		if one != nil {
+			*t = texts{*one}
+		}
+		return nil
+	}
+	return json.Unmarshal(b, (*[]string)(t))
+}
+
+type request struct {
+	Model    string `json:"model"`
+	Messages []struct {
+		Role    string  `json:"role"`
+		Content content `json:"content"`
+	} `json:"messages"`
+	Stream      bool     `json:"stream"`
+	MaxTokens   int      `json:"max_tokens"`
+	MaxNew      int      `json:"max_completion_tokens"`
+	Temperature *float64 `json:"temperature"`
+	TopP        *float64 `json:"top_p"`
+	Stop        texts    `json:"stop"`
+	Seed        *uint64  `json:"seed"`
+}
+
+// options joins the wishes of a request with the settings of the server.
+func (h *Handler) options(r *request) Options {
+	o := h.cfg.Options
+	for _, n := range []int{r.MaxTokens, r.MaxNew} {
+		if n != 0 {
+			o.Tokens = n
+		}
+	}
+	if o.Tokens == 0 || o.Tokens > h.cfg.Tokens {
+		o.Tokens = h.cfg.Tokens
+	}
+	if r.Temperature != nil {
+		o.Temperature, o.Greedy = *r.Temperature, *r.Temperature == 0
+	}
+	if r.TopP != nil {
+		o.TopP = *r.TopP
+	}
+	if r.Stop != nil {
+		o.Stop = r.Stop
+	}
+	o.Rand = nil
+	if r.Seed != nil {
+		o.Rand = rand.New(rand.NewPCG(*r.Seed, 0))
+	}
+	return o
+}
+
+func (h *Handler) chat(w http.ResponseWriter, r *http.Request) {
+	var q request
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<20)).Decode(&q); err != nil {
+		refuse(w, http.StatusBadRequest, fmt.Errorf("the request is not possible: %v", err))
+		return
+	}
+	m, ok := h.models[q.Model]
+	if !ok {
+		refuse(w, http.StatusNotFound, fmt.Errorf("there is no model %q; known are %s", q.Model, strings.Join(h.names, ", ")))
+		return
+	}
+	messages := make([]Message, len(q.Messages))
+	for i, msg := range q.Messages {
+		messages[i] = Message{msg.Role, string(msg.Content)}
+		if msg.Role == "developer" {
+			messages[i].Role = "system"
+		}
+	}
+	// Mistakes must be known before the answer begins.
+	o := h.options(&q)
+	check := o
+	err := check.prepare()
+	var tokens []int
+	if err == nil && len(messages) == 0 {
+		err = errors.New("messages is empty")
+	}
+	if err == nil {
+		tokens, err = m.Tokens(messages, true)
+	}
+	if err == nil && len(tokens) > m.info.Context {
+		err = fmt.Errorf("%w: %d tokens do not fit in %d", ErrTooLong, len(tokens), m.info.Context)
+	}
+	if err != nil {
+		refuse(w, http.StatusBadRequest, err)
+		return
+	}
+
+	if h.waiting.Add(1) > int64(h.cfg.Sessions+h.cfg.Waiting) {
+		h.waiting.Add(-1)
+		w.Header().Set("Retry-After", "5")
+		refuse(w, http.StatusServiceUnavailable, errors.New("too many requests at the same time"))
+		return
+	}
+	defer h.waiting.Add(-1)
+	select {
+	case h.slots <- struct{}{}:
+	case <-r.Context().Done():
+		return
+	}
+	defer func() { <-h.slots }()
+	s := h.take(m, tokens)
+	defer h.give(s)
+
+	name := q.Model
+	if name == "" {
+		name = m.info.Name
+	}
+	reply := reply{ID: fmt.Sprintf("chatcmpl-%d", h.id.Add(1)), Created: time.Now().Unix(), Model: name, w: w}
+	if q.Stream {
+		reply.stream(r.Context(), s, tokens, o)
+		return
+	}
+	a, err := s.write(r.Context(), tokens, o, true)
+	if err != nil {
+		if r.Context().Err() == nil {
+			refuse(w, http.StatusInternalServerError, err)
+		}
+		return
+	}
+	reply.Object = "chat.completion"
+	reply.Choices = []choiceOf{{Message: &Message{"assistant", a.Text}, Reason: reason(a)}}
+	reply.Usage = &usage{len(tokens), a.Tokens, len(tokens) + a.Tokens}
+	answer(w, http.StatusOK, reply)
+}
+
+// take returns the idle session that knows most of a text, or a new one.
+func (h *Handler) take(m *Model, tokens []int) *Session {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	best, known := -1, 0
+	for i, s := range h.idle {
+		if n := shared(s.tokens, tokens); s.m == m && n > known {
+			best, known = i, n
+		}
+	}
+	// A session that shares only the instructions at the start stays for its own
+	// conversation, as long as there is space for others.
+	if best >= 0 && (known >= len(h.idle[best].tokens)*3/4 || len(h.idle) >= h.cfg.Sessions) {
+		s := h.idle[best]
+		h.idle = slices.Delete(h.idle, best, best+1)
+		return s
+	}
+	return m.NewSession()
+}
+
+// give keeps a session for the next request and forgets the oldest if there are too many.
+func (h *Handler) give(s *Session) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.idle = append(h.idle, s)
+	if len(h.idle) > h.cfg.Sessions {
+		h.idle = slices.Delete(h.idle, 0, 1)
+	}
+}
+
+type usage struct {
+	Read  int `json:"prompt_tokens"`
+	Wrote int `json:"completion_tokens"`
+	All   int `json:"total_tokens"`
+}
+
+type choiceOf struct {
+	Index   int      `json:"index"`
+	Message *Message `json:"message,omitempty"`
+	Delta   *delta   `json:"delta,omitempty"`
+	Reason  *string  `json:"finish_reason"`
+}
+
+type delta struct {
+	Role string `json:"role,omitempty"`
+	Text string `json:"content,omitempty"`
+}
+
+type reply struct {
+	ID      string     `json:"id"`
+	Object  string     `json:"object"`
+	Created int64      `json:"created"`
+	Model   string     `json:"model"`
+	Choices []choiceOf `json:"choices"`
+	Usage   *usage     `json:"usage,omitempty"`
+	w       http.ResponseWriter
+}
+
+func reason(a Answer) *string {
+	s := "length"
+	if a.Complete {
+		s = "stop"
+	}
+	return &s
+}
+
+// stream sends an answer piece by piece as server-sent events.
+func (r reply) stream(ctx context.Context, s *Session, tokens []int, o Options) {
+	r.Object = "chat.completion.chunk"
+	r.w.Header().Set("Content-Type", "text/event-stream")
+	r.w.Header().Set("Cache-Control", "no-cache")
+	control := http.NewResponseController(r.w)
+	send := func(v any) bool {
+		b, err := json.Marshal(v)
+		if err == nil {
+			_, err = fmt.Fprintf(r.w, "data: %s\n\n", b)
+		}
+		if err == nil {
+			err = control.Flush()
+		}
+		return err == nil || errors.Is(err, http.ErrNotSupported)
+	}
+	piece := func(d delta, reason *string) bool {
+		r.Choices = []choiceOf{{Delta: &d, Reason: reason}}
+		return send(r)
+	}
+	if !piece(delta{Role: "assistant"}, nil) {
+		return
+	}
+	own := o.OnText
+	o.OnText = func(text string) bool { return piece(delta{Text: text}, nil) && (own == nil || own(text)) }
+	a, err := s.write(ctx, tokens, o, true)
+	if err != nil {
+		send(map[string]any{"error": map[string]any{"message": err.Error(), "type": "server_error"}})
+		return
+	}
+	r.Usage = &usage{len(tokens), a.Tokens, len(tokens) + a.Tokens}
+	piece(delta{}, reason(a))
+	_, _ = fmt.Fprint(r.w, "data: [DONE]\n\n")
+	_ = control.Flush()
+}

@@ -17,10 +17,8 @@ func (t *Tape) Embedding(table, x *Var) *Var {
 		return t.fail("Embedding", ErrShape, "table %v", table.shape)
 	}
 	entries, size := table.shape[0], table.shape[1]
-	for _, v := range x.data {
-		if !(v >= 0 && v < float32(entries)) || float64(v) != math.Trunc(float64(v)) {
-			return t.fail("Embedding", ErrValue, "%v is not a row number below %d", v, entries)
-		}
+	if !t.rows("Embedding", x, entries) {
+		return t.failed()
 	}
 	y := t.newVar(x.shape)
 	y.shape = append(y.shape, size)
@@ -37,6 +35,17 @@ func (t *Tape) Embedding(table, x *Var) *Var {
 			kernels.Axpy(1, part(y.grad, i, size), part(table.grad, int(v), size))
 		}
 	})
+}
+
+// rows checks that x holds only numbers of rows.
+func (t *Tape) rows(op string, x *Var, entries int) bool {
+	for _, v := range x.data {
+		if !(v >= 0 && v < float32(entries)) || float64(v) != math.Trunc(float64(v)) {
+			t.fail(op, ErrValue, "%v is not a row number below %d", v, entries)
+			return false
+		}
+	}
+	return true
 }
 
 // recurrentGroup is the number of sequences that are computed together. It is

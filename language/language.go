@@ -1,0 +1,285 @@
+// Package language runs language models such as Llama, Qwen, Mistral and SmolLM: it answers
+// questions, continues and classifies texts, and adapts a model to texts of your own.
+//
+//	m, err := language.Open("SmolLM2-135M-Instruct-Q8_0.gguf", language.Config{})
+//	answer, err := m.Chat(ctx, []language.Message{{Role: "user", Text: "Why is the sky blue?"}}, language.Options{})
+//	fmt.Println(answer.Text)
+//
+// The weights keep 4 or 8 bits in memory, so a model with a billion weights needs about
+// 0.6 or 1.2 GB. Everything is computed on the processor.
+//
+// A Model does not change and can be used by many goroutines. A Session remembers a
+// conversation, Model.Adapt trains small corrections of the weights, and NewHandler answers
+// over HTTP.
+package language
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+
+	"github.com/breskos/gopher-deep/data"
+	"github.com/breskos/gopher-deep/grad"
+	"github.com/breskos/gopher-deep/tensor"
+)
+
+var (
+	// ErrModel reports files that do not hold a model this package can run.
+	ErrModel = errors.New("language: unsupported model")
+	// ErrTooLong reports a text that does not fit in the context of the model.
+	ErrTooLong = errors.New("language: text too long")
+	// ErrTemplate reports a model whose way of writing conversations is unknown.
+	ErrTemplate = errors.New("language: no known template for conversations; set Config.Template, or use Generate if the model only continues texts")
+)
+
+// Config configures Open. The zero value suits most models.
+type Config struct {
+	// Bits is the number of bits per weight, 4 or 8. Fewer bits are smaller and faster but
+	// less exact. Zero follows the file: 4 for files with up to 4 bits, otherwise 8.
+	Bits int
+	// Context is the largest number of tokens that the model sees at once, question and
+	// answer together. Memory grows only with the tokens that are really used. Zero is
+	// the limit of the model.
+	Context int
+	// Template writes conversations in the way the model has learned. Nil recognizes the
+	// usual ones.
+	Template Template
+	// Tokenizer replaces the one in the file.
+	Tokenizer *data.Vocabulary
+	// Workers is the number of goroutines that compute at the same time. Zero uses
+	// GOMAXPROCS.
+	Workers int
+}
+
+// Model is a language model.
+type Model struct {
+	info     Info
+	cfg      Config
+	words    *data.Vocabulary
+	template Template
+	ends     []int // tokens that end an answer
+	bos      []int // tokens before every text
+	special  map[string]int
+
+	heads, keyHeads, size int // size is that of a head
+	epsilon               float64
+	speeds                []float64
+	embedding, output     *grad.PackedWeights
+	norm                  *tensor.Tensor
+	blocks                []block
+	adapter               *adapter // nil without
+}
+
+// Info describes a model.
+type Info struct {
+	Name         string
+	Architecture string // such as "llama"
+	Blocks       int
+	Width        int
+	Context      int // the largest number of tokens at once, see Config
+	Weights      int // their number
+	Bytes        int // memory for the weights
+}
+
+// block is one block of the network: attention, then a dense part with a gate.
+type block struct {
+	attentionNorm, denseNorm *tensor.Tensor
+	queryNorm, keyNorm       *tensor.Tensor // nil if the model has none
+	linears                  [linears]linear
+}
+
+// The dense layers of a block.
+const (
+	query = iota
+	key
+	value
+	output
+	gate
+	up
+	down
+	linears
+)
+
+var linearNames = [linears]string{"query", "key", "value", "output", "gate", "up", "down"}
+
+type linear struct {
+	w *grad.PackedWeights
+	b *tensor.Tensor // or nil
+}
+
+// Info returns the size and the name of the model.
+func (m *Model) Info() Info { return m.info }
+
+// Vocabulary returns the tokenizer of the model.
+func (m *Model) Vocabulary() *data.Vocabulary { return m.words }
+
+// String describes the model in one line.
+func (m *Model) String() string {
+	i := m.info
+	return fmt.Sprintf("%s: %s, %d blocks of width %d, %.4g million weights in %.0f MB, up to %d tokens",
+		i.Name, i.Architecture, i.Blocks, i.Width, float64(i.Weights)/1e6, float64(i.Bytes)/(1<<20), i.Context)
+}
+
+// Open loads a model from a GGUF file, or from a folder of Hugging Face with config.json,
+// tokenizer.json and one or several files *.safetensors. It knows the architectures of Llama
+// (also SmolLM, TinyLlama and Mistral), Qwen 2, Qwen 2.5 and Qwen 3 without experts.
+func Open(path string, cfg Config) (*Model, error) {
+	if cfg.Bits != 0 && cfg.Bits != 4 && cfg.Bits != 8 || cfg.Context < 0 || cfg.Workers < 0 {
+		return nil, fmt.Errorf("language: %d bits, context %d or %d workers are not possible", cfg.Bits, cfg.Context, cfg.Workers)
+	}
+	if cfg.Workers == 0 {
+		cfg.Workers = runtime.GOMAXPROCS(0)
+	}
+	var s source
+	var err error
+	if strings.EqualFold(filepath.Ext(path), ".gguf") {
+		s, err = openGGUF(path, cfg)
+	} else {
+		s, err = openFolder(path, cfg)
+	}
+	if err != nil {
+		return nil, err
+	}
+	m, err := load(s, cfg)
+	if e := s.close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return m, nil
+}
+
+// forward computes the last hidden values [n, steps, width] for tokens x [n, steps]. With
+// caches, one per block, x continues what they have seen. ad may be nil.
+func (m *Model) forward(t *grad.Tape, x *grad.Var, turns *grad.Angles, caches []grad.KeyCache, ad *adapter) *grad.Var {
+	x = t.EmbeddingPacked(m.embedding, x)
+	for i := range m.blocks {
+		step := func(t *grad.Tape, x *grad.Var) *grad.Var {
+			var cache *grad.KeyCache
+			if caches != nil {
+				cache = &caches[i]
+			}
+			return m.block(t, x, i, turns, cache, ad)
+		}
+		if ad != nil && ad.recompute && t.Records() {
+			x = t.Recompute(x, step)
+		} else {
+			x = step(t, x)
+		}
+	}
+	if t.Err() != nil {
+		return x
+	}
+	return t.RMSNorm(x, t.Const(m.norm), m.epsilon)
+}
+
+func (m *Model) block(t *grad.Tape, x *grad.Var, i int, turns *grad.Angles, cache *grad.KeyCache, ad *adapter) *grad.Var {
+	b := &m.blocks[i]
+	layer := func(kind int, x *grad.Var) *grad.Var {
+		l := b.linears[kind]
+		var bias *grad.Var
+		if l.b != nil {
+			bias = t.Const(l.b)
+		}
+		y := t.LinearPacked(x, l.w, bias)
+		if ad != nil {
+			y = ad.add(t, i, kind, x, y)
+		}
+		return y
+	}
+	h := t.RMSNorm(x, t.Const(b.attentionNorm), m.epsilon)
+	q, k, v := layer(query, h), layer(key, h), layer(value, h)
+	if b.queryNorm != nil {
+		q, k = m.normHeads(t, q, b.queryNorm), m.normHeads(t, k, b.keyNorm)
+	}
+	q, k = t.RotaryWith(q, turns), t.RotaryWith(k, turns)
+	cfg := grad.AttentionConfig{Heads: m.heads, KeyHeads: m.keyHeads, Causal: true}
+	if cache != nil {
+		h = t.AttentionCached(q, k, v, cache, cfg)
+	} else {
+		h = t.AttentionWith(q, k, v, cfg)
+	}
+	x = t.Add(x, layer(output, h))
+	h = t.RMSNorm(x, t.Const(b.denseNorm), m.epsilon)
+	return t.Add(x, layer(down, t.Mul(t.SiLU(layer(gate, h)), layer(up, h))))
+}
+
+// normHeads normalizes every head on its own.
+func (m *Model) normHeads(t *grad.Tape, x *grad.Var, gain *tensor.Tensor) *grad.Var {
+	if t.Err() != nil {
+		return x
+	}
+	shape := slices.Clone(x.Shape())
+	return t.Reshape(t.RMSNorm(t.Reshape(x, -1, m.size), t.Const(gain), m.epsilon), shape...)
+}
+
+// scores computes the scores of all tokens from hidden values.
+func (m *Model) scores(t *grad.Tape, x *grad.Var) *grad.Var { return t.LinearPacked(x, m.output, nil) }
+
+// Generate continues a text. For questions to a model that has learned to answer, use Chat.
+func (m *Model) Generate(ctx context.Context, prompt string, o Options) (Answer, error) {
+	return m.NewSession().Generate(ctx, prompt, o)
+}
+
+// Chat answers the last message of a conversation. The roles are "system" for instructions
+// at the start, "user" and "assistant" for earlier answers.
+func (m *Model) Chat(ctx context.Context, messages []Message, o Options) (Answer, error) {
+	return m.NewSession().Chat(ctx, messages, o)
+}
+
+// Choose returns how likely each of the options is as the answer to a conversation, compared
+// with the others; together they reach 1. So a model classifies texts without training: ask
+// for the class and pass the names of the classes. A model without a template sees the
+// messages as one text that the options continue.
+func (m *Model) Choose(ctx context.Context, messages []Message, options []string) ([]float64, error) {
+	return m.NewSession().Choose(ctx, messages, options)
+}
+
+// Perplexity tells how surprising a text is for the model: with 10, it wavers between 10
+// tokens on average before every token. Lower is better. Compare models and adapted
+// versions with it on texts that they have not seen in training; the models must share
+// their tokenizer.
+func (m *Model) Perplexity(ctx context.Context, text string) (float64, error) {
+	tokens := m.words.Encode(text)
+	if len(tokens) < 2 {
+		return 0, fmt.Errorf("language: Perplexity needs a text of at least two tokens")
+	}
+	s, sum, n := m.NewSession(), 0.0, 0
+	// Every part of the text sees at least half of the context before it.
+	size := min(m.info.Context, 2048)
+	for from := 0; ; from += size / 2 {
+		part := tokens[from:min(from+size, len(tokens))]
+		s.cut(0)
+		seen := 1
+		if from > 0 {
+			seen = size - size/2
+		}
+		_, err := s.read(ctx, part, func(i int, scores []float32) {
+			if i+1 >= seen && i+1 < len(part) {
+				sum -= logProbability(scores, part[i+1])
+				n++
+			}
+		})
+		if err != nil {
+			return 0, err
+		}
+		if from+size >= len(tokens) {
+			return math.Exp(sum / float64(n)), nil
+		}
+	}
+}
+
+func logProbability(scores []float32, token int) float64 {
+	top := slices.Max(scores)
+	var sum float64
+	for _, s := range scores {
+		sum += math.Exp(float64(s - top))
+	}
+	return float64(scores[token]-top) - math.Log(sum)
+}

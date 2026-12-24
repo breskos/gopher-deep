@@ -28,7 +28,8 @@ type Layer interface {
 // dense is a fully connected layer.
 type dense struct {
 	outputs      int
-	weight, bias *grad.Param
+	weight, bias *grad.Param // no bias inside SwiGLU
+	noBias       bool
 	adapter      *lora             // nil without LoRA
 	small        *grad.Int8Weights // for predictions, nil without Int8
 }
@@ -47,16 +48,22 @@ func (d *dense) Build(b *Builder, in []int) ([]int, error) {
 	}
 	n := in[len(in)-1]
 	d.weight = b.Weights("weight", n, d.outputs, d.outputs, n)
-	d.bias = b.Constant("bias", 0, d.outputs)
+	if !d.noBias {
+		d.bias = b.Constant("bias", 0, d.outputs)
+	}
 	b.dense = append(b.dense, namedDense{strings.Join(b.path, "."), d})
 	return append(slices.Clone(in[:len(in)-1]), d.outputs), nil
 }
 
 func (d *dense) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
-	if d.small != nil && !t.Records() {
-		return t.LinearInt8(x, d.small, t.Param(d.bias))
+	var bias *grad.Var
+	if d.bias != nil {
+		bias = t.Param(d.bias)
 	}
-	y := t.Linear(x, t.Param(d.weight), t.Param(d.bias))
+	if d.small != nil && !t.Records() {
+		return t.LinearInt8(x, d.small, bias)
+	}
+	y := t.Linear(x, t.Param(d.weight), bias)
 	if d.adapter != nil {
 		return d.adapter.forward(t, x, y)
 	}

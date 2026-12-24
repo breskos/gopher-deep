@@ -24,6 +24,7 @@ nn: layer 2 (dense): input [128]: outputs must be positive, got 0
 | `Conditional`, `Modulate`, `Variational` | For networks that [create](generate.md) something, and for [extra values](#extra-values) that change what a network does |
 | `Recompute(layers...)` | Saves memory in training, see [training](training.md#little-memory) |
 | `Attention`, `Positions`, `LayerNorm`, `GELU` | For [transformers](transformers.md) |
+| `RMSNorm`, `SwiGLU`, `Attention` with `Rotary` and `KeyHeads` | The parts of newer [language models](language.md) |
 | `BatchNorm()`, `GroupNorm(groups)`, `Residual(layers...)` | For deep networks, see [images](images.md) |
 
 The last layer returns raw values. Do not add a softmax: the loss and `Scores` take care of it.
