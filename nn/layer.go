@@ -29,7 +29,8 @@ type Layer interface {
 type dense struct {
 	outputs      int
 	weight, bias *grad.Param
-	adapter      *lora // nil without LoRA
+	adapter      *lora             // nil without LoRA
+	small        *grad.Int8Weights // for predictions, nil without Int8
 }
 
 // Dense returns a fully connected layer: every output depends on every input.
@@ -52,6 +53,9 @@ func (d *dense) Build(b *Builder, in []int) ([]int, error) {
 }
 
 func (d *dense) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
+	if d.small != nil && !t.Records() {
+		return t.LinearInt8(x, d.small, t.Param(d.bias))
+	}
 	y := t.Linear(x, t.Param(d.weight), t.Param(d.bias))
 	if d.adapter != nil {
 		return d.adapter.forward(t, x, y)

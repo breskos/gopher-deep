@@ -49,3 +49,6 @@ func dots1x4(c *float32, cs int, a *float32, as int, b *float32, bs int, k int)
 
 //go:noescape
 func axpy(alpha float32, x, y *float32, n int)
+
+//go:noescape
+func window16(y, x *float32, xs int, w *float32, size, blocks int)

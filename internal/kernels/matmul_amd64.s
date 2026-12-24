@@ -320,3 +320,49 @@ single:
 done:
 	VZEROUPPER
 	RET
+
+// func window16(y, x *float32, xs int, w *float32, size, blocks int)
+//
+// A filter w of size×size values slides over an image with xs values per row. Adds the
+// results for 16·blocks neighboring positions to y.
+TEXT ·window16(SB), NOSPLIT, $0-48
+	MOVQ y+0(FP), DI
+	MOVQ x+8(FP), SI
+	MOVQ xs+16(FP), DX
+	MOVQ w+24(FP), BX
+	MOVQ size+32(FP), CX
+	MOVQ blocks+40(FP), AX
+	SHLQ $2, DX
+
+block:
+	VXORPS Y0, Y0, Y0
+	VXORPS Y1, Y1, Y1
+	MOVQ   SI, R8
+	MOVQ   BX, R9
+	MOVQ   CX, R10
+
+row:
+	XORQ R11, R11
+
+column:
+	VBROADCASTSS (R9), Y2
+	VFMADD231PS  (R8)(R11*4), Y2, Y0
+	VFMADD231PS  32(R8)(R11*4), Y2, Y1
+	ADDQ         $4, R9
+	INCQ         R11
+	CMPQ         R11, CX
+	JLT          column
+	ADDQ         DX, R8
+	DECQ         R10
+	JNE          row
+
+	VADDPS  (DI), Y0, Y0
+	VADDPS  32(DI), Y1, Y1
+	VMOVUPS Y0, (DI)
+	VMOVUPS Y1, 32(DI)
+	ADDQ    $64, DI
+	ADDQ    $64, SI
+	DECQ    AX
+	JNE     block
+	VZEROUPPER
+	RET

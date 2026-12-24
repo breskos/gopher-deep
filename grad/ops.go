@@ -261,8 +261,9 @@ func (t *Tape) Clamp(x *Var, low, high float64) *Var {
 		return t.fail("Clamp", ErrValue, "range from %v to %v", low, high)
 	}
 	y := t.result(x.shape, x)
+	out := y.data[:len(x.data)]
 	for i, v := range x.data {
-		y.data[i] = min(max(v, lo), hi)
+		out[i] = min(max(v, lo), hi)
 	}
 	if y.grad == nil {
 		return y

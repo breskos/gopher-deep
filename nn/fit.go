@@ -270,6 +270,9 @@ func Fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig
 	if n == nil {
 		return nil, errNoNetwork
 	}
+	if n.fixed {
+		return nil, ErrInt8
+	}
 	if err := cfg.check(); err != nil {
 		return nil, err
 	}

@@ -14,13 +14,14 @@ gopher-deep runs on ordinary CPUs: no cgo, no BLAS, no GPU. All numbers were mea
 
 | 256 samples at once with `PredictBatch` | All cores |
 | --- | ---: |
-| `models.CNN(10)` | 128,000 images/s |
+| `models.CNN(10)` | 195,000 images/s |
+| `models.ResNet(10, 1, 8)` | 35,000 images/s |
 | `LanguageModel`, width 48, two blocks, 48 tokens each | 19,000 samples/s |
 
 | Network, one photo of 224×224 | Prediction, 1 core |
 | --- | ---: |
-| `models.ResNet18` | 52 / 139 ms |
-| `models.MobileNet` | 20 / 34 ms |
+| `models.ResNet18` | 51 / 139 ms, with [int8](#faster-predictions) 17 ms |
+| `models.MobileNet` | 14 / 34 ms, with int8 12 ms |
 
 One epoch over 60,000 images, the size of MNIST, takes about 2 seconds with the CNN and 11 seconds with the ResNet. Numbers vary by 10 to 20 % between runs. Run them yourself:
 
@@ -28,13 +29,51 @@ One epoch over 60,000 images, the size of MNIST, takes about 2 seconds with the 
 go test -run='^$' -bench=. ./models ./internal/kernels
 ```
 
+## Faster predictions
+
+`Optimize` returns a copy of a network that predicts faster:
+
+```go
+fast, err := net.Optimize(nn.Int8())
+label, err := fast.Classify(x)
+```
+
+- **Merging.** A `BatchNorm` right after `Conv` or `Dense` becomes part of its weights. This always happens, and the predictions stay the same up to rounding. The network inside `nn.Graph`, as from ONNX files, stays as it is.
+- **`nn.Int8()`** computes dense layers and convolutions of images with whole numbers of 8 bits. It needs no data to prepare, and activations, attention and normalizations keep float32.
+
+| Network | As it is | `Optimize()` | with `Int8()` |
+| --- | ---: | ---: | ---: |
+| `ResNet18`, one photo, one core | 51 ms | 51 ms | **17 ms** |
+| `ResNet18`, 16 photos, all cores | 72 photos/s | 77 photos/s | **279 photos/s** |
+| `MobileNet`, one photo, one core | 14.3 ms | 14.6 ms | **12.2 ms** |
+| `MobileNet`, 16 photos, all cores | 233 photos/s | 284 photos/s | **319 photos/s** |
+| `ResNet(10, 1, 8)`, 256 small images, all cores | 35,000 images/s | 38,000 images/s | **49,000 images/s** |
+| `CNN(10)`, 256 small images, all cores | 195,000 images/s | 185,000 images/s | **225,000 images/s** |
+
+The more channels, the more int8 helps. Very small networks hardly gain.
+
+What it costs in accuracy, on test data:
+
+| Network | Test data | float32 | int8 | Same answer |
+| --- | --- | ---: | ---: | ---: |
+| `CNN`, trained for four short epochs | CIFAR-10, 10,000 images | 55.1 % | 55.1 % | 99.0 % |
+| `ResNet`, the same | CIFAR-10, 10,000 images | 60.7 % | 60.8 % | 98.1 % |
+| `ResNet18`, fine-tuned | ants or bees, 153 photos | 94.1 % | 94.1 % | |
+
+Check yours with `nn.Evaluate` before you use it. If a layer is sensitive, keep it exact: `nn.Int8("12")`.
+
+All processors compute the same whole numbers. arm64 and amd64 have kernels in assembly; on arm64, the full speed needs the instruction SDOT, which Apple's processors and the Raspberry Pi 5 have. Without it, as on the Raspberry Pi 4, int8 is about as fast as float32. Where there are no kernels, `Int8()` changes nothing.
+
+A network with `Int8` cannot be trained, and files store float32. Save the original, and call `Optimize` after loading.
+
 ## What makes it fast
 
 - **Matrix kernels** compute tiles of 4×16 or 4×4 results. All multiply-add units of the CPU stay busy, and every loaded value is used several times: about 110 GFLOPS on one core with assembly, 28 in plain Go.
 - **Convolution as matrix multiplication:** the pixels under all filter positions are copied row by row into one matrix.
 - **All cores:** batches are divided into parts, each on a goroutine of its own, see [many cores](#many-cores).
 - **A table for `GELU`:** the normal distribution is interpolated between 514 stored values instead of computed, which is exact enough for float32.
-- **Reused memory:** a tape keeps its memory between batches. Predictions with a `Predictor` allocate nothing after the first call.
+- **Reused memory:** a tape keeps its memory between batches. Predictions with a `Predictor` allocate nothing after the first call, and `PredictBatch` divides large batches into small portions that use the same memory one after another.
+- **One filter per channel**, as in MobileNet: a kernel of its own computes 16 neighboring positions at once.
 - **Packed columns:** when a matrix does not fit in the fastest cache, as for photos, the values that a tile needs are copied into one piece of memory first.
 
 ## Kernels for each processor

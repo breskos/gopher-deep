@@ -85,6 +85,10 @@ The training afterwards is essential. A CNN for generated digits, compressed wit
 | 80 % | 44.6 % | 98.7 % | 54 KB |
 | 90 % | 12.6 % | 94.1 % | 29 KB |
 
+## Faster predictions
+
+`net.Optimize(nn.Int8())` returns a copy that computes with small whole numbers: a ResNet-18 then needs 17 ms for a photo instead of 51. See [performance](performance.md#faster-predictions) for what it costs.
+
 ## A smaller network
 
 A smaller network is faster. It can learn from the large one, which says more than the right class alone:

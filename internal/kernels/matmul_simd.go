@@ -225,3 +225,6 @@ func panel1x1(c, a, b []float32, stride int) {
 func addTo(c []float32, v simd.Float32s) { simd.LoadFloat32s(c).Add(v).Store(c) }
 
 func axpy32(_ float32, _, _ []float32) bool { return false }
+
+// windows is only faster in assembly.
+func windows[T Float](Conv, []T, []T, []T, []T) bool { return false }

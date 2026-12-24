@@ -152,6 +152,9 @@ type Tape struct {
 // Option configures a tape.
 type Option func(*Tape)
 
+// Records reports whether the tape records operations, so that gradients are possible.
+func (t *Tape) Records() bool { return !t.noGrad }
+
 // NoGrad runs operations without recording them, for predictions.
 func NoGrad() Option { return func(t *Tape) { t.noGrad = true } }
 

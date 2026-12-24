@@ -223,6 +223,7 @@ func (c *conv1d) Build(b *Builder, in []int) ([]int, error) {
 	if free < 0 {
 		return nil, fmt.Errorf("filters over %d steps are longer than the sequence", c.reach()+1)
 	}
+	b.convs = append(b.convs, &c.conv)
 	n := c.size * in[1]
 	c.weight = b.Weights("weight", n, c.filters*c.size, c.filters, n)
 	if !c.noBias {
@@ -237,7 +238,11 @@ func (c *conv1d) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 		bias = t.Param(c.bias)
 	}
 	before, after := c.border()
-	return t.Linear(t.SpacedWindows(x, c.size, c.spacing(), c.stride, before, after), t.Param(c.weight), bias)
+	x = t.SpacedWindows(x, c.size, c.spacing(), c.stride, before, after)
+	if c.small != nil && !t.Records() {
+		return t.LinearInt8(x, c.small, bias)
+	}
+	return t.Linear(x, t.Param(c.weight), bias)
 }
 
 func (c *conv1d) spec() spec {

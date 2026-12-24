@@ -180,7 +180,7 @@ Measured on an Apple M4, see [performance](docs/performance.md):
 | --- | ---: | ---: | ---: |
 | `models.CNN(10)`, images of 28×28 | 52,138 | 34,500 images/s | 27 µs |
 | `models.ResNet(10, 1, 8)`, images of 28×28 | 19,810 | 5,700 images/s | 141 µs |
-| `models.ResNet18(1000)`, photos of 224×224 | 11,689,512 | | 52 ms |
+| `models.ResNet18(1000)`, photos of 224×224 | 11,689,512 | | 51 ms, with int8 17 ms |
 
 ## Packages
 

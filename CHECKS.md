@@ -14,6 +14,7 @@ What nobody has checked yet, and how to do it. If you have the hardware or the d
 
 | Check | Why it is open | How |
 | --- | --- | --- |
+| **AVX-512** | There are no kernels for it: no computer at hand can run them, and code that nobody has run does not belong here | On such a processor, write tiles of 8×16 values for `matmul_amd64.s` and `VPDPBUSD` for `int8_amd64.s`, and run the tests |
 | **Small devices** | No Raspberry Pi or similar was at hand | [Measure your device](docs/small-devices.md#measure-your-device) |
 | **Weights of ResNet-34, ResNet-50 and MobileNet** | Their structure and names are tested, their published files (87, 102 and 14 MB) were never loaded. ResNet-18 was | Load them as in [docs/finetuning.md](docs/finetuning.md) and compare the classes of a few photos |
 | **Spoken words of real people** | The example `words` was tried with artificial words and with computer voices | A public collection of spoken words, one folder per word, with speakers in the test that are not in the training |

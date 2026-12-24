@@ -64,6 +64,9 @@ type Network struct {
 	body          *sequential
 	params        []*grad.Param
 	dense         []namedDense
+	convs         []*conv
+	joins         []pairing
+	fixed         bool      // made by Optimize with Int8, cannot be trained
 	pool          sync.Pool // *Predictor
 	temperature   float64   // 0 stands for 1
 	costOnce      sync.Once
@@ -117,7 +120,7 @@ func build(cfg Config, b *Builder) (*Network, error) {
 	return &Network{
 		input: slices.Clone(cfg.Input), output: out,
 		batchOfOne: append([]int{1}, cfg.Input...),
-		labels:     slices.Clone(cfg.Labels), body: body, params: b.params, dense: b.dense,
+		labels:     slices.Clone(cfg.Labels), body: body, params: b.params, dense: b.dense, convs: b.convs, joins: b.joins,
 	}, nil
 }
 
@@ -219,15 +222,53 @@ func (n *Network) classifies() error {
 // dimension of x and of the result are the samples. Large batches are divided
 // among all cores.
 func (n *Network) PredictBatch(x *tensor.Tensor) (*tensor.Tensor, error) {
-	t := grad.NewTape(grad.NoGrad(), grad.Workers(runtime.GOMAXPROCS(0)))
 	if err := n.checkBatch(x); err != nil {
 		return nil, err
 	}
-	y := n.forward(t, t.Const(x), n.parts(x.Dim(0), false))
+	workers := runtime.GOMAXPROCS(0)
+	if workers > 1 && n.parts(x.Dim(0), false) > 1 {
+		return n.predictPortions(x, workers)
+	}
+	t := grad.NewTape(grad.NoGrad(), grad.Workers(workers))
+	y := n.Forward(t, t.Const(x))
 	if err := t.Err(); err != nil {
 		return nil, err
 	}
 	return tensor.FromSlice(y.Data(), y.Shape()...)
+}
+
+// predictPortions divides a batch into small portions. Every goroutine takes one after
+// another and reuses its memory, so large batches need little of it.
+func (n *Network) predictPortions(x *tensor.Tensor, workers int) (*tensor.Tensor, error) {
+	samples := x.Dim(0)
+	size, _ := tensor.Size(n.output)
+	out, err := tensor.New(append([]int{samples}, n.output...)...)
+	if err != nil {
+		return nil, err
+	}
+	portion := int(max(1, (partWork+n.cost-1)/n.cost))
+	count, in := (samples+portion-1)/portion, x.Len()/samples
+	workers = min(workers, count)
+	errs := make([]error, workers)
+	kernels.Workers(workers).Each(count, func(worker, i int) {
+		if errs[worker] != nil {
+			return
+		}
+		from, to := i*portion, min((i+1)*portion, samples)
+		p := n.predictor()
+		defer n.pool.Put(p)
+		some, err := tensor.FromSlice(x.Data()[from*in:to*in], append([]int{to - from}, n.input...)...)
+		if err != nil {
+			errs[worker] = err
+			return
+		}
+		p.tape.Reset()
+		y := n.Forward(p.tape, p.tape.Const(some))
+		if errs[worker] = p.tape.Err(); errs[worker] == nil {
+			copy(out.Data()[from*size:to*size], y.Data())
+		}
+	})
+	return out, errors.Join(errs...)
 }
 
 func (n *Network) checkBatch(x *tensor.Tensor) error {

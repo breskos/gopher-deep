@@ -363,3 +363,54 @@ single:
 
 done:
 	RET
+
+// func window16(y, x *float32, xs int, w *float32, size, blocks int)
+//
+// A filter w of size×size values slides over an image with xs values per row. Adds the
+// results for 16·blocks neighboring positions to y.
+TEXT ·window16(SB), NOSPLIT, $0-48
+	MOVD y+0(FP), R0
+	MOVD x+8(FP), R1
+	MOVD xs+16(FP), R2
+	MOVD w+24(FP), R3
+	MOVD size+32(FP), R4
+	MOVD blocks+40(FP), R5
+	LSL  $2, R2
+
+block:
+	VEOR V0.B16, V0.B16, V0.B16
+	VEOR V1.B16, V1.B16, V1.B16
+	VEOR V2.B16, V2.B16, V2.B16
+	VEOR V3.B16, V3.B16, V3.B16
+	MOVD R1, R6
+	MOVD R3, R7
+	MOVD R4, R8
+
+row:
+	MOVD R6, R9
+	MOVD R4, R10
+
+column:
+	VLD1   (R9), [V16.S4, V17.S4, V18.S4, V19.S4]
+	VLD1R.P 4(R7), [V20.S4]
+	ADD    $4, R9
+	VFMLA  V16.S4, V20.S4, V0.S4
+	VFMLA  V17.S4, V20.S4, V1.S4
+	VFMLA  V18.S4, V20.S4, V2.S4
+	VFMLA  V19.S4, V20.S4, V3.S4
+	SUBS   $1, R10
+	BNE    column
+	ADD    R2, R6
+	SUBS   $1, R8
+	BNE    row
+
+	VLD1   (R0), [V16.S4, V17.S4, V18.S4, V19.S4]
+	WORD   $0x4e20d610 // FADD V0.S4, V16.S4, V16.S4
+	WORD   $0x4e21d631 // FADD V1.S4, V17.S4, V17.S4
+	WORD   $0x4e22d652 // FADD V2.S4, V18.S4, V18.S4
+	WORD   $0x4e23d673 // FADD V3.S4, V19.S4, V19.S4
+	VST1.P [V16.S4, V17.S4, V18.S4, V19.S4], 64(R0)
+	ADD    $64, R1
+	SUBS   $1, R5
+	BNE    block
+	RET

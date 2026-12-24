@@ -27,6 +27,9 @@ func NewTrainer(n *Network, cfg FitConfig) (*Trainer, error) {
 	if n == nil {
 		return nil, errNoNetwork
 	}
+	if n.fixed {
+		return nil, ErrInt8
+	}
 	if err := cfg.check(); err != nil {
 		return nil, err
 	}

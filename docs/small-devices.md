@@ -17,7 +17,7 @@ net, err := persist.LoadNetwork("model.safetensors") // as usual
 
 Every row of weights, for example those of one filter, is rounded to 255 steps. Biases stay float32. Compare the accuracy of your own network with `nn.Evaluate`, and keep the original for further training.
 
-The weights become float32 again while loading. **Memory use and speed do not change.** Computing with int8 is faster only with special vector instructions: before there were kernels in assembly, a prototype was 40 % slower than float32 on an Apple M4 and as fast in WebAssembly.
+The weights become float32 again while loading. **Memory use and speed do not change.** To compute with int8 as well, call [`Optimize`](performance.md#faster-predictions) after loading.
 
 ## One program without other files
 

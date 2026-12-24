@@ -50,6 +50,7 @@ type conv struct {
 	dilation                   int // 0 or 1 for filters without gaps
 	past, padSet, flat         bool
 	weight, bias               *grad.Param
+	small                      *grad.Int8Weights // for predictions, nil without Int8
 }
 
 // Conv returns a 2D convolution: filters of size×size pixels slide over an
@@ -110,6 +111,7 @@ func (c *conv) Build(b *Builder, in []int) ([]int, error) {
 		return nil, fmt.Errorf("%d channels cannot be divided into %d groups", in[0], groups)
 	}
 	window, area := c.window(in)
+	b.convs = append(b.convs, c)
 	c.weight = b.Weights("weight", in[0]/groups*area, c.filters/groups*area, append([]int{c.filters, in[0] / groups}, window...)...)
 	if !c.noBias {
 		c.bias = b.Constant("bias", 0, c.filters)
@@ -158,6 +160,9 @@ func (c *conv) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 	var bias *grad.Var
 	if c.bias != nil {
 		bias = t.Param(c.bias)
+	}
+	if c.small != nil && !t.Records() {
+		return t.Conv2DInt8(x, c.small, bias, c.stride, c.pad)
 	}
 	if x.Dims() == 5 {
 		stride, pad := c.deep()
@@ -392,7 +397,8 @@ func (r *residual) Build(b *Builder, in []int) ([]int, error) {
 		if len(in) == 4 && in[1] == out[1] {
 			opts = append(opts, Flat())
 		}
-		r.shortcut = Sequential(Conv(out[0], 1, opts...), BatchNorm())
+		// It is not part of the architecture, so its layers must stay as they are.
+		r.shortcut = &sequential{layers: []Layer{Conv(out[0], 1, opts...), BatchNorm()}, implied: true}
 	} else {
 		r.shortcut = Dense(out[len(out)-1])
 	}

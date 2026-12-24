@@ -3,6 +3,19 @@ All notable changes to this project will be documented in this file.
 
 Nothing is published yet. The versions below are steps of the development; the first release contains them all.
 
+## [1.11.0]
+
+Faster predictions. See [docs/performance.md](docs/performance.md#faster-predictions).
+
+### Added
+- `Network.Optimize`: merges normalizations into the layers before them
+- `nn.Int8`, an option of `Optimize`: dense layers and convolutions compute with whole numbers of 8 bits, with kernels for arm64 and amd64. ResNet-18 is three times as fast
+- `Tape.LinearInt8`, `Tape.Conv2DInt8`, `grad.NewInt8Weights`, `Tape.Records`
+
+### Changed
+- `PredictBatch` divides large batches into small portions and reuses memory: 1.4 to 2.4 times as fast for networks with small images and for MobileNet
+- convolutions with one filter per channel have a kernel of their own: MobileNet needs 14 instead of 20 ms for a photo
+
 ## [1.10.0]
 
 Graphs, learning by reward, volumes and videos. See [docs/graphs.md](docs/graphs.md), [docs/agents.md](docs/agents.md) and [docs/volumes.md](docs/volumes.md).

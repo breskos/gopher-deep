@@ -117,3 +117,38 @@ func axpy32(alpha float32, x, y []float32) bool {
 	axpy(alpha, &x[0], &y[0], len(x))
 	return true
 }
+
+// windows computes a convolution with one channel, one filter. It copies the
+// image with its border, and enough zeros to the right for whole vectors.
+func windows[T Float](c Conv, y, x, w, scratch []T) bool {
+	y32, x32, w32, ok := asFloat32(y, x, w)
+	if !ok || !vector {
+		return false
+	}
+	outH, outW := c.OutH(), c.OutW()
+	across := (outW-1)*c.Stride + 1 // neighboring positions
+	blocks, height := (across+15)/16, c.H+2*c.Pad
+	wide := 16*blocks + c.Size - 1
+	s32, _ := any(scratch).([]float32)
+	if len(s32) < height*wide+16*blocks {
+		return false
+	}
+	image, row := s32[:height*wide], s32[height*wide:][:16*blocks]
+	clear(image)
+	for i := range c.H {
+		copy(image[(i+c.Pad)*wide+c.Pad:][:c.W], x32[i*c.W:])
+	}
+	for oy := range outH {
+		clear(row)
+		window16(&row[0], &image[oy*c.Stride*wide], wide, &w32[0], c.Size, blocks)
+		line := y32[oy*outW : (oy+1)*outW]
+		if c.Stride == 1 {
+			copy(line, row)
+			continue
+		}
+		for i := range line {
+			line[i] = row[i*c.Stride]
+		}
+	}
+	return true
+}

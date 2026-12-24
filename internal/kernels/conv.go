@@ -103,10 +103,13 @@ func scatter[T Float](c Conv, gx, cols []T) {
 // matrix that gather would write.
 func (c Conv) plain() bool { return c.Size == 1 && c.Stride == 1 && c.Pad == 0 }
 
-// single computes the convolution for one channel, one filter and stride 1: every
-// filter weight adds a shifted copy of the rows. The products are added in the same
-// order as in MatMul.
-func single[T Float](c Conv, y, x, w []T) {
+// single computes the convolution for one channel, one filter and stride 1. The products
+// are added in the same order as in MatMul.
+func single[T Float](c Conv, y, x, w, scratch []T) {
+	if windows(c, y, x, w, scratch) {
+		return
+	}
+	// Every filter weight adds a shifted copy of the rows.
 	outH, outW := c.OutH(), c.OutW()
 	for ky := range c.Size {
 		for kx := range c.Size {
@@ -131,7 +134,8 @@ func Conv2D[T Float](c Conv, y, x, w, b, scratch []T) {
 	case c.plain():
 		MatMul(y, w, x, c.OutC, patch, positions)
 	case c.InC == 1 && c.OutC == 1 && c.Stride == 1:
-		single(c, y, x, w)
+		single(c, y, x, w, scratch)
+	case c.InC == 1 && c.OutC == 1 && c.Stride == 2 && windows(c, y, x, w, scratch):
 	default:
 		cols := scratch[:positions*patch]
 		gather(c, cols, x)

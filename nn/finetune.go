@@ -79,6 +79,9 @@ func (n *Network) AddLoRA(rank int, rng *rand.Rand, layers ...string) error {
 	if rank < 1 {
 		return fmt.Errorf("nn: the rank of LoRA must be positive, got %d", rank)
 	}
+	if n.fixed {
+		return ErrInt8
+	}
 	var selected []namedDense
 	for _, d := range n.dense {
 		if d.layer.adapter != nil {

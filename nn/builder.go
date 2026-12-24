@@ -19,11 +19,22 @@ type Builder struct {
 	path   []string
 	params []*grad.Param
 	dense  []namedDense
+	convs  []*conv
+	joins  []pairing
 	err    error
 	// condition is the number of values that Conditional gives to Modulate.
 	condition int
 	// links and linkValues are the settings of Linked for the layers inside.
 	links, linkValues int
+}
+
+// pairing is a normalization that directly follows a convolution or dense layer.
+type pairing struct {
+	in   *sequential
+	norm *batchNorm
+	// One of these is not nil.
+	conv  *conv
+	dense *dense
 }
 
 // namedDense is a dense layer somewhere inside a network.

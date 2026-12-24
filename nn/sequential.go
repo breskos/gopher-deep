@@ -13,6 +13,9 @@ type sequential struct {
 	layers []Layer
 	shapes [][]int // output shape of every layer
 	counts []int   // trained values of every layer
+	// implied marks layers that another one has added; they are not part of its
+	// architecture.
+	implied bool
 }
 
 // Sequential returns a block of layers that run one after another. Use it to
@@ -37,6 +40,9 @@ func (s *sequential) Build(b *Builder, in []int) ([]int, error) {
 		}
 		s.shapes = append(s.shapes, out)
 		s.counts = append(s.counts, count(b.params[first:]))
+		if i > 0 {
+			b.join(s, s.layers[i-1], l, in)
+		}
 		in = out
 	}
 	return in, nil
