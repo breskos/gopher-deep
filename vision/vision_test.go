@@ -132,7 +132,7 @@ func (n *tiny) write(t testing.TB, change func(config map[string]any)) string {
 		}},
 		"pre_tokenizer": map[string]any{"type": "Sequence", "pretokenizers": []any{
 			map[string]any{"type": "Split", "pattern": map[string]any{"Regex": clipSplit}, "behavior": "Removed", "invert": true},
-			map[string]any{"type": "ByteLevel", "add_prefix_space": false, "trim_offsets": true, "use_regex": false},
+			map[string]any{"type": "ByteLevel", "add_prefix_space": false, "trim_offsets": true},
 		}},
 		"post_processor": map[string]any{"type": "RobertaProcessing", "sep": []any{"<|endoftext|>", end}, "cls": []any{"<|startoftext|>", start}},
 		"model": map[string]any{"type": "BPE", "unk_token": "<|endoftext|>", "continuing_subword_prefix": "", "end_of_word_suffix": "</w>",
@@ -382,14 +382,14 @@ func TestModel(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		pixels, _ := data.FromImage(img, data.ImageSize{Width: 16, Height: 16, Crop: true})
+		values := pixels(img, 16)
 		for c := range 3 {
-			part := pixels.Data()[c*256 : (c+1)*256]
+			part := values[c*256 : (c+1)*256]
 			for i, v := range part {
 				part[i] = (v - m.mean[c]) / m.dev[c]
 			}
 		}
-		near(t, act+" image", got, n.imageVector(pixels.Data()))
+		near(t, act+" image", got, n.imageVector(values))
 	}
 }
 
@@ -535,5 +535,52 @@ func TestLoadErrors(t *testing.T) {
 	delete(n.weights, "visual_projection.weight")
 	if _, err := Load(n.write(t, nil)); !errors.Is(err, ErrModel) {
 		t.Error(err)
+	}
+}
+
+func TestPixels(t *testing.T) {
+	// An image of the right size stays as it is.
+	img := photo(3, 4, 4)
+	got := pixels(img, 4)
+	r, _, _, _ := img.At(1, 2).RGBA()
+	if got[2*4+1] != float32(r>>8)/255 {
+		t.Fatal(got[:16])
+	}
+	// A plain color stays plain, in any direction of scaling.
+	plain := image.NewRGBA(image.Rect(0, 0, 30, 70))
+	for y := range 70 {
+		for x := range 30 {
+			plain.Set(x, y, color.RGBA{200, 100, 50, 255})
+		}
+	}
+	for _, size := range []int{8, 30, 50} {
+		got := pixels(plain, size)
+		if len(got) != 3*size*size {
+			t.Fatal(len(got))
+		}
+		for i, want := range []float32{200, 100, 50} {
+			for _, v := range got[i*size*size : (i+1)*size*size] {
+				if v != want/255 {
+					t.Fatalf("size %d: %v, want %v", size, v, want/255)
+				}
+			}
+		}
+	}
+	// What Pillow 11 gives for these lines, with Image.resize and Image.BICUBIC.
+	line := func(values ...uint8) []uint8 {
+		var out []uint8
+		for _, v := range values {
+			out = append(out, v, v, v)
+		}
+		return out
+	}
+	if got := resample(line(0, 0, 255, 255), 4, 1, 2, true); !slices.Equal(got, line(21, 234)) {
+		t.Fatal(got)
+	}
+	if got := resample(line(0, 255), 1, 2, 4, false); !slices.Equal(got, line(0, 53, 202, 255)) {
+		t.Fatal(got)
+	}
+	if cubic(2.5) != 0 || cubic(0) != 1 {
+		t.Fatal("cubic")
 	}
 }

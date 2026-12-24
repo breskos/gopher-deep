@@ -6,7 +6,7 @@
 //	t, err := m.Transcribe(ctx, clip, speech.Options{})
 //	fmt.Println(t.Language, t.Text)
 //
-// Load reads a folder of Hugging Face with config.json, tokenizer.json and model.safetensors.
+// Load reads a folder of Hugging Face with config.json, tokenizer.json and model.safetensors or pytorch_model.bin.
 // To train a small model of your own for a few words or one language, see docs/speech.md.
 package speech
 
@@ -25,7 +25,7 @@ import (
 
 	"github.com/breskos/gopher-deep/data"
 	"github.com/breskos/gopher-deep/grad"
-	"github.com/breskos/gopher-deep/internal/safetensors"
+	"github.com/breskos/gopher-deep/internal/weights"
 	"github.com/breskos/gopher-deep/sound"
 	"github.com/breskos/gopher-deep/tensor"
 )
@@ -132,7 +132,7 @@ type config struct {
 }
 
 // Load reads a Whisper model from a folder of Hugging Face with config.json, tokenizer.json
-// and model.safetensors, and generation_config.json if there is one. Weights in 16 bits are
+// and model.safetensors or pytorch_model.bin, and generation_config.json if there is one. Weights in 16 bits are
 // widened to 32.
 func Load(path string) (*Model, error) {
 	m, err := load(path)
@@ -186,13 +186,13 @@ func load(path string) (_ *Model, err error) {
 		return nil, err
 	}
 	m.basis, _ = tensor.FromSlice(basis(), 2*columns, window) // the sizes fit
-	f, err := safetensors.Open(filepath.Join(path, "model.safetensors"))
+	f, err := weights.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, f.Close()) }()
 	r := reader{f: f}
-	if _, ok := f.Tensor("model.encoder.conv1.weight"); ok {
+	if f.Has("model.encoder.conv1.weight") {
 		r.prefix = "model."
 	}
 	m.conv1 = dense{r.read("encoder.conv1.weight", c.Width, c.Bands, 3), r.read("encoder.conv1.bias", c.Width)}
@@ -263,7 +263,7 @@ func (m *Model) special(c config) error {
 
 // reader reads tensors and keeps the first error.
 type reader struct {
-	f       *safetensors.File
+	f       weights.File
 	prefix  string
 	err     error
 	weights int

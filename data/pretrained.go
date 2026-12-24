@@ -301,6 +301,10 @@ func (p *pretrained) byteLevel(normalizer, pre *component) error {
 			p.pieces = singleDigits
 		case first.Type == "Split" && ok && !isTrue(pre.UseRegex, true):
 			p.pieces = f
+		case first.Type == "Split" && first.Pattern.Regex == clipPattern:
+			// The pieces of CLIP are letters, single digits or other characters without
+			// spaces; the division of GPT-2 leaves them as they are.
+			p.pieces = f
 		default:
 			return unsupported("splitting for BPE", first.Type+" "+first.Pattern.Regex)
 		}

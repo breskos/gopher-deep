@@ -10,7 +10,7 @@
 //
 //	shares, err := m.Classify(ctx, img, []string{"a photo of a cat", "a photo of a dog"})
 //
-// Load reads a folder of Hugging Face with config.json, tokenizer.json and model.safetensors.
+// Load reads a folder of Hugging Face with config.json, tokenizer.json and model.safetensors or pytorch_model.bin.
 package vision
 
 import (
@@ -26,7 +26,7 @@ import (
 
 	"github.com/breskos/gopher-deep/data"
 	"github.com/breskos/gopher-deep/grad"
-	"github.com/breskos/gopher-deep/internal/safetensors"
+	"github.com/breskos/gopher-deep/internal/weights"
 	"github.com/breskos/gopher-deep/tensor"
 )
 
@@ -118,7 +118,7 @@ type preprocess struct {
 }
 
 // Load reads a CLIP model from a folder of Hugging Face with config.json, tokenizer.json and
-// model.safetensors, and preprocessor_config.json if there is one. Weights in 16 bits are
+// model.safetensors or pytorch_model.bin, and preprocessor_config.json if there is one. Weights in 16 bits are
 // widened to 32.
 func Load(path string) (*Model, error) {
 	m, err := load(path)
@@ -163,7 +163,7 @@ func load(path string) (_ *Model, err error) {
 	if !ok1 || !ok2 {
 		return nil, fmt.Errorf("%w: tokenizer.json has no <|startoftext|> and <|endoftext|>", ErrModel)
 	}
-	f, err := safetensors.Open(filepath.Join(path, "model.safetensors"))
+	f, err := weights.Open(path)
 	if err != nil {
 		return nil, err
 	}
@@ -196,7 +196,7 @@ func load(path string) (_ *Model, err error) {
 	m.textProject = r.read("text_projection.weight", project, t.Width)
 	m.imageProject = r.read("visual_projection.weight", project, v.Width)
 	m.scale = math.Exp(cmp.Or(c.Scale, 2.6592))
-	if _, ok := f.Tensor("logit_scale"); ok {
+	if f.Has("logit_scale") {
 		if s := r.read("logit_scale"); s != nil {
 			m.scale = math.Exp(float64(s.Data()[0]))
 		}
@@ -213,7 +213,7 @@ func load(path string) (_ *Model, err error) {
 
 // reader reads tensors and keeps the first error.
 type reader struct {
-	f       *safetensors.File
+	f       weights.File
 	err     error
 	weights int
 }
@@ -333,16 +333,17 @@ func (m *Model) Text(ctx context.Context, text string) ([]float32, error) {
 }
 
 // Image returns the vector of an image, with length 1. The image is scaled so that its
-// shorter side has Info().ImageSize pixels and cut to a square in the middle.
+// shorter side has Info().ImageSize pixels and cut to a square in the middle, exactly as the
+// model saw its photos in training.
 func (m *Model) Image(ctx context.Context, img image.Image) ([]float32, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	size := m.info.ImageSize
-	pixels, err := data.FromImage(img, data.ImageSize{Width: size, Height: size, Crop: true})
-	if err != nil {
-		return nil, fmt.Errorf("vision: %w", err)
+	if img == nil || img.Bounds().Empty() {
+		return nil, errors.New("vision: Image needs an image that is not empty")
 	}
+	pixels, _ := tensor.FromSlice(pixels(img, size), 3, size, size) // the sizes fit
 	plane := size * size
 	for c := range 3 {
 		part := pixels.Data()[c*plane : (c+1)*plane]
