@@ -1,13 +1,15 @@
 // This example runs a language model on your computer. It needs a file with a model in the
 // format GGUF, or a folder of Hugging Face; docs/language.md tells where to find them.
 //
-//	go run ./examples/language chat model.gguf
-//	go run ./examples/language serve model.gguf
+//	go run ./examples/language chat model.gguf [draft.gguf]
+//	go run ./examples/language serve model.gguf [draft.gguf]
 //	go run ./examples/language classify model.gguf reviews.csv
 //
-// chat talks in the terminal, serve answers over HTTP on localhost:8080, and classify reads
-// a table with the columns label and text, asks the model for the label of every text and
-// counts how often it is right, all without training.
+// chat talks in the terminal, serve answers over HTTP on localhost:8080 for four users at a
+// time, and classify reads a table with the columns label and text, asks the model for the
+// label of every text and counts how often it is right, all without training. A small draft
+// model of the same family, such as Qwen2.5-0.5B for Qwen2.5-7B, makes chat and serve
+// faster.
 package main
 
 import (
@@ -37,7 +39,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) < 2 {
-		return errors.New("usage: language chat|serve|classify model.gguf [table.csv]")
+		return errors.New("usage: language chat|serve model.gguf [draft.gguf], or language classify model.gguf table.csv")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
@@ -46,18 +48,25 @@ func run(args []string) error {
 		return err
 	}
 	fmt.Println(m)
+	var o language.Options
+	if len(args) == 3 && args[0] != "classify" {
+		if o.Draft, err = language.Open(args[2], language.Config{}); err != nil {
+			return err
+		}
+		fmt.Println("draft:", o.Draft)
+	}
 	switch {
 	case args[0] == "chat":
-		return chat(ctx, m)
+		return chat(ctx, m, o)
 	case args[0] == "serve":
-		return serve(ctx, m)
+		return serve(ctx, m, o)
 	case args[0] == "classify" && len(args) == 3:
 		return classify(ctx, m, args[2])
 	}
 	return fmt.Errorf("unknown command %q", args)
 }
 
-func chat(ctx context.Context, m *language.Model) error {
+func chat(ctx context.Context, m *language.Model, o language.Options) error {
 	s := m.NewSession("You are a helpful assistant. Answer briefly.")
 	fmt.Print("Ask something, or end with Ctrl+D.\n> ")
 	for lines := bufio.NewScanner(os.Stdin); lines.Scan(); fmt.Print("\n> ") {
@@ -65,7 +74,8 @@ func chat(ctx context.Context, m *language.Model) error {
 			continue
 		}
 		start := time.Now()
-		a, err := s.Ask(ctx, lines.Text(), language.Options{OnText: func(text string) bool { fmt.Print(text); return true }})
+		o.OnText = func(text string) bool { fmt.Print(text); return true }
+		a, err := s.Ask(ctx, lines.Text(), o)
 		if err != nil {
 			return err
 		}
@@ -74,8 +84,8 @@ func chat(ctx context.Context, m *language.Model) error {
 	return nil
 }
 
-func serve(ctx context.Context, m *language.Model) error {
-	h, err := language.NewHandler(m, language.ServerConfig{})
+func serve(ctx context.Context, m *language.Model, o language.Options) error {
+	h, err := language.NewHandler(m, language.ServerConfig{Sessions: 4, Options: o})
 	if err != nil {
 		return err
 	}

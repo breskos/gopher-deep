@@ -107,7 +107,7 @@ func (a *adapter) Build(b *nn.Builder, in []int) ([]int, error) {
 
 // Forward implements nn.Layer.
 func (a *adapter) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
-	return a.m.scores(t, a.m.forward(t, x, a.turns, nil, a))
+	return a.m.scores(t, a.m.forward(t, x, []row{{turns: a.turns}}, a))
 }
 
 // add adds the correction for a layer with input x and output y.
@@ -142,7 +142,7 @@ func (a *Adaptation) Fit(ctx context.Context, train, val data.Dataset, cfg nn.Fi
 // follows further training, so do not use it while Fit runs.
 func (a *Adaptation) Model() *Model {
 	m := *a.model
-	m.adapter = a.adapter
+	m.adapter, m.together = a.adapter, newTogether(m.cfg.Workers)
 	return &m
 }
 
@@ -195,36 +195,46 @@ func (m *Model) Conversations(examples [][]Message, steps int) (data.Dataset, er
 	}
 	set := &conversations{steps: steps, padding: m.words.Padding()}
 	for i, messages := range examples {
-		all, err := m.Tokens(messages, false)
+		tokens, classes, err := m.answered(messages, steps)
 		if err != nil {
 			return nil, fmt.Errorf("conversation %d: %w", i, err)
 		}
-		classes, some := make([]int, steps), false
-		for k := range classes {
-			classes[k] = -1
-		}
-		for k, msg := range messages {
-			if msg.Role != "assistant" {
-				continue
-			}
-			before, err := m.Tokens(messages[:k], true)
-			if err != nil {
-				return nil, err
-			}
-			after, err := m.Tokens(messages[:k+1], false)
-			if err != nil {
-				return nil, err
-			}
-			for at := max(shared(before, all), 1); at < shared(after, all) && at <= steps; at++ {
-				classes[at-1], some = all[at], true
-			}
-		}
-		if !some {
-			return nil, fmt.Errorf("%w: conversation %d has no word of the assistant within %d tokens", ErrTooLong, i, steps)
-		}
-		set.x, set.classes = append(set.x, all[:min(len(all), steps)]), append(set.classes, classes)
+		set.x, set.classes = append(set.x, tokens), append(set.classes, classes)
 	}
 	return set, nil
+}
+
+// answered returns the first tokens of a conversation, at most steps, and for every step the
+// token that follows if the assistant says it, or -1.
+func (m *Model) answered(messages []Message, steps int) (tokens, classes []int, err error) {
+	all, err := m.Tokens(messages, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	classes, some := make([]int, steps), false
+	for k := range classes {
+		classes[k] = -1
+	}
+	for k, msg := range messages {
+		if msg.Role != "assistant" {
+			continue
+		}
+		before, err := m.Tokens(messages[:k], true)
+		if err != nil {
+			return nil, nil, err
+		}
+		after, err := m.Tokens(messages[:k+1], false)
+		if err != nil {
+			return nil, nil, err
+		}
+		for at := max(shared(before, all), 1); at < shared(after, all) && at <= steps; at++ {
+			classes[at-1], some = all[at], true
+		}
+	}
+	if !some {
+		return nil, nil, fmt.Errorf("%w: no word of the assistant within %d tokens", ErrTooLong, steps)
+	}
+	return all[:min(len(all), steps)], classes, nil
 }
 
 // Text returns a data set for Adaptation.Fit that teaches a model to write like a text. steps

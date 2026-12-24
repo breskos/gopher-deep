@@ -19,8 +19,9 @@ type ServerConfig struct {
 	// Models are offered under their names, next to the one of NewHandler, for example
 	// variants from Model.WithCorrections.
 	Models map[string]*Model
-	// Sessions is the number of answers that are written at the same time. They share the
-	// processor, so more make each of them slower. Default 1.
+	// Sessions is the number of answers that are written at the same time. Their tokens are
+	// computed together, which reads the weights once for all, so four answers take not
+	// much longer than one. Default 1.
 	Sessions int
 	// Waiting is the number of requests that may wait for a session. The others get status
 	// 503. Default 16.

@@ -3,6 +3,16 @@ All notable changes to this project will be documented in this file.
 
 Nothing is published yet. The versions below are steps of the development; the first release contains them all.
 
+## [1.20.0]
+
+Language models in operation. See [docs/language.md](docs/language.md#serve-it).
+
+### Added
+- sessions that write at the same time compute their next tokens in one pass, in the server and in goroutines of your own: 2 to 2.5 times as many tokens per second with 4 to 8 users
+- `Options.Draft` and `Options.Guesses`: a small model guesses tokens that the model checks in one pass, with the same answers in kind, and exactly the same with `Greedy`
+- `Model.Preferences`, `Adaptation.Prefer` and `Preference`: learning from pairs of a better and a worse answer (DPO)
+- the example `language` takes a draft model and serves four users at a time
+
 ## [1.22.0]
 
 Second derivatives. See [docs/grad.md](docs/grad.md#derivatives-of-derivatives).

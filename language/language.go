@@ -80,6 +80,7 @@ type Model struct {
 	norm              *tensor.Tensor
 	blocks            []block
 	adapter           *adapter // nil without
+	together          *together
 }
 
 // Info describes a model.
@@ -171,21 +172,23 @@ func Open(path string, cfg Config) (*Model, error) {
 	return m, nil
 }
 
+// row is what a sequence of tokens needs: the turns of its positions, and the caches of
+// what it has seen, one per block, or nil.
+type row struct {
+	turns  *turns
+	caches []grad.KeyCache
+}
+
 // forward computes the last hidden values [n, steps, width] for tokens x [n, steps]. With
-// caches, one per block, x continues what they have seen. ad may be nil.
-func (m *Model) forward(t *grad.Tape, x *grad.Var, turns *turns, caches []grad.KeyCache, ad *adapter) *grad.Var {
+// one row, it applies to all n; otherwise there is one row for every sequence, and they
+// share the dense layers, which read the weights once for all. ad may be nil.
+func (m *Model) forward(t *grad.Tape, x *grad.Var, rows []row, ad *adapter) *grad.Var {
 	x = t.EmbeddingPacked(m.embedding, x)
 	if m.grow != 0 {
 		x = t.Scale(x, m.grow)
 	}
 	for i := range m.blocks {
-		step := func(t *grad.Tape, x *grad.Var) *grad.Var {
-			var cache *grad.KeyCache
-			if caches != nil {
-				cache = &caches[i]
-			}
-			return m.block(t, x, i, turns, cache, ad)
-		}
+		step := func(t *grad.Tape, x *grad.Var) *grad.Var { return m.block(t, x, i, rows, ad) }
 		if ad != nil && ad.recompute && t.Records() {
 			x = t.Recompute(x, step)
 		} else {
@@ -198,7 +201,7 @@ func (m *Model) forward(t *grad.Tape, x *grad.Var, turns *turns, caches []grad.K
 	return t.RMSNorm(x, t.Const(m.norm), m.epsilon)
 }
 
-func (m *Model) block(t *grad.Tape, x *grad.Var, i int, turns *turns, cache *grad.KeyCache, ad *adapter) *grad.Var {
+func (m *Model) block(t *grad.Tape, x *grad.Var, i int, rows []row, ad *adapter) *grad.Var {
 	b := &m.blocks[i]
 	layer := func(kind int, x *grad.Var) *grad.Var {
 		l := b.linears[kind]
@@ -217,13 +220,23 @@ func (m *Model) block(t *grad.Tape, x *grad.Var, i int, turns *turns, cache *gra
 	if b.queryNorm != nil {
 		q, k = m.normHeads(t, q, b.queryNorm), m.normHeads(t, k, b.keyNorm)
 	}
-	angles := turns.of(b.window > 0)
-	q, k = t.RotaryWith(q, angles), t.RotaryWith(k, angles)
 	cfg := grad.AttentionConfig{Heads: m.heads, KeyHeads: m.keyHeads, Causal: true, Window: b.window, Scale: m.scale}
-	if cache != nil {
-		h = t.AttentionCached(q, k, v, cache, cfg)
+	attend := func(r row, q, k, v *grad.Var) *grad.Var {
+		angles := r.turns.of(b.window > 0)
+		q, k = t.RotaryWith(q, angles), t.RotaryWith(k, angles)
+		if r.caches != nil {
+			return t.AttentionCached(q, k, v, &r.caches[i], cfg)
+		}
+		return t.AttentionWith(q, k, v, cfg)
+	}
+	if len(rows) == 1 {
+		h = attend(rows[0], q, k, v)
 	} else {
-		h = t.AttentionWith(q, k, v, cfg)
+		parts := make([]*grad.Var, len(rows))
+		for n, r := range rows {
+			parts[n] = attend(r, t.Slice(q, 0, n, n+1), t.Slice(k, 0, n, n+1), t.Slice(v, 0, n, n+1))
+		}
+		h = t.Concat(0, parts...)
 	}
 	x = t.Add(x, m.after(t, layer(output, h), b.postAttention))
 	h = t.RMSNorm(x, t.Const(b.denseNorm), m.epsilon)

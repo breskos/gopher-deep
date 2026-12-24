@@ -477,6 +477,7 @@ hub: var: ErrOffline = errors.New("hub: the file is not on this computer")
 hub: var: ErrUnknown = errors.New("hub: unknown model")
 language: func (a *Adaptation) Fit(ctx context.Context, train, val data.Dataset, cfg nn.FitConfig) (*nn.History, error)
 language: func (a *Adaptation) Model() *Model
+language: func (a *Adaptation) Prefer(ctx context.Context, train, val data.Dataset, beta float64, cfg nn.FitConfig) (*nn.History, error)
 language: func (a *Adaptation) Save(path string) error
 language: func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request)
 language: func (m *Model) Adapt(cfg AdaptConfig) (*Adaptation, error)
@@ -487,6 +488,7 @@ language: func (m *Model) Generate(ctx context.Context, prompt string, o Options
 language: func (m *Model) Info() Info
 language: func (m *Model) NewSession(system ...string) *Session
 language: func (m *Model) Perplexity(ctx context.Context, text string) (float64, error)
+language: func (m *Model) Preferences(ctx context.Context, examples []Preference, steps int) (data.Dataset, error)
 language: func (m *Model) String() string
 language: func (m *Model) Text(text string, steps int) (data.Dataset, error)
 language: func (m *Model) Tokens(messages []Message, answer bool) ([]int, error)
@@ -513,8 +515,9 @@ language: type: Handler struct {; // contains filtered or unexported fields; }
 language: type: Info struct {; Name string; Architecture string; Blocks int; Width int; Context int; Weights int; Bytes int; }
 language: type: Message struct {; Role string `json:"role"`; Text string `json:"content"`; }
 language: type: Model struct {; // contains filtered or unexported fields; }
-language: type: Options struct {; Tokens int; Temperature float64; Greedy bool; TopK int; TopP float64; Repeat float64; Stop []string; Rand *rand.Rand; OnText func(text string) bool; }
+language: type: Options struct {; Tokens int; Temperature float64; Greedy bool; TopK int; TopP float64; Repeat float64; Stop []string; Rand *rand.Rand; OnText func(text string) bool; Draft *Model; Guesses int; }
 language: type: Part struct {; Text string; Control bool; }
+language: type: Preference struct {; Messages []Message; Chosen, Rejected string; }
 language: type: ServerConfig struct {; Models map[string]*Model; Sessions int; Waiting int; Tokens int; Options Options; }
 language: type: Session struct {; Messages []Message; // contains filtered or unexported fields; }
 language: type: Template func(messages []Message, answer bool) []Part

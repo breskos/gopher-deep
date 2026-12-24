@@ -102,7 +102,7 @@ func load(s source, cfg Config) (*Model, error) {
 	}
 	m := &Model{
 		cfg: cfg, words: l.words, heads: l.heads, keyHeads: l.keyHeads, size: l.size, epsilon: l.epsilon, speeds: l.speeds,
-		blocks: make([]block, l.blocks), scale: l.scale, tanh: l.gemma,
+		blocks: make([]block, l.blocks), scale: l.scale, tanh: l.gemma, together: newTogether(cfg.Workers),
 	}
 	if l.gemma {
 		m.grow = math.Sqrt(float64(l.width))

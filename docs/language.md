@@ -58,6 +58,7 @@ When the conversation no longer fits, `Ask` forgets the oldest questions. If you
 | `TopP`, `TopK` | Leave out unlikely words |
 | `Repeat` | 1.1 helps small models that repeat themselves |
 | `Stop` | Ends the answer before a text such as `"\n"` |
+| `Draft`, `Guesses` | A small model guesses, the large one checks, see [faster with a helper](#faster-with-a-helper) |
 
 What users write cannot pretend to be an instruction of the system: names such as `<|im_start|>` are ordinary text in their messages. But a model can still be talked into things. Do not let its answers trigger anything that you would not let the user do.
 
@@ -101,6 +102,23 @@ Later, `m.WithCorrections("orders.safetensors")` returns the adapted model. The 
 - **Is it better?** Compare `Perplexity` of both models on texts that were not in the training, and count right answers.
 - **Time:** adapting is realistic up to about a billion weights on an ordinary computer.
 
+### Learn from preferences
+
+Sometimes it is easier to say which of two answers is better than to write the perfect one. `Prefer` teaches that, with direct preference optimization (DPO):
+
+```go
+pairs := []language.Preference{
+	{Messages: []language.Message{{Role: "user", Text: "Is the shop open on Sunday?"}},
+		Chosen: "No, from Monday to Saturday, 9 to 18.", Rejected: "Maybe. Check the website."},
+	// some hundred more
+}
+set, err := m.Preferences(ctx, pairs, 128) // computes how likely the model finds every answer now
+a, err := m.Adapt(language.AdaptConfig{Steps: 128})
+history, err := a.Prefer(ctx, set, nil, 0.1, nn.FitConfig{Progress: os.Stderr})
+```
+
+The model learns to find the chosen answers more likely and the rejected ones less likely than before. `beta` keeps it near what it was: larger values change less. The loss starts at 0.69 and falls; below 0.3 the model prefers most chosen answers. Often `Fit` with good answers comes first, then `Prefer` with pairs.
+
 ## Serve it
 
 ```go
@@ -109,6 +127,19 @@ err = http.ListenAndServe("localhost:8080", h)
 ```
 
 The handler speaks the format of the OpenAI API, `POST /v1/chat/completions`, also word by word with `"stream": true`. Programs for that API work with it once you change their address. A conversation that goes on is not read again from the beginning. There is no login: put it behind a server that has one.
+
+**Several users:** `ServerConfig.Sessions` answers that many requests at the same time. Their next tokens are computed in one pass, which reads the weights once for all, so several answers take not much longer than one. With a model of 110 million weights and 4 bits, larger than the caches of the processor, an M4 wrote 279 tokens per second for one user, 562 for four and 711 for eight. The larger the model, the more it gains. Sessions in goroutines of your own are computed together just the same.
+
+## Faster with a helper
+
+A small model of the same family, for example Qwen2.5-0.5B for Qwen2.5-7B, guesses the next tokens, and the large model checks several guesses in one pass:
+
+```go
+small, err := language.Open("qwen2.5-0.5b-instruct-q8_0.gguf", language.Config{})
+a, err := s.Ask(ctx, question, language.Options{Draft: small, Guesses: 4})
+```
+
+The large model keeps the guesses that it would have chosen itself and replaces the first one it would not have. The answers are the same in kind as without the helper; with `Greedy` they are exactly the same. Checking five tokens costs about as much as writing two, so the gain depends on how often the small model is right: often with code and facts, less with free texts. Both models must have the same tokens, otherwise `Ask` returns `ErrModel`. Try it: `go run ./examples/language chat model.gguf draft.gguf`.
 
 ## Speed and memory
 

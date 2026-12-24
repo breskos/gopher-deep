@@ -40,6 +40,13 @@ type Options struct {
 	Rand *rand.Rand
 	// OnText is called with every new piece of the answer. Returning false stops.
 	OnText func(text string) bool
+	// Draft is a small model with the same tokens, for example of the same family, that
+	// guesses the next tokens. The model checks all guesses in one pass and keeps those it
+	// would have chosen itself, so the answers are the same in kind, only faster if the
+	// guesses are often right. Nil writes without.
+	Draft *Model
+	// Guesses is the number of tokens that Draft guesses at a time. Default 4.
+	Guesses int
 }
 
 // Answer is what a model has written. If a context.Context ends the work early, it holds the
@@ -55,8 +62,11 @@ type Answer struct {
 }
 
 func (o *Options) prepare() error {
-	if o.Tokens < 0 || !(o.Temperature >= 0) || o.TopK < 0 || !(o.TopP >= 0 && o.TopP <= 1) || !(o.Repeat >= 0) || slices.Contains(o.Stop, "") {
-		return fmt.Errorf("language: these options are not possible: Tokens %d, Temperature %v, TopK %d, TopP %v, Repeat %v, Stop %q", o.Tokens, o.Temperature, o.TopK, o.TopP, o.Repeat, o.Stop)
+	if o.Tokens < 0 || !(o.Temperature >= 0) || o.TopK < 0 || !(o.TopP >= 0 && o.TopP <= 1) || !(o.Repeat >= 0) || slices.Contains(o.Stop, "") || o.Guesses < 0 {
+		return fmt.Errorf("language: these options are not possible: Tokens %d, Temperature %v, TopK %d, TopP %v, Repeat %v, Stop %q, Guesses %d", o.Tokens, o.Temperature, o.TopK, o.TopP, o.Repeat, o.Stop, o.Guesses)
+	}
+	if o.Guesses == 0 {
+		o.Guesses = 4
 	}
 	if o.Tokens == 0 {
 		o.Tokens = 512
@@ -86,6 +96,12 @@ type Session struct {
 	caches []grad.KeyCache
 	tape   *grad.Tape
 	turns  *turns
+	// writing tells that write runs, whose single tokens are computed with those of other
+	// sessions; request and scores are for that.
+	writing bool
+	request *waiter
+	scores  []float32
+	draft   *Session // of Options.Draft
 }
 
 // NewSession starts a conversation, with instructions for the model if you like.
@@ -127,6 +143,16 @@ func (s *Session) read(ctx context.Context, tokens []int, all func(i int, scores
 	if len(s.tokens)+len(tokens) > s.m.info.Context {
 		return nil, fmt.Errorf("%w: %d tokens do not fit in %d", ErrTooLong, len(s.tokens)+len(tokens), s.m.info.Context)
 	}
+	if len(tokens) == 1 && all == nil && s.writing {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		scores, err := s.m.together.step(s, tokens[0])
+		if err != nil {
+			return nil, fmt.Errorf("language: %w", err)
+		}
+		return scores, nil
+	}
 	var last []float32
 	for from := 0; from < len(tokens); from += portion {
 		if err := ctx.Err(); err != nil {
@@ -143,7 +169,7 @@ func (s *Session) read(ctx context.Context, tokens []int, all func(i int, scores
 		t := s.tape
 		t.Reset()
 		s.turns.move(len(s.tokens), len(part))
-		h := s.m.forward(t, t.Const(x), s.turns, s.caches, s.m.adapter)
+		h := s.m.forward(t, t.Const(x), []row{{s.turns, s.caches}}, s.m.adapter)
 		if t.Err() == nil && all == nil {
 			h = t.Slice(h, 1, len(part)-1, len(part))
 		}
@@ -248,39 +274,68 @@ func (s *Session) write(ctx context.Context, tokens []int, o Options, trim bool)
 		return Answer{}, err
 	}
 	a := Answer{Read: read}
+	s.writing = true
+	s.m.together.join()
+	defer func() {
+		s.writing = false
+		s.m.together.leave()
+	}()
 	c := choice.Chooser{Temperature: o.Temperature, TopK: o.TopK, TopP: o.TopP, Rand: o.Rand}
 	w := writer{stop: o.Stop, trim: trim, on: o.OnText}
 	recent := slices.Clone(tokens[max(0, len(tokens)-64):])
-	for a.Tokens < o.Tokens {
-		scores = scores[:min(len(scores), s.m.words.Len())]
-		if o.Repeat > 0 && o.Repeat != 1 {
-			lower(scores, recent[max(0, len(recent)-64):], float32(o.Repeat))
+	if o.Draft != nil && (s.draft == nil || s.draft.m != o.Draft) {
+		if !sameTokens(s.m, o.Draft) {
+			return Answer{}, fmt.Errorf("%w: the draft model has other tokens", ErrModel)
 		}
-		var token int
-		if token, err = c.Choose(scores); err != nil {
+		s.draft = o.Draft.NewSession()
+	}
+	ended := false
+	for a.Tokens < o.Tokens && !ended {
+		var next []int
+		room := min(o.Tokens-a.Tokens, s.m.info.Context-len(s.tokens)+1)
+		if o.Draft != nil && room > 1 {
+			next, err = s.guess(ctx, &c, o, scores, recent, min(o.Guesses, room-1))
+		} else {
+			var token int
+			token, err = c.Choose(s.prepare(scores, recent, o))
+			next = []int{token}
+		}
+		if err != nil {
 			err = fmt.Errorf("language: %w", err)
 			break
 		}
-		if slices.Contains(s.m.ends, token) {
-			a.Complete = true
+		for _, token := range next {
+			if slices.Contains(s.m.ends, token) {
+				a.Complete, ended = true, true
+				break
+			}
+			a.Tokens++
+			recent = append(recent, token)
+			if !w.add(s.m.words.Bytes(token)) {
+				a.Complete, ended = w.stopped, true
+				break
+			}
+		}
+		if ended || a.Tokens == o.Tokens || len(s.tokens) == s.m.info.Context {
 			break
 		}
-		a.Tokens++
-		recent = append(recent, token)
-		if !w.add(s.m.words.Bytes(token)) {
-			a.Complete = w.stopped
-			break
-		}
-		if a.Tokens == o.Tokens || len(s.tokens) == s.m.info.Context {
-			break
-		}
-		if scores, err = s.read(ctx, []int{token}, nil); err != nil {
+		if scores, err = s.read(ctx, next[len(next)-1:], nil); err != nil {
 			break
 		}
 	}
 	w.finish()
 	a.Text = w.text.String()
 	return a, err
+}
+
+// prepare returns the scores of the tokens of the vocabulary, with those of recent tokens
+// lowered as Options.Repeat says. It changes scores.
+func (s *Session) prepare(scores []float32, recent []int, o Options) []float32 {
+	scores = scores[:min(len(scores), s.m.words.Len())]
+	if o.Repeat > 0 && o.Repeat != 1 {
+		lower(scores, recent[max(0, len(recent)-64):], float32(o.Repeat))
+	}
+	return scores
 }
 
 // lower makes tokens less likely.

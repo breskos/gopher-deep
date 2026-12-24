@@ -71,3 +71,52 @@ func TestLikely(t *testing.T) {
 		}
 	}
 }
+
+// Tokens that a helper draws and Accept checks follow the distribution of the model.
+func TestAccept(t *testing.T) {
+	c := Chooser{Rand: seeded(), Temperature: 1}
+	p, err := c.Distribution([]float32{2, 1, 0, -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p = slices.Clone(p)
+	q, _ := c.Distribution([]float32{0, 2, 1, 0})
+	q = slices.Clone(q)
+	count := make([]float64, 4)
+	const n = 200000
+	accepted := 0
+	for range n {
+		d := c.draw([]option{{0, q[0].P}, {1, q[1].P}, {2, q[2].P}, {3, q[3].P}}, 1)
+		token, ok := c.Accept(d, p, q)
+		count[token]++
+		if ok {
+			accepted++
+		}
+	}
+	for i, o := range p {
+		if math.Abs(count[i]/n-o.P) > 0.005 {
+			t.Errorf("token %d: %.4f, want %.4f", i, count[i]/n, o.P)
+		}
+	}
+	// The share of accepted tokens is the sum of min(p, q).
+	share := 0.0
+	for i := range p {
+		share += min(p[i].P, q[i].P)
+	}
+	if math.Abs(float64(accepted)/n-share) > 0.005 {
+		t.Errorf("accepted %.4f, want %.4f", float64(accepted)/n, share)
+	}
+	// The same distributions accept everything; a token the model never draws is replaced.
+	if token, ok := c.Accept(1, p, p); !ok || token != 1 {
+		t.Errorf("same: %d %v", token, ok)
+	}
+	if token, ok := c.Accept(9, p, []Probability{{9, 1}}); ok || token > 3 {
+		t.Errorf("impossible: %d %v", token, ok)
+	}
+	if token, _ := c.Accept(0, []Probability{{0, 1}}, []Probability{{0, 0.5}}); token != 0 {
+		t.Errorf("certain: %d", token)
+	}
+	if _, err := c.Distribution([]float32{float32(math.NaN())}); err == nil {
+		t.Error("NaN")
+	}
+}
