@@ -9,6 +9,7 @@ Pretrained models of photos and words, and more language models. Checked with sm
 
 ### Added
 - package `vision`: CLIP models from folders of Hugging Face. `Image` and `Text` give vectors of the same space, `Similarity` compares them and `Classify` sorts a photo into classes that are only named. See [docs/vision.md](docs/vision.md) and [examples/photowords](examples/photowords)
+- package `speech`: Whisper models from folders of Hugging Face. `Transcribe` writes down what is said in about 100 languages, or translates it into English; `Language` recognizes the language. See [docs/speech.md](docs/speech.md#with-a-pretrained-model) and [examples/whisper](examples/whisper)
 - `language.Load` knows Granite, SmolLM3 and OLMo 2
 - `data.ReadTokenizer` reads the tokenizer of CLIP: lower case, its division into words, and the mark at the end of a word
 

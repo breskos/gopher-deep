@@ -936,6 +936,17 @@ sound: type: Config struct {; Rate int; Window time.Duration; Step time.Duration
 sound: type: Features struct {; // contains filtered or unexported fields; }
 sound: type: Stream struct {; // contains filtered or unexported fields; }
 sound: var: ErrFormat = errors.New("sound: invalid WAV file")
+speech: func (m *Model) Info() Info
+speech: func (m *Model) Language(ctx context.Context, clip *sound.Clip) (map[string]float64, error)
+speech: func (m *Model) String() string
+speech: func (m *Model) Transcribe(ctx context.Context, clip *sound.Clip, o Options) (Transcript, error)
+speech: func Load(path string) (*Model, error)
+speech: type: Info struct {; Architecture string; Languages []string; Bands int; Width int; Weights int; }
+speech: type: Model struct {; // contains filtered or unexported fields; }
+speech: type: Options struct {; Language string; Translate bool; Tokens int; }
+speech: type: Segment struct {; Start, End time.Duration; Text string; }
+speech: type: Transcript struct {; Text string; Language string; Segments []Segment; }
+speech: var: ErrModel = errors.New("speech: unsupported model")
 tensor: func (t *Tensor) Clone() *Tensor
 tensor: func (t *Tensor) Data() []float32
 tensor: func (t *Tensor) Dim(i int) int

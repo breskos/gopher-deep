@@ -130,7 +130,8 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 | Forecast time series | `data.Windows`, `models.GRU` | [Sequences](docs/sequences.md) | [forecast](examples/forecast) |
 | Follow a stream of measurements | `models.TCN`, `Network.NewStepper` | [Signals](docs/signals.md) | [words](examples/words) |
 | Recognize words and sounds | `sound.Folder`, `models.TCN` | [Signals](docs/signals.md#sound) | [words](examples/words) |
-| Write down speech | `models.Transcriber`, `nn.CTC` | [Speech](docs/speech.md) | [transcribe](examples/transcribe) |
+| Write down speech in about 100 languages (Whisper) | `speech.Load` | [Speech](docs/speech.md#with-a-pretrained-model) | [whisper](examples/whisper) |
+| Write down speech with a network of your own | `models.Transcriber`, `nn.CTC` | [Speech](docs/speech.md#with-a-network-of-your-own) | [transcribe](examples/transcribe) |
 | Notice unusual measurements | `detect.Train` | [Signals](docs/signals.md#unusual-signals) | |
 
 **Texts**
@@ -201,6 +202,7 @@ Measured on an Apple M4, see [performance](docs/performance.md):
 | `objects` | What is where in an image: data, networks, evaluation |
 | `vision` | Pretrained models of photos and words such as CLIP: search photos with words, classes without training |
 | `sound` | WAV files, the strength of frequencies over time, listening to a stream |
+| `speech` | Pretrained Whisper models: speech to text in about 100 languages, translation to English |
 | `detect` | Unusual signals, learned from normal data only |
 | `evaluation` | Confusion matrix, precision, recall, AUC, errors of a regression, worst samples, comparison of two networks |
 | `explain` | Which pixels, words or columns mattered; maps of the samples, similarity search |

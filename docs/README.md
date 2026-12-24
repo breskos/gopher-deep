@@ -20,7 +20,7 @@ New here? Read [getting started](getting-started.md) first, then the guide for y
 | [Sequences](sequences.md) | Forecasts and short texts |
 | [Signals and streams](signals.md) | Sensors, sound, unusual values, one step at a time |
 | [Similarity and recommendations](similarity.md) | Find similar things, learn without labels, suggest products |
-| [Write down speech](speech.md) | Whole sentences from recordings, live or afterwards |
+| [Write down speech](speech.md) | Whisper in about 100 languages, or a small network of your own, live or afterwards |
 | [Create something new](generate.md) | Images, measurements and rows like those of your data, filling gaps |
 | [Volumes and videos](volumes.md) | Scans and films |
 | [Graphs](graphs.md) | Things and the links between them: molecules, networks of people |

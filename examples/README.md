@@ -224,6 +224,15 @@ cd gpu
 go run ./examples/compare -network resnet18
 ```
 
+## Whisper
+
+Writes down what is said in a WAV file with a pretrained Whisper model, in the language that it recognizes or translated into English. You need a folder with the model. See [docs/speech.md](../docs/speech.md#with-a-pretrained-model).
+
+```bash
+go run ./examples/whisper whisper-folder talk.wav
+go run ./examples/whisper whisper-folder talk.wav translate
+```
+
 ## Photos and words
 
 Searches the photos of a folder with words, or sorts a photo into classes that are only named, with a pretrained CLIP model. You need a folder with the model. See [docs/vision.md](../docs/vision.md).

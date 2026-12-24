@@ -1,12 +1,42 @@
 # Write down speech
 
-A network can listen to whole sentences and write them down, letter by letter. For training you need recordings and what is said in them. **Nobody has to mark when each letter is spoken:** the loss `nn.CTC` finds that out by itself.
+There are two ways: a pretrained model that knows about 100 languages, or a small network of your own.
+
+## With a pretrained model
+
+[Whisper](https://huggingface.co/openai/whisper-base) has listened to 680,000 hours of speech and writes down what is said, without any training by you. Package `speech` runs it:
+
+```go
+m, err := speech.Load("whisper-base")
+clip, err := sound.Load("talk.wav")
+t, err := m.Transcribe(ctx, clip, speech.Options{})
+fmt.Println(t.Language, t.Text)
+```
+
+`Load` reads a folder of Hugging Face with `config.json`, `tokenizer.json` and `model.safetensors`, and `generation_config.json` if there is one. Download those files of the model.
+
+| Model | Weights | Size of a file in 32 bits | Good for |
+| --- | ---: | ---: | --- |
+| `openai/whisper-tiny` | 39 million | 150 MB | trying things out, small devices |
+| `openai/whisper-base` | 74 million | 290 MB | clear speech |
+| `openai/whisper-small` | 244 million | 970 MB | most recordings, most languages |
+| `openai/whisper-large-v3-turbo` | 809 million | 1.6 GB in 16 bits | the best results that are still fast |
+
+Models whose names end in `.en` know only English and are a little better at it.
+
+- **Options:** `Language: "de"` says which language is spoken, otherwise the model recognizes it from the first 30 seconds. `Translate: true` writes the English translation. `Model.Language` returns how likely every language is.
+- **Recordings** of any length and rate work; `sound.Load` reads WAV files, convert others with ffmpeg. Whisper hears 30 seconds at a time, and `Transcript.Segments` has the text of every 30 seconds. A word that is cut there may be lost or written twice.
+- **Expect mistakes:** in silence and noise, Whisper sometimes invents sentences, and it may repeat itself. Check what matters.
+
+## With a network of your own
+
+A network can listen to whole sentences and write them down, letter by letter. It is small and fast, and fits a few words, one speaker or a language that Whisper does not know. For training you need recordings and what is said in them. **Nobody has to mark when each letter is spoken:** the loss `nn.CTC` finds that out by itself.
 
 The same works for everything that is read from one side to the other and whose text is known: handwriting, number plates, Morse code.
 
 For single words out of a small list, [a classifier](signals.md#sound) is simpler and more reliable.
 
-## Data
+### Data
 
 Write a list with one recording per line, a tab, and the text:
 
@@ -28,7 +58,7 @@ set, err := sound.Transcripts(files, tokens, f, 4*time.Second) // nothing may be
 
 Write all texts in lower case and numbers as words, so that the same sound always has the same letters. For other data, `data.WithTokens` adds texts to any data set of sequences.
 
-## Train
+### Train
 
 ```go
 net, err := nn.New(nn.Config{
@@ -50,7 +80,7 @@ For every step, the network returns one score per letter, and token 0 for "nothi
 
 The accuracy that `Fit` reports has no meaning here.
 
-## Read
+### Read
 
 ```go
 text, err := models.Transcribe(net, x, models.TranscribeConfig{})
@@ -66,7 +96,7 @@ text, err := models.Transcribe(net, x, models.TranscribeConfig{Beams: 16, Next: 
 
 `NewNGram` needs only texts, no recordings, so you can give it many more of them. It helps where people say what others have said before. Words that never occurred in its texts become less likely, for example names.
 
-## Listen live
+### Listen live
 
 `models.LiveTranscriber` never waits for what comes later. With a `Stepper`, the letters appear while somebody speaks:
 
@@ -83,7 +113,7 @@ err = stream.Write(samples, func(row []float32) error {
 })
 ```
 
-## Is it good?
+### Is it good?
 
 `evaluation.WordErrors` and `CharacterErrors` count what must be changed, added or removed to get the right text, as a share of the right one.
 
