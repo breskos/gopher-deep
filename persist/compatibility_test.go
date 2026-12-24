@@ -60,7 +60,11 @@ func TestOldFiles(t *testing.T) {
 				nn.Node{Op: "layer", In: []int{6}, Layer: nn.LayerNorm()}, nn.Node{Op: "concat", In: []int{7, 3}, Dims: []int{-1}},
 			), nn.Flatten(), nn.Dense(2),
 		}},
-		"v1.4-past":       {input: []int{8, 3}, layers: []nn.Layer{nn.Conv1D(4, 3, nn.PastOnly(), nn.Dilation(2)), nn.ReLU(), nn.Conv1D(4, 3, nn.Dilation(2), nn.Stride(2)), nn.LastStep(), nn.Dense(2)}},
+		"v1.4-past": {input: []int{8, 3}, layers: []nn.Layer{nn.Conv1D(4, 3, nn.PastOnly(), nn.Dilation(2)), nn.ReLU(), nn.Conv1D(4, 3, nn.Dilation(2), nn.Stride(2)), nn.LastStep(), nn.Dense(2)}},
+		"v1.9-conditional": {input: []int{12}, layers: []nn.Layer{
+			nn.Conditional(nn.Input{Shape: []int{1, 3, 3}, Layers: []nn.Layer{nn.Conv(2, 3), nn.Modulate(), nn.Flatten()}}, nn.Input{Shape: []int{3}, Layers: []nn.Layer{nn.Dense(4)}}),
+			nn.Dense(4), nn.Variational(), nn.Dense(2),
+		}},
 		"v1.8-oversteps":  {input: []int{4, 3}, layers: []nn.Layer{nn.Dense(4), nn.BatchNorm(nn.OverSteps()), nn.MeanSteps(), nn.Dense(2)}},
 		"v1.7-pixelsteps": {input: []int{1, 4, 4}, layers: []nn.Layer{nn.Conv(4, 2, nn.Stride(2), nn.Padding(0)), nn.PixelSteps(), nn.MeanSteps(), nn.Dense(2)}},
 		"v1.6-towers":     {input: []int{5}, layers: []nn.Layer{nn.Towers(nn.Input{Shape: []int{3}, Layers: []nn.Layer{nn.Dense(4), nn.UnitLength()}}, nn.Input{Shape: []int{2}, Layers: []nn.Layer{nn.Recompute(nn.Dense(4), nn.Tanh())}}), nn.Dot(), nn.Dense(2)}},

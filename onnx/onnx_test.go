@@ -27,6 +27,13 @@ type example struct {
 
 func examples() map[string]example {
 	return map[string]example{
+		"conditional": {input: []int{18 + 3}, layers: []nn.Layer{
+			nn.Conditional(nn.Input{Shape: []int{2, 3, 3}, Layers: []nn.Layer{nn.Conv(4, 3), nn.Residual(nn.GroupNorm(2), nn.Modulate(), nn.Conv(4, 3))}},
+				nn.Input{Shape: []int{3}, Layers: []nn.Layer{nn.Dense(5), nn.SiLU()}}),
+			nn.Flatten(), nn.Dense(4), nn.Variational(),
+			nn.Conditional(nn.Input{Shape: []int{2, 2}, Layers: []nn.Layer{nn.Dense(3), nn.Modulate()}}, nn.Input{Shape: []int{2}}),
+			nn.Flatten(), nn.Conditional(nn.Input{Shape: []int{4}, Layers: []nn.Layer{nn.Modulate()}}, nn.Input{Shape: []int{2}}),
+		}},
 		"dense": {input: []int{4}, layers: []nn.Layer{
 			nn.Normalize([]float32{1, 2, 3, 4}, []float32{1, 2, 1, 2}), nn.Dense(5), nn.ReLU(), nn.LayerNorm(), nn.Dense(6), nn.GELU(), nn.BatchNorm(),
 			nn.Dense(4), nn.Sigmoid(), nn.Dropout(0.5), nn.Residual(nn.Dense(3), nn.Tanh()), nn.Dense(2),

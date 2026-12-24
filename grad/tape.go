@@ -124,7 +124,9 @@ type Tape struct {
 
 	watch   func(AttentionWeights)
 	padding []bool
-	work    int64
+	// condition is the value of SetCondition.
+	condition *Var
+	work      int64
 
 	// Vars and buffers are reused after Reset.
 	pass int
@@ -220,7 +222,7 @@ func (t *Tape) Reset() {
 	}
 	clear(t.back)
 	t.back = t.back[:0]
-	t.used, t.err, t.padding, t.work = 0, nil, nil, 0
+	t.used, t.err, t.padding, t.condition, t.work = 0, nil, nil, nil, 0
 	t.splitsUsed, t.owned = 0, t.owned[:0]
 	t.pass++
 }

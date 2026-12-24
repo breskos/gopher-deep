@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/breskos/gopher-deep/data"
@@ -76,31 +77,56 @@ func (w *twins) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 func (w *twins) spec() spec { return spec{Type: "twins", Layers: specsOf(w.body.layers)} }
 
 // Tower returns a network that consists only of the tower with the given number
-// of a network that starts with Towers, or of the shared layers of Twins, for
-// which i must be 0. It is a copy with its own weights. Use it to compute the
-// vectors of new things and explain.Index to find the most similar ones. Layers
-// after the towers are left out.
+// of a network that starts with Towers, of the layers for one input of Inputs, or
+// of the shared layers of Twins, for which i must be 0. It is a copy with its own
+// weights. Use it to compute the vectors of new things and explain.Index to find
+// the most similar ones. Layers after the towers are left out.
 func (n *Network) Tower(i int) (*Network, error) {
-	var layers []Layer
-	var input []int
-	prefix := "0.body."
+	var in *inputs
 	switch l := n.body.layers[0].(type) {
 	case *towers:
-		if i < 0 || i >= len(l.bodies) {
-			return nil, fmt.Errorf("nn: no tower %d of %d", i, len(l.bodies))
-		}
-		layers, input, prefix = l.inputs.inputs[i].Layers, l.inputs.inputs[i].Shape, fmt.Sprintf("0.%d.", i)
+		in = &l.inputs
+	case *inputs:
+		in = l
 	case *twins:
 		if i != 0 {
 			return nil, fmt.Errorf("nn: Twins has only the tower 0, not %d", i)
 		}
-		layers, input = l.body.layers, n.input[1:]
+		return n.copyOf(l.body.layers, n.input[1:], func(name string) string { return "0.body." + name })
 	default:
-		return nil, errors.New("nn: Tower needs a network that starts with Towers or Twins")
+		return nil, errors.New("nn: Tower needs a network that starts with Towers, Inputs or Twins")
 	}
+	if i < 0 || i >= len(in.bodies) {
+		return nil, fmt.Errorf("nn: no tower %d of %d", i, len(in.bodies))
+	}
+	layers := in.inputs[i].Layers
 	if len(layers) == 0 {
 		layers = []Layer{Flatten()}
 	}
+	return n.copyOf(layers, in.inputs[i].Shape, func(name string) string { return fmt.Sprintf("0.%d.%s", i, name) })
+}
+
+// Slice returns a network of the layers from (included) to to (excluded), with
+// the numbers of WriteSummary, for example one half of an autoencoder. It is a
+// copy with its own weights.
+func (n *Network) Slice(from, to int) (*Network, error) {
+	if from < 0 || to > len(n.body.layers) || from >= to {
+		return nil, fmt.Errorf("nn: no layers %d to %d of %d", from, to, len(n.body.layers))
+	}
+	in := n.input
+	if from > 0 {
+		in = n.body.shapes[from-1]
+	}
+	return n.copyOf(n.body.layers[from:to], in, func(name string) string {
+		number, rest, _ := strings.Cut(name, ".")
+		k, _ := strconv.Atoi(number) // the layers of a network have numbers
+		return fmt.Sprintf("%d.%s", from+k, rest)
+	})
+}
+
+// copyOf returns a network of some layers of n with copies of their weights.
+// from returns the name of a parameter in n.
+func (n *Network) copyOf(layers []Layer, input []int, from func(name string) string) (*Network, error) {
 	if n.adapted() {
 		return nil, ErrLoRA
 	}
@@ -114,14 +140,39 @@ func (n *Network) Tower(i int) (*Network, error) {
 	}
 	values := map[string][]float32{}
 	for _, p := range n.params {
-		if name, ok := strings.CutPrefix(p.Name, prefix); ok {
-			values[name] = p.Value.Data()
-		}
+		values[p.Name] = p.Value.Data()
 	}
 	return build(Config{Input: input, Layers: fresh}, &Builder{source: func(name string, _ []int) ([]float32, error) {
-		return slices.Clone(values[name]), nil
+		return slices.Clone(values[from(name)]), nil
 	}})
 }
+
+type variational struct{}
+
+// Variational returns the middle layer of a variational autoencoder. It reads a
+// row with a mean and the logarithm of a variance for every value of the code, and
+// returns three rows side by side: a random code drawn from them, the means and
+// the logarithms. Outside of training, the code is the mean. Package generate has
+// complete autoencoders.
+func Variational() Layer { return variational{} }
+
+func (variational) Build(_ *Builder, in []int) ([]int, error) {
+	if len(in) != 1 || in[0]%2 != 0 {
+		return nil, fmt.Errorf("Variational needs a row of means and as many logarithms of variances, got %v", in)
+	}
+	return []int{in[0] / 2 * 3}, nil
+}
+
+func (variational) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
+	if t.Err() != nil {
+		return x
+	}
+	n := x.Dim(1) / 2
+	mean, spread := t.Slice(x, 1, 0, n), t.Clamp(t.Slice(x, 1, n, 2*n), -20, 10)
+	code := t.Add(mean, t.Mul(t.Exp(t.Scale(spread, 0.5)), t.Noise(max(x.Dim(0), 1), n)))
+	return t.Concat(1, code, mean, spread)
+}
+func (variational) spec() spec { return spec{Type: "variational"} }
 
 type unitLength struct{}
 

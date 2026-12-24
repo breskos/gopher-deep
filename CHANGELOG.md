@@ -3,6 +3,18 @@ All notable changes to this project will be documented in this file.
 
 Nothing is published yet. The versions below are steps of the development; the first release contains them all.
 
+## [1.9.0]
+
+Creating new images, measurements and rows. See [docs/generate.md](docs/generate.md).
+
+### Added
+- package `generate`: `TrainDiffusion` with wanted classes and filling gaps, `TrainVAE`, `TrainGAN`
+- `nn.Conditional` and `nn.Modulate`: extra values that change what a network does, everywhere in it
+- `nn.Variational`, `Network.Slice`; `Network.Tower` also works with `Inputs`
+- `Tape.Noise`, `Tape.Modulate`, `Tape.SetCondition`
+- `evaluation.Frechet`: how much generated samples resemble real ones
+- example `generate`
+
 ## [1.8.0]
 
 Whole sentences of speech. See [docs/speech.md](docs/speech.md).

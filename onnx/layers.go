@@ -51,6 +51,8 @@ type graph struct {
 	// for other steps, or empty. visibleSteps is its number of steps.
 	visible      string
 	visibleSteps int
+	// condition is the row that Modulate reads.
+	condition string
 }
 
 // result is a value in the graph. shape has no batch dimension.
@@ -284,6 +286,42 @@ func (g *graph) layer(l layer, path string, x result) (result, error) {
 			all = append(all, y)
 		}
 		return g.join(all...)
+	case "variational":
+		// Without the random part, the code is the mean.
+		n := in[0] / 2
+		mean, spread := g.slice(x.name, 1, 0, n), g.slice(x.name, 1, n, 2*n)
+		return give(g.concat(1, mean, mean, g.add("Clip", []string{spread, g.scalar(-20), g.scalar(10)})), 3*n)
+	case "conditional":
+		if len(l.Layers) != 2 {
+			return x, errors.New("needs two inputs")
+		}
+		body, on := l.Layers[0], l.Layers[1]
+		n := product(body.Shape)
+		about, err := g.sequential(on.Layers, path+"on.", result{name: g.reshape(g.slice(x.name, 1, n, in[0]), on.Shape...), shape: on.Shape})
+		if err != nil {
+			return x, err
+		}
+		if len(on.Layers) == 0 {
+			about.name = g.reshape(about.name, product(on.Shape))
+		}
+		outer := g.condition
+		g.condition = about.name
+		y, err := g.sequential(body.Layers, path+"body.", result{name: g.reshape(g.slice(x.name, 1, 0, n), body.Shape...), shape: body.Shape})
+		g.condition = outer
+		return y, err
+	case "modulate":
+		both, err := g.dense(path, g.condition)
+		if err != nil {
+			return x, err
+		}
+		n, shape := in[len(in)-1], []int{1, in[len(in)-1]}
+		if len(in) == 3 {
+			n, shape = in[0], []int{in[0], 1, 1}
+		} else if len(in) == 1 {
+			shape = in
+		}
+		factor := g.add("Add", []string{g.reshape(g.slice(both, 1, 0, n), shape...), g.scalar(1)})
+		return keep(g.add("Add", []string{g.add("Mul", []string{x.name, factor}), g.reshape(g.slice(both, 1, n, 2*n), shape...)}))
 	case "inputs":
 		var all []result
 		at := 0

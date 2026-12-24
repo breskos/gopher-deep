@@ -99,6 +99,14 @@ func (s *split) prepare(t *Tape, x *Var, parts int) {
 		if x.grad != nil {
 			v.grad = x.grad[lo*size : hi*size]
 		}
+		if on := t.condition; on != nil && on.shape[0] == n {
+			k := len(on.data) / n
+			c.condition = c.newVar(on.shape)
+			c.condition.shape[0], c.condition.data = hi-lo, on.data[lo*k:hi*k]
+			if on.grad != nil {
+				c.condition.grad = on.grad[lo*k : hi*k]
+			}
+		}
 		if k := len(t.padding) / n; k > 0 {
 			c.padding = t.padding[lo*k : hi*k]
 		}

@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/breskos/gopher-deep/internal/kernels"
+	"github.com/breskos/gopher-deep/tensor"
 )
 
 // broadcasts reports whether b fits a: the same shape, the last dimensions of
@@ -356,4 +357,22 @@ func (t *Tape) Dropout(x *Var, rate float64) *Var {
 		}
 	}
 	return t.Mul(x, mask)
+}
+
+// Noise returns random values with mean 0 and deviation 1 from the source of
+// Dropout. Without the Training option, they are all zero.
+func (t *Tape) Noise(shape ...int) *Var {
+	if t.err != nil {
+		return t.failed()
+	}
+	if _, err := tensor.Size(shape); err != nil {
+		return t.fail("Noise", ErrShape, "%v", shape)
+	}
+	y := t.result(shape)
+	if t.drop != nil {
+		for i := range y.data {
+			y.data[i] = float32(t.drop.NormFloat64())
+		}
+	}
+	return y
 }

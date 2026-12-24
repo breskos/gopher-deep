@@ -54,6 +54,14 @@ Learns from images and sentences about them, then finds the image that a sentenc
 go run ./examples/photosearch
 ```
 
+## Generate
+
+Learns to draw digits, with diffusion, a variational autoencoder, or two networks against each other, and writes a picture of the results. See [docs/generate.md](../docs/generate.md).
+
+```
+go run ./examples/generate -way diffusion
+```
+
 ## Objects
 
 Finds circles, squares and triangles in colorful images and writes a picture with frames around them. See [docs/objects.md](../docs/objects.md).

@@ -42,3 +42,4 @@ go.work.sum
 !models/testdata/*.safetensors
 !persist/testdata/*.safetensors
 /found.png
+/digits.png

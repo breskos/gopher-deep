@@ -87,7 +87,7 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 	out := make([]Layer, len(specs))
 	for i, s := range specs {
 		var inner []Layer
-		if s.Type != "inputs" && s.Type != "towers" {
+		if s.Type != "inputs" && s.Type != "towers" && s.Type != "conditional" {
 			var err error
 			if inner, err = layersFrom(s.Layers, depth+1); err != nil {
 				return nil, err
@@ -172,6 +172,8 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 			out[i] = ReLU6()
 		case "channelslast":
 			out[i] = ChannelsLast()
+		case "variational":
+			out[i] = Variational()
 		case "pixelsteps":
 			out[i] = PixelSteps()
 		case "silu":
@@ -184,7 +186,9 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 			out[i] = Parallel(inner...)
 		case "skip":
 			out[i] = Skip(inner...)
-		case "inputs", "towers":
+		case "modulate":
+			out[i] = Modulate()
+		case "inputs", "towers", "conditional":
 			inputs := make([]Input, len(s.Layers))
 			for k, l := range s.Layers {
 				if l.Type != "input" {
@@ -196,9 +200,15 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 				}
 				inputs[k] = Input{Shape: l.Shape, Layers: layers}
 			}
-			if s.Type == "towers" {
+			switch s.Type {
+			case "conditional":
+				if len(inputs) != 2 {
+					return nil, fmt.Errorf("nn: conditional needs 2 inputs, not %d", len(inputs))
+				}
+				out[i] = Conditional(inputs[0], inputs[1])
+			case "towers":
 				out[i] = Towers(inputs...)
-			} else {
+			default:
 				out[i] = Inputs(inputs...)
 			}
 		case "twins":

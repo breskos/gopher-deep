@@ -20,6 +20,8 @@ type Builder struct {
 	params []*grad.Param
 	dense  []namedDense
 	err    error
+	// condition is the number of values that Conditional gives to Modulate.
+	condition int
 }
 
 // namedDense is a dense layer somewhere inside a network.

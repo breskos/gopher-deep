@@ -44,6 +44,10 @@ func TestNewLayers(t *testing.T) {
 		"part":          {sequence, sequence, func() []Layer { return []Layer{Part(1, 4, Dense(4))} }},
 		"steps":         {sequence, []int{2, 5}, func() []Layer { return []Layer{Dense(5), Steps(4, 0)} }},
 		"cross":         {sequence, sequence, func() []Layer { return []Layer{Residual(CrossAttention(2, 4))} }},
+		"variational":   {[]int{4}, []int{6}, func() []Layer { return []Layer{Dense(4), Variational()} }},
+		"conditional": {[]int{30}, []int{2, 3, 3}, func() []Layer {
+			return []Layer{Conditional(Input{Shape: []int{3, 3, 3}, Layers: []Layer{Conv(2, 3), GroupNorm(1), Modulate()}}, Input{Shape: []int{3}, Layers: []Layer{Dense(4), SiLU()}})}
+		}},
 		"inputs": {[]int{30}, []int{5}, func() []Layer {
 			return []Layer{Inputs(Input{Shape: []int{3, 3, 3}, Layers: []Layer{Conv(2, 3), GlobalAvgPool()}}, Input{Shape: []int{3}})}
 		}},

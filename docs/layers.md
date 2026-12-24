@@ -20,6 +20,7 @@ nn: layer 2 (dense): input [128]: outputs must be positive, got 0
 | `Conv`, `ConvTranspose`, `Upsample`, `MaxPool`, `AvgPool`, `GlobalAvgPool`, `ChannelsLast`, `PixelSteps` | For images, see [images](images.md) |
 | `Embedding`, `GRU`, `LSTM`, `Conv1D`, `LastStep`, `MeanSteps`, `MaxSteps` | For time series and text, see [sequences](sequences.md) |
 | `Towers`, `Twins`, `UnitLength`, `Dot` | For [similarity](similarity.md) |
+| `Conditional`, `Modulate`, `Variational` | For networks that [create](generate.md) something, and for [extra values](#extra-values) that change what a network does |
 | `Recompute(layers...)` | Saves memory in training, see [training](training.md#little-memory) |
 | `Attention`, `Positions`, `LayerNorm`, `GELU` | For [transformers](transformers.md) |
 | `BatchNorm()`, `GroupNorm(groups)`, `Residual(layers...)` | For deep networks, see [images](images.md) |
@@ -40,6 +41,25 @@ nn.Graph(
 ```
 
 It is saved and exported like the other layers, and [`onnx.Load`](onnx.md) uses it for networks of other programs. The documentation of the function lists all operations.
+
+## Extra values
+
+Sometimes the work of a network depends on a few extra values: the class of the image that it should draw, the kind of machine whose sound it hears. As one more input at the start, they get lost in a deep network. `Conditional` gives them to every `Modulate` inside, which stretches and shifts the channels accordingly:
+
+```go
+nn.Conditional(
+	nn.Input{Shape: []int{3, 32, 32}, Layers: []nn.Layer{
+		nn.Conv(32, 3), nn.GroupNorm(8), nn.Modulate(), nn.SiLU(), nn.GlobalAvgPool(),
+	}},
+	nn.Input{Shape: []int{5}, Layers: []nn.Layer{nn.Dense(32), nn.SiLU()}},
+)
+```
+
+The input is one row with both parts, as `data.Join` creates it. `Modulate` starts without any effect, so a network can only win by it.
+
+## Parts of a network
+
+`net.Slice(0, 4)` returns the first four layers as a network of their own, `net.Tower(1)` those for the second input of `Inputs` or `Towers`. Both are copies. `net.WriteSummary` shows the numbers of the layers.
 
 ## Your own layers
 

@@ -165,6 +165,7 @@ evaluation: func Classify(ctx context.Context, n *nn.Network, set data.Dataset) 
 evaluation: func Compare(ctx context.Context, current, candidate *nn.Network, set data.Dataset) (*Comparison, error)
 evaluation: func Edits[E comparable](got, want []E) int
 evaluation: func F1(class int) nn.Metric
+evaluation: func Frechet(a, b *tensor.Tensor) (float64, error)
 evaluation: func MatchRate(k int) nn.Metric
 evaluation: func Matches(out *tensor.Tensor, classes []int) (*Ranking, error)
 evaluation: func NewClassification(labels []string, out *tensor.Tensor, classes []int) (*Classification, error)
@@ -218,6 +219,28 @@ explain: type: Importance struct {; Column int; Drop, Deviation float64; }
 explain: type: Index struct {; // contains filtered or unexported fields; }
 explain: type: Match struct {; Row int; Similarity float64; }
 explain: type: TSNEConfig struct {; Perplexity float64; Iterations int; Rand *rand.Rand; }
+generate: func (d *Diffusion) Sample(ctx context.Context, cfg SampleConfig) (*tensor.Tensor, error)
+generate: func (d *Diffusion) Save(path string) error
+generate: func (d *Diffusion) Shape() []int
+generate: func (g *GAN) Sample(count int, rng *rand.Rand) (*tensor.Tensor, error)
+generate: func (g *GAN) Save(path string) error
+generate: func (g *GAN) Shape() []int
+generate: func (v *VAE) Decode(codes *tensor.Tensor) (*tensor.Tensor, error)
+generate: func (v *VAE) Encode(x *tensor.Tensor) (*tensor.Tensor, error)
+generate: func (v *VAE) Sample(count int, rng *rand.Rand) (*tensor.Tensor, error)
+generate: func (v *VAE) Save(path string) error
+generate: func (v *VAE) Shape() []int
+generate: func LoadDiffusion(path string) (*Diffusion, error)
+generate: func LoadGAN(path string) (*GAN, error)
+generate: func LoadVAE(path string) (*VAE, error)
+generate: func TrainDiffusion(ctx context.Context, train, val data.Dataset, cfg Config) (*Diffusion, *nn.History, error)
+generate: func TrainGAN(ctx context.Context, train data.Dataset, cfg Config) (*GAN, error)
+generate: func TrainVAE(ctx context.Context, train, val data.Dataset, cfg Config) (*VAE, *nn.History, error)
+generate: type: Config struct {; Classes int; Width int; Code int; Beta float64; Fit nn.FitConfig; Rand *rand.Rand; }
+generate: type: Diffusion struct {; // contains filtered or unexported fields; }
+generate: type: GAN struct {; // contains filtered or unexported fields; }
+generate: type: SampleConfig struct {; Count int; Classes []int; Guidance float64; Steps int; Known, Keep *tensor.Tensor; Rand *rand.Rand; }
+generate: type: VAE struct {; // contains filtered or unexported fields; }
 grad: func (p *Param) ZeroGrad()
 grad: func (t *Tape) Abs(x *Var) *Var
 grad: func (t *Tape) Add(a, b *Var) *Var
@@ -231,6 +254,7 @@ grad: func (t *Tape) BinaryCrossEntropy(x, want *Var) *Var
 grad: func (t *Tape) CTC(x *Var, labels []int) *Var
 grad: func (t *Tape) Clamp(x *Var, low, high float64) *Var
 grad: func (t *Tape) Concat(dim int, xs ...*Var) *Var
+grad: func (t *Tape) Condition() *Var
 grad: func (t *Tape) Const(x *tensor.Tensor) *Var
 grad: func (t *Tape) Conv2D(x, w, b *Var, stride, pad int) *Var
 grad: func (t *Tape) ConvTranspose2D(x, w, b *Var, stride, pad int) *Var
@@ -263,7 +287,9 @@ grad: func (t *Tape) MaxSteps(x *Var) *Var
 grad: func (t *Tape) Mean(x *Var) *Var
 grad: func (t *Tape) MeanLast(x *Var, n int) *Var
 grad: func (t *Tape) MeanSteps(x *Var) *Var
+grad: func (t *Tape) Modulate(x, scale, shift *Var) *Var
 grad: func (t *Tape) Mul(a, b *Var) *Var
+grad: func (t *Tape) Noise(shape ...int) *Var
 grad: func (t *Tape) Normalize(x *Var, mean, deviation []float32) *Var
 grad: func (t *Tape) Padding() []bool
 grad: func (t *Tape) Param(p *Param) *Var
@@ -278,6 +304,7 @@ grad: func (t *Tape) ReverseSteps(x *Var) *Var
 grad: func (t *Tape) Rotary(x *Var, heads, first int) *Var
 grad: func (t *Tape) Scale(x *Var, factor float64) *Var
 grad: func (t *Tape) Select(x *Var, dim int, indices ...int) *Var
+grad: func (t *Tape) SetCondition(v *Var)
 grad: func (t *Tape) SetPadding(padding []bool)
 grad: func (t *Tape) SiLU(x *Var) *Var
 grad: func (t *Tape) Sigmoid(x *Var) *Var
@@ -391,6 +418,7 @@ nn: func (n *Network) PredictBatch(x *tensor.Tensor) (*tensor.Tensor, error)
 nn: func (n *Network) Prune(share float64) (int, error)
 nn: func (n *Network) Scores(x *tensor.Tensor) (map[string]float32, error)
 nn: func (n *Network) SetTemperature(t float64) error
+nn: func (n *Network) Slice(from, to int) (*Network, error)
 nn: func (n *Network) String() string
 nn: func (n *Network) Temperature() float64
 nn: func (n *Network) Tower(i int) (*Network, error)
@@ -419,6 +447,7 @@ nn: func CTC(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var
 nn: func Causal() AttentionOption
 nn: func ChannelsLast() Layer
 nn: func Combine(losses ...Loss) Loss
+nn: func Conditional(x, on Input) Layer
 nn: func Contrastive(temperature float64) Loss
 nn: func Conv(filters, size int, opts ...ConvOption) Layer
 nn: func Conv1D(filters, size int, opts ...ConvOption) Layer
@@ -466,6 +495,7 @@ nn: func MeanAbsoluteError(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var
 nn: func MeanSquaredError(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var
 nn: func MeanSteps() Layer
 nn: func MeanTokens() Layer
+nn: func Modulate() Layer
 nn: func Momentum(beta float64) Optimizer
 nn: func Nesterov(beta float64) Optimizer
 nn: func New(cfg Config) (*Network, error)
@@ -504,6 +534,7 @@ nn: func Triplet(margin float64) Loss
 nn: func Twins(layers ...Layer) Layer
 nn: func UnitLength() Layer
 nn: func Upsample(factor int) Layer
+nn: func Variational() Layer
 nn: type: AttentionOption func(*attention)
 nn: type: BatchNormOption func(*batchNorm)
 nn: type: Builder struct {; // contains filtered or unexported fields; }

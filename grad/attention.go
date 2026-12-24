@@ -146,6 +146,92 @@ func (t *Tape) SetPadding(padding []bool) { t.padding = padding }
 // Padding returns the value of SetPadding since the last Reset.
 func (t *Tape) Padding() []bool { return t.padding }
 
+// SetCondition gives values [n, ...] about every sample of a batch to the layers
+// that follow, for example what a network should draw. nil means none.
+func (t *Tape) SetCondition(v *Var) { t.condition = v }
+
+// Condition returns the value of SetCondition since the last Reset.
+func (t *Tape) Condition() *Var { return t.condition }
+
+// Modulate returns x·(1+scale) + shift. scale and shift [n, values] have one value
+// per sample for every channel of images [n, channels, height, width], or for
+// every value of the last dimension of everything else.
+func (t *Tape) Modulate(x, scale, shift *Var) *Var {
+	if !t.ready("Modulate", x, scale, shift) {
+		return t.failed()
+	}
+	dim := len(x.shape) - 1
+	if len(x.shape) == 4 {
+		dim = 1
+	}
+	if dim < 1 || !slices.Equal(scale.shape, []int{x.shape[0], x.shape[dim]}) || !slices.Equal(scale.shape, shift.shape) {
+		return t.fail("Modulate", ErrShape, "%v with %v and %v", x.shape, scale.shape, shift.shape)
+	}
+	n, values := x.shape[0], x.shape[dim]
+	y := t.result(x.shape, x, scale, shift)
+	size := len(x.data) / n
+	if dim == 1 { // also for rows, which are channels of a single value
+		each := size / values
+		for c := range n * values {
+			f, d := 1+scale.data[c], shift.data[c]
+			out := y.data[c*each : (c+1)*each]
+			for i, v := range x.data[c*each : (c+1)*each] {
+				out[i] = f*v + d
+			}
+		}
+		if y.grad == nil {
+			return y
+		}
+		return t.record(y, func() {
+			for c := range n * values {
+				gy := y.grad[c*each : (c+1)*each]
+				if x.grad != nil {
+					kernels.Axpy(1+scale.data[c], gy, x.grad[c*each:(c+1)*each])
+				}
+				var sum, product float32
+				for i, v := range x.data[c*each : (c+1)*each] {
+					sum += gy[i]
+					product += gy[i] * v
+				}
+				if scale.grad != nil {
+					scale.grad[c] += product
+				}
+				if shift.grad != nil {
+					shift.grad[c] += sum
+				}
+			}
+		})
+	}
+	steps := size / values
+	for r := range n * steps {
+		f, d := part(scale.data, r/steps, values), part(shift.data, r/steps, values)
+		out := part(y.data, r, values)
+		for i, v := range part(x.data, r, values) {
+			out[i] = (1+f[i])*v + d[i]
+		}
+	}
+	if y.grad == nil {
+		return y
+	}
+	return t.record(y, func() {
+		for r := range n * steps {
+			f, in, gy := part(scale.data, r/steps, values), part(x.data, r, values), part(y.grad, r, values)
+			gx, gf, gd := part(x.grad, r, values), part(scale.grad, r/steps, values), part(shift.grad, r/steps, values)
+			for i, g := range gy {
+				if gx != nil {
+					gx[i] += (1 + f[i]) * g
+				}
+				if gf != nil {
+					gf[i] += in[i] * g
+				}
+				if gd != nil {
+					gd[i] += g
+				}
+			}
+		}
+	})
+}
+
 // LayerNorm normalizes the last dimension of x to mean 0 and deviation 1, then
 // multiplies by gain and adds shift. Both have one value per element of the
 // last dimension.

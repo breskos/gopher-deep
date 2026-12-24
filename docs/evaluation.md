@@ -173,6 +173,10 @@ This holds for every network and every kind of error, as long as the new samples
 
 `WordErrors` and `CharacterErrors` compare texts with the right ones, and `Edits` counts the differences between any two lists. For networks trained with `nn.CTC`, use the metric `TokenErrors`; see [speech](speech.md#is-it-good).
 
+## Generated samples
+
+`Frechet` tells how much generated samples resemble real ones, see [create](generate.md#are-they-good).
+
 ## Areas in images
 
 For networks that assign a class to every pixel, `IoU` tells how well the predicted and the real area of a label overlap, and `MeanIoU` is the mean over all labels. Unlike the accuracy, it is not high just because most pixels are background. As metric for `Fit`, use `evaluation.MeanIoU`.
