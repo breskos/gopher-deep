@@ -81,6 +81,33 @@ func turnedProduct[T Float](run Workers, c, a, b, scratch []T, m, k, n int) {
 // Linear computes y = x·wᵀ + b for m samples, where x is m×in, w is out×in and
 // y is m×out. b may be nil.
 func Linear[T Float](run Workers, y, x, w, b []T, m, in, out int) {
+	if m < 4 {
+		// Few rows, such as one token at a time: the workers divide the outputs. The ranges
+		// start at multiples of four, so every value is computed as with one worker.
+		if run.Serial(out, m*in) {
+			fewLinear(y, x, w, b, m, in, out, 0, out)
+			return
+		}
+		run.Do(out, m*in, func(lo, hi int) { fewLinear(y, x, w, b, m, in, out, lo, hi) })
+		return
+	}
+	if smeWorth(in, out) {
+		if m < matrixRows {
+			// Too few rows for the matrix unit, which turns all of w for every call: the
+			// workers divide the rows with vector instructions. The choice depends on m, in
+			// and out only, so every number of workers gives the same bits.
+			run.Do(m, in*out, func(lo, hi int) { vectorLinear(y[lo*out:hi*out], x[lo*in:hi*in], w, b, hi-lo, in, out) })
+			return
+		}
+		// The cores share the matrix unit: a few large parts of the rows.
+		parts := max(min(int(run), m/matrixRows), 1)
+		step := (m/parts + 15) / 16 * 16
+		Workers(parts).Each((m+step-1)/step, func(_, i int) {
+			lo, hi := i*step, min((i+1)*step, m)
+			linear(y[lo*out:hi*out], x[lo*in:hi*in], w, b, hi-lo, in, out)
+		})
+		return
+	}
 	if run.Serial(m, in*out) {
 		linear(y, x, w, b, m, in, out)
 		return
@@ -88,6 +115,35 @@ func Linear[T Float](run Workers, y, x, w, b []T, m, in, out int) {
 	run.Do(m, in*out, func(lo, hi int) {
 		linear(y[lo*out:hi*out], x[lo*in:hi*in], w, b, hi-lo, in, out)
 	})
+}
+
+// matrixRows is the number of rows from which Linear uses the matrix unit, and the least
+// number of rows for each core that shares it.
+const matrixRows = 256
+
+// vectorLinear is linear without the matrix unit.
+func vectorLinear[T Float](y, x, w, b []T, m, in, out int) {
+	clear(y)
+	if c, a, wt, ok := asFloat32(y, x, w); !ok || !vectorMatMulT32(c, a, wt, m, out, in) {
+		MatMulT(y, x, w, m, out, in)
+	}
+	if b != nil {
+		for i := range m {
+			Axpy(1, b[:out], y[i*out:(i+1)*out])
+		}
+	}
+}
+
+// fewLinear computes the outputs lo to hi of Linear for a few rows.
+func fewLinear[T Float](y, x, w, b []T, m, in, out, lo, hi int) {
+	for r := range m {
+		yr := y[r*out+lo : r*out+hi]
+		clear(yr)
+		fewRowsT(yr, x[r*in:(r+1)*in], w[lo*in:hi*in], hi-lo, in)
+		if b != nil {
+			Axpy(1, b[lo:hi], yr)
+		}
+	}
 }
 
 func linear[T Float](y, x, w, b []T, m, in, out int) {

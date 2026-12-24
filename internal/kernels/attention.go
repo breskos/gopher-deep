@@ -100,7 +100,7 @@ func AttentionForward[T Float](a Attention, y, q, k, v, weights, scratch []T) {
 			qh[i] *= scale
 		}
 		clear(w)
-		MatMulT(w, qh, kh, a.Steps, a.Keys, d)
+		shapedMatMulT(w, qh, kh, a.Steps, a.Keys, d)
 		for i := range a.Steps {
 			row := w[i*a.Keys : (i+1)*a.Keys]
 			first, seen := a.span(i)
@@ -117,7 +117,7 @@ func AttentionForward[T Float](a Attention, y, q, k, v, weights, scratch []T) {
 			clear(row[seen:])
 		}
 		clear(yh)
-		MatMul(yh, w, vh, a.Steps, a.Keys, d)
+		shapedMatMul(yh, w, vh, a.Steps, a.Keys, d)
 		addHead(y, yh, h, d, a.Size)
 	}
 }
@@ -452,7 +452,7 @@ func AttentionCached(run Workers, a Attention, y, q, k, v []float32, c *KeyCache
 			if c.small != nil {
 				c.small.scores(w, qh, scratch, from, a.Steps, keys, d)
 			} else {
-				MatMulT(w, qh, c.keys[from][:keys*d], a.Steps, keys, d)
+				shapedMatMulT(w, qh, c.keys[from][:keys*d], a.Steps, keys, d)
 			}
 			for i := range a.Steps {
 				row := w[i*keys : (i+1)*keys]
@@ -468,7 +468,7 @@ func AttentionCached(run Workers, a Attention, y, q, k, v []float32, c *KeyCache
 			if c.small != nil {
 				c.small.mix(yh, w, scratch, from, a.Steps, keys, d)
 			} else {
-				MatMul(yh, w, c.values[from][:keys*d], a.Steps, keys, d)
+				shapedMatMul(yh, w, c.values[from][:keys*d], a.Steps, keys, d)
 			}
 			for i, o := 0, h*d; o < len(y); i, o = i+d, o+a.Size {
 				copy(y[o:o+d], yh[i:i+d])

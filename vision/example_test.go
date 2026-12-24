@@ -10,7 +10,7 @@ import (
 )
 
 func ExampleModel_Classify() {
-	m, err := vision.Load("clip-vit-base-patch32")
+	m, err := vision.Load("clip-vit-base-patch32", vision.Config{})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -26,7 +26,7 @@ func ExampleModel_Classify() {
 }
 
 func ExampleSimilarity() {
-	m, err := vision.Load("clip-vit-base-patch32")
+	m, err := vision.Load("clip-vit-base-patch32", vision.Config{})
 	if err != nil {
 		log.Fatal(err)
 	}

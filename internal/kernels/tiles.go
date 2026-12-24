@@ -3,7 +3,7 @@ package kernels
 import "math"
 
 // tile is the number of queries and of keys in one tile of TiledForward and TiledBackward.
-const tile = 64
+const tile = 256
 
 // TiledScratch returns the size of the memory that TiledForward and TiledBackward need, and
 // the number of values they keep per sample instead of the weights: one per head and query.
@@ -41,7 +41,7 @@ func (a Attention) scores(s []float32, qh, kh []float32, from, to, kf, kt, d int
 	rows, cols := to-from, kt-kf
 	s = s[:rows*cols]
 	clear(s)
-	MatMulT(s, qh[from*d:to*d], kh[kf*d:kt*d], rows, cols, d)
+	shapedMatMulT(s, qh[from*d:to*d], kh[kf*d:kt*d], rows, cols, d)
 	inf := float32(math.Inf(-1))
 	for i := range rows {
 		row := s[i*cols : (i+1)*cols]
@@ -58,13 +58,32 @@ func (a Attention) scores(s []float32, qh, kh []float32, from, to, kf, kt, d int
 // time with a running softmax, so the weights are never kept. kept receives one value for
 // every head and query that TiledBackward needs. It is float32 only.
 func TiledForward(a Attention, y, q, k, v, kept, scratch []float32) {
+	clear(y)
+	for h := range a.Heads {
+		tiledHead(a, h, y, q, k, v, kept, scratch)
+	}
+}
+
+// TiledHeads is TiledForward with the heads divided among workers. scratch holds Heads times
+// the forward scratch of TiledScratch. The result is the same, bit for bit.
+func TiledHeads(run Workers, a Attention, y, q, k, v, kept, scratch []float32) {
+	forward, _, _ := a.TiledScratch()
+	clear(y)
+	run.Do(a.Heads, a.Work()/a.Heads, func(lo, hi int) {
+		for h := lo; h < hi; h++ {
+			tiledHead(a, h, y, q, k, v, kept, scratch[h*forward:(h+1)*forward])
+		}
+	})
+}
+
+// tiledHead adds the result of head h to y. Heads write to different columns of y.
+func tiledHead(a Attention, h int, y, q, k, v, kept, scratch []float32) {
 	d := a.Size / a.Heads
 	qh, kh, vh := cut(&scratch, a.Steps*d), cut(&scratch, a.Keys*d), cut(&scratch, a.Keys*d)
 	s, tops, sums, acc := cut(&scratch, tile*tile), cut(&scratch, tile), cut(&scratch, tile), cut(&scratch, tile*d)
 	scale := float32(a.scale(d))
 	inf := float32(math.Inf(-1))
-	clear(y)
-	for h := range a.Heads {
+	{
 		head(qh, q, h, d, a.Size)
 		for i := range qh {
 			qh[i] *= scale
@@ -107,7 +126,7 @@ func TiledForward(a Attention, y, q, k, v, kept, scratch []float32) {
 					expRow(row, row, top)
 					sums[i] += float32(Sum(row))
 				}
-				MatMul(acc[:rows*d], s[:rows*cols], vh[kf*d:kt*d], rows, cols, d)
+				shapedMatMul(acc[:rows*d], s[:rows*cols], vh[kf*d:kt*d], rows, cols, d)
 			}
 			for i := range rows {
 				out := kept[h*a.Steps+from+i:]

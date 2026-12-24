@@ -5,13 +5,21 @@ Nothing is published yet. The versions below are steps of the development; the f
 
 ## [1.27.0]
 
-Pretrained models of photos and words, and more language models. Checked with small models with random weights against slow reference implementations; published weights are still open, see [open checks](CHECKS.md).
+Pretrained models of photos, words and speech, and more language models. CLIP and Whisper were checked with published weights: their results agree with the reference implementation, see [checks](CHECKS.md). So does the server for language models with the official `openai` package of Python.
 
 ### Added
 - package `vision`: CLIP models from folders of Hugging Face. `Image` and `Text` give vectors of the same space, `Similarity` compares them and `Classify` sorts a photo into classes that are only named. See [docs/vision.md](docs/vision.md) and [examples/photowords](examples/photowords)
 - package `speech`: Whisper models from folders of Hugging Face. `Transcribe` writes down what is said in about 100 languages, or translates it into English; `Language` recognizes the language. See [docs/speech.md](docs/speech.md#with-a-pretrained-model) and [examples/whisper](examples/whisper)
 - `language.Load` knows Granite, SmolLM3 and OLMo 2
 - `data.ReadTokenizer` reads the tokenizer of CLIP: lower case, its division into words, and the mark at the end of a word
+- `vision` and `speech` read weights from `model.safetensors` or from `pytorch_model.bin`, without Python and without running any code of the file: only tensors are accepted
+- `vision.Config` and `speech.Config` with `Workers`; `Load` takes one
+
+### Changed
+- photos are scaled for CLIP exactly as Pillow does it, so the vectors agree with those of the reference implementation
+- products with up to three rows, such as one new token, no longer use the matrix unit of the M4, and products with fewer than 256 rows are divided among the cores with vector instructions instead: a decoder step of Whisper takes 6 ms instead of 35 ms, a photo for CLIP 45 ms instead of a second
+- one long sequence divides the heads of its attention among the cores, and tiles of attention are 256 wide: Whisper hears 30 seconds in 0.4 s instead of 0.9 s
+- the server names only models that answer when a request asks for an unknown one, and says so when the name is one of a model for vectors
 
 ## [1.26.0]
 

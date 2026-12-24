@@ -192,7 +192,10 @@ err = serve.ListenAndServe(ctx, "localhost:8080", h) // until ctx ends
 
 When ctx ends, the handler drains: new requests get status 503 and `/health` says so, answers that are being written finish. `ServerConfig.Queue` limits the requests that wait and `MaxBody` their size.
 
-The handler speaks the format of the OpenAI API: `POST /v1/chat/completions`, also word by word with `"stream": true`, with `tools`, `tool_choice` and `response_format` (`json_object` or `json_schema`), and `POST /v1/embeddings`. Programs for that API should work with it once you change their address; that has only been tried with requests written by hand so far. A conversation that goes on is not read again from the beginning, and a new one copies the beginning that it shares with another, such as long instructions. There is no login: put it behind a server that has one.
+The handler speaks the format of the OpenAI API: `POST /v1/chat/completions`, also word by word with `"stream": true`, with `tools`, `tool_choice` and `response_format` (`json_object` or `json_schema`), and `POST /v1/embeddings`. Programs for that API work with it once you change their address: the official `openai` package of Python, with Qwen2.5-0.5B-Instruct in 8 bits, got a chat, a stream, a call of a tool and the answer to its result, `json_object`, `json_schema`, `max_tokens`, `stop` and vectors with `dimensions` as it expects them.
+
+- **`seed`** gives the same answer to the same request as long as the server reads it the same way. If it reads the beginning of a conversation from another one and only the rest anew, a few scores change slightly, because inputs of weights in 4 and 8 bits are rounded, and with a temperature above zero the answer can change. The API of OpenAI promises no more either.
+- **Vectors of a chat model** are only rough; a model made for vectors, such as Qwen3-Embedding, is much better at it. A conversation that goes on is not read again from the beginning, and a new one copies the beginning that it shares with another, such as long instructions. There is no login: put it behind a server that has one.
 
 For vectors, every language model of the handler answers `/v1/embeddings`; better, give a model made for it:
 

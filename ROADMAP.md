@@ -50,7 +50,7 @@ All planned disciplines are there. The next steps make them faster, more complet
 
 | Version | Theme | Contents | Done when |
 | --- | --- | --- | --- |
-| 1.27 | Checks with published weights | Whisper, CLIP and the new language models are written and compared with reference implementations; they still have to be loaded with published weights and tried with real photos and recordings | Checked with published weights and real photos and recordings |
+| 1.27 | Checks with published weights | Whisper, CLIP and the server for language models were checked with published weights, real photos and recordings: the same results as the reference implementations. Granite, SmolLM3 and OLMo 2 still have to be loaded with published weights | Granite, SmolLM3 and OLMo 2 run with published weights |
 | 1.28 | Models that see and speak | Models that answer questions about photos, such as SmolVLM, with their image encoder SigLIP; speech from text | Checked with published weights |
 | later | Large models on several computers | One model divided among computers when it does not fit into one; ONNX files whose shapes are only known when they run | Planned, not started |
 

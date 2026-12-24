@@ -357,7 +357,7 @@ func TestModel(t *testing.T) {
 	for _, act := range []string{"quick_gelu", "gelu"} {
 		n := newTiny(act)
 		dir := n.write(t, nil)
-		m, err := Load(dir)
+		m, err := Load(dir, Config{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -422,7 +422,7 @@ func TestTokens(t *testing.T) {
 
 func TestClassify(t *testing.T) {
 	ctx := context.Background()
-	m, err := Load(newTiny("quick_gelu").write(t, nil))
+	m, err := Load(newTiny("quick_gelu").write(t, nil), Config{Workers: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -473,7 +473,7 @@ func TestPreprocessor(t *testing.T) {
 		}
 	}
 	write(`{"image_mean":[0.5,0.5,0.5],"image_std":[0.25,0.25,0.25]}`)
-	m, err := Load(dir)
+	m, err := Load(dir, Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -481,16 +481,19 @@ func TestPreprocessor(t *testing.T) {
 		t.Fatal(m.mean, m.dev)
 	}
 	write(`{"image_mean":[0.5,0.5,0.5],"image_std":[0,1,1]}`)
-	if _, err := Load(dir); !errors.Is(err, ErrModel) {
+	if _, err := Load(dir, Config{}); !errors.Is(err, ErrModel) {
 		t.Fatal(err)
 	}
 	write(`{`)
-	if _, err := Load(dir); err == nil {
+	if _, err := Load(dir, Config{}); err == nil {
 		t.Fatal("broken preprocessor_config.json")
 	}
 }
 
 func TestLoadErrors(t *testing.T) {
+	if _, err := Load(t.TempDir(), Config{Workers: -1}); err == nil {
+		t.Error("negative workers")
+	}
 	n := newTiny("gelu")
 	for name, change := range map[string]func(map[string]any){
 		"type":         func(c map[string]any) { c["model_type"] = "siglip" },
@@ -502,7 +505,7 @@ func TestLoadErrors(t *testing.T) {
 		"positions":    func(c map[string]any) { c["text_config"].(map[string]any)["max_position_embeddings"] = 2 },
 		"intermediate": func(c map[string]any) { c["text_config"].(map[string]any)["intermediate_size"] = -1 },
 	} {
-		if _, err := Load(n.write(t, change)); !errors.Is(err, ErrModel) {
+		if _, err := Load(n.write(t, change), Config{}); !errors.Is(err, ErrModel) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -511,14 +514,14 @@ func TestLoadErrors(t *testing.T) {
 		if err := os.Remove(filepath.Join(dir, file)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Load(dir); err == nil {
+		if _, err := Load(dir, Config{}); err == nil {
 			t.Errorf("without %s", file)
 		}
 	}
 	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load(dir); err == nil {
+	if _, err := Load(dir, Config{}); err == nil {
 		t.Error("broken config.json")
 	}
 	// A tokenizer without the special tokens of CLIP.
@@ -528,12 +531,12 @@ func TestLoadErrors(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "tokenizer.json"), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load(dir); !errors.Is(err, ErrModel) {
+	if _, err := Load(dir, Config{}); !errors.Is(err, ErrModel) {
 		t.Error(err)
 	}
 	// A missing tensor.
 	delete(n.weights, "visual_projection.weight")
-	if _, err := Load(n.write(t, nil)); !errors.Is(err, ErrModel) {
+	if _, err := Load(n.write(t, nil), Config{}); !errors.Is(err, ErrModel) {
 		t.Error(err)
 	}
 }
@@ -582,5 +585,51 @@ func TestPixels(t *testing.T) {
 	}
 	if cubic(2.5) != 0 || cubic(0) != 1 {
 		t.Fatal("cubic")
+	}
+}
+
+// TestBytesOf compares the fast paths for common images with the general one.
+func TestBytesOf(t *testing.T) {
+	r := image.Rect(1, 2, 6, 5)
+	rgba, nrgba := image.NewRGBA(r), image.NewNRGBA(r)
+	ycc := image.NewYCbCr(r, image.YCbCrSubsampleRatio420)
+	gray := image.NewGray(r)
+	for i := range rgba.Pix {
+		rgba.Pix[i] = uint8(i * 37)
+		nrgba.Pix[i] = uint8(i * 53)
+	}
+	for i := 0; i < len(rgba.Pix); i += 4 { // premultiplied: no color above its alpha
+		a := rgba.Pix[i+3]
+		if i%8 == 0 {
+			a = 255
+		} else if i%12 == 0 {
+			a = 0
+		}
+		rgba.Pix[i+3] = a
+		for c := range 3 {
+			rgba.Pix[i+c] = min(rgba.Pix[i+c], a)
+		}
+	}
+	for i := range ycc.Y {
+		ycc.Y[i] = uint8(i * 29)
+	}
+	for i := range ycc.Cb {
+		ycc.Cb[i], ycc.Cr[i] = uint8(i*71), uint8(200-i*13)
+	}
+	for i := range gray.Pix {
+		gray.Pix[i] = uint8(i * 17)
+	}
+	for _, img := range []image.Image{rgba, nrgba, ycc, gray, rgba.SubImage(image.Rect(2, 3, 5, 5))} {
+		got := bytesOf(img)
+		b := img.Bounds()
+		for y := range b.Dy() {
+			for x := range b.Dx() {
+				c := color.NRGBAModel.Convert(img.At(b.Min.X+x, b.Min.Y+y)).(color.NRGBA)
+				i := 3 * (y*b.Dx() + x)
+				if got[i] != c.R || got[i+1] != c.G || got[i+2] != c.B {
+					t.Fatalf("%T at %d,%d: %v, want %v", img, x, y, got[i:i+3], c)
+				}
+			}
+		}
 	}
 }

@@ -68,6 +68,44 @@ func MatMulT[T Float](c, a, b []T, m, n, k int) {
 	}
 }
 
+// fewRowsT computes c += a·bᵀ for one row a of k values and n rows of b, as MatMulT does for
+// a few rows: with vector instructions, but without the matrix unit.
+func fewRowsT[T Float](c, a, b []T, n, k int) {
+	if vector {
+		if c, a, b, ok := asFloat32(c, a, b); ok && fewRowsT32(c, a, b, 1, n, k) {
+			return
+		}
+	}
+	MatMulT(c, a, b, 1, n, k)
+}
+
+// shapedMatMulT is MatMulT for a number of rows that the shape of a problem fixes, never the
+// division among workers: below four rows, such as one new token, it keeps away from the
+// matrix unit, which fills every block up to 16 rows and is slow to start.
+func shapedMatMulT[T Float](c, a, b []T, m, n, k int) {
+	if m >= 4 {
+		MatMulT(c, a, b, m, n, k)
+		return
+	}
+	for r := range m {
+		fewRowsT(c[r*n:(r+1)*n], a[r*k:(r+1)*k], b, n, k)
+	}
+}
+
+// shapedMatMul is MatMul as shapedMatMulT is MatMulT.
+func shapedMatMul[T Float](c, a, b []T, m, k, n int) {
+	if m >= 4 {
+		MatMul(c, a, b, m, k, n)
+		return
+	}
+	for r := range m {
+		cr := c[r*n : (r+1)*n]
+		for p := range k {
+			Axpy(a[r*k+p], b[p*n:(p+1)*n], cr)
+		}
+	}
+}
+
 // dot adds the products in order, like the tiles, so all give the same bits.
 func dot[T Float](a, b []T) T {
 	b = b[:len(a)]

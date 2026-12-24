@@ -240,8 +240,8 @@ func allowed(g global) bool {
 }
 
 const (
-	most      = 1 << 20 // values on the stack and in the memo
-	mostValue = 1 << 40 // values of a storage
+	most      = 1 << 20                 // values on the stack and in the memo
+	mostValue = min(1<<40, math.MaxInt) // values of a storage
 )
 
 // unpickle runs the program of a pickle and returns its result.

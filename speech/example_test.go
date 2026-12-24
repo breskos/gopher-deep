@@ -10,7 +10,7 @@ import (
 )
 
 func ExampleModel_Transcribe() {
-	m, err := speech.Load("whisper-base")
+	m, err := speech.Load("whisper-base", speech.Config{})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -26,7 +26,7 @@ func ExampleModel_Transcribe() {
 }
 
 func ExampleModel_Language() {
-	m, err := speech.Load("whisper-base")
+	m, err := speech.Load("whisper-base", speech.Config{})
 	if err != nil {
 		log.Fatal(err)
 	}

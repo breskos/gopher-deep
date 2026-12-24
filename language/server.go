@@ -313,7 +313,17 @@ func (h *Handler) chat(w http.ResponseWriter, r *http.Request) {
 	}
 	m, ok := h.models[q.Model]
 	if !ok {
-		refuse(w, http.StatusNotFound, fmt.Errorf("there is no model %q; known are %s", q.Model, strings.Join(h.names, ", ")))
+		var answering []string
+		for _, name := range h.names {
+			if h.models[name] != nil {
+				answering = append(answering, name)
+			}
+		}
+		why := fmt.Errorf("there is no model %q that answers; those are %s", q.Model, strings.Join(answering, ", "))
+		if h.cfg.Embedders[q.Model] != nil {
+			why = fmt.Errorf("%q only makes vectors at /v1/embeddings; models that answer are %s", q.Model, strings.Join(answering, ", "))
+		}
+		refuse(w, http.StatusNotFound, why)
 		return
 	}
 	messages := make([]Message, len(q.Messages))

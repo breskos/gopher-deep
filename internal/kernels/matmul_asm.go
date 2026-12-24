@@ -87,6 +87,12 @@ func matMulT32(c, a, b []float32, m, n, k int) bool {
 	if smeWorth(k, n) && smeMatMul(c, a, b, m, k, n, 0, true) {
 		return true
 	}
+	return vectorMatMulT32(c, a, b, m, n, k)
+}
+
+// vectorMatMulT32 is matMulT32 without the matrix unit.
+func vectorMatMulT32(c, a, b []float32, m, n, k int) bool {
+	a, b, c = a[:m*k], b[:n*k], c[:m*n]
 	i := 0
 	for ; i+dotRows <= m; i += dotRows {
 		j := 0
@@ -102,6 +108,24 @@ func matMulT32(c, a, b []float32, m, n, k int) bool {
 		}
 	}
 	for ; i < m; i++ {
+		j := 0
+		for ; j+4 <= n; j += 4 {
+			dots1x4(&c[i*n+j], n, &a[i*k], k, &b[j*k], k, k)
+		}
+		for ; j < n; j++ {
+			var t [4]float32
+			dots1x4(&t[0], 4, &a[i*k], k, &b[j*k], 0, k)
+			c[i*n+j] += t[0]
+		}
+	}
+	return true
+}
+
+// fewRowsT32 is MatMulT for a few rows with vector instructions, without the matrix unit,
+// which would fill every block up to 16 rows.
+func fewRowsT32(c, a, b []float32, m, n, k int) bool {
+	a, b, c = a[:m*k], b[:n*k], c[:m*n]
+	for i := range m {
 		j := 0
 		for ; j+4 <= n; j += 4 {
 			dots1x4(&c[i*n+j], n, &a[i*k], k, &b[j*k], k, k)

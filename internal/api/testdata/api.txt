@@ -940,7 +940,8 @@ speech: func (m *Model) Info() Info
 speech: func (m *Model) Language(ctx context.Context, clip *sound.Clip) (map[string]float64, error)
 speech: func (m *Model) String() string
 speech: func (m *Model) Transcribe(ctx context.Context, clip *sound.Clip, o Options) (Transcript, error)
-speech: func Load(path string) (*Model, error)
+speech: func Load(path string, cfg Config) (*Model, error)
+speech: type: Config struct {; Workers int; }
 speech: type: Info struct {; Architecture string; Languages []string; Bands int; Width int; Weights int; }
 speech: type: Model struct {; // contains filtered or unexported fields; }
 speech: type: Options struct {; Language string; Translate bool; Tokens int; }
@@ -991,8 +992,9 @@ vision: func (m *Model) Image(ctx context.Context, img image.Image) ([]float32, 
 vision: func (m *Model) Info() Info
 vision: func (m *Model) String() string
 vision: func (m *Model) Text(ctx context.Context, text string) ([]float32, error)
-vision: func Load(path string) (*Model, error)
+vision: func Load(path string, cfg Config) (*Model, error)
 vision: func Similarity(a, b []float32) float64
+vision: type: Config struct {; Workers int; }
 vision: type: Info struct {; Architecture string; Width int; ImageSize int; Tokens int; Weights int; }
 vision: type: Model struct {; // contains filtered or unexported fields; }
 vision: var: ErrModel = errors.New("vision: unsupported model")

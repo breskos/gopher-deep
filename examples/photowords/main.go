@@ -40,7 +40,7 @@ func run(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	m, err := vision.Load(args[1])
+	m, err := vision.Load(args[1], vision.Config{})
 	if err != nil {
 		return err
 	}

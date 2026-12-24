@@ -465,7 +465,7 @@ func near(t *testing.T, what string, got []float32, want []float64, tolerance fl
 
 func TestModel(t *testing.T) {
 	n := newTiny(false)
-	m, err := Load(n.write(t, nil))
+	m, err := Load(n.write(t, nil), Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -519,7 +519,7 @@ func TestModel(t *testing.T) {
 
 func TestLanguage(t *testing.T) {
 	n := newTiny(false)
-	m, err := Load(n.write(t, nil))
+	m, err := Load(n.write(t, nil), Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -566,7 +566,7 @@ func TestLanguage(t *testing.T) {
 }
 
 func TestEnglish(t *testing.T) {
-	m, err := Load(newTiny(true).write(t, nil))
+	m, err := Load(newTiny(true).write(t, nil), Config{Workers: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -592,7 +592,7 @@ func TestEnglish(t *testing.T) {
 }
 
 func TestTranscribeErrors(t *testing.T) {
-	m, err := Load(newTiny(false).write(t, nil))
+	m, err := Load(newTiny(false).write(t, nil), Config{Workers: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -636,6 +636,9 @@ func TestTranscribeErrors(t *testing.T) {
 }
 
 func TestLoadErrors(t *testing.T) {
+	if _, err := Load(t.TempDir(), Config{Workers: -1}); err == nil {
+		t.Error("negative workers")
+	}
 	n := newTiny(false)
 	for name, change := range map[string]func(config, generation map[string]any){
 		"type":       func(c, _ map[string]any) { c["model_type"] = "bart" },
@@ -646,7 +649,7 @@ func TestLoadErrors(t *testing.T) {
 		"vocabulary": func(c, _ map[string]any) { c["vocab_size"] = 10 },
 		"scaled":     func(c, _ map[string]any) { c["scale_embedding"] = true },
 	} {
-		if _, err := Load(n.write(t, change)); !errors.Is(err, ErrModel) {
+		if _, err := Load(n.write(t, change), Config{}); !errors.Is(err, ErrModel) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -654,14 +657,14 @@ func TestLoadErrors(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "generation_config.json"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load(dir); err == nil {
+	if _, err := Load(dir, Config{}); err == nil {
 		t.Error("broken generation_config.json")
 	}
 	for _, file := range []string{"generation_config.json", "model.safetensors", "tokenizer.json", "config.json"} {
 		if err := os.Remove(filepath.Join(dir, file)); err != nil {
 			t.Fatal(err)
 		}
-		_, err := Load(dir)
+		_, err := Load(dir, Config{})
 		if file == "generation_config.json" {
 			if err != nil {
 				t.Error(err) // it is optional
@@ -679,13 +682,13 @@ func TestLoadErrors(t *testing.T) {
 		id := m.special[rename[0]]
 		delete(m.special, rename[0])
 		m.special[rename[1]] = id
-		if _, err := Load(m.write(t, nil)); !errors.Is(err, ErrModel) {
+		if _, err := Load(m.write(t, nil), Config{}); !errors.Is(err, ErrModel) {
 			t.Error(rename, err)
 		}
 	}
 	// A missing tensor.
 	delete(n.weights, "model.decoder.layer_norm.bias")
-	if _, err := Load(n.write(t, nil)); !errors.Is(err, ErrModel) {
+	if _, err := Load(n.write(t, nil), Config{}); !errors.Is(err, ErrModel) {
 		t.Error(err)
 	}
 }

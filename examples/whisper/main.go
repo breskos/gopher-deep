@@ -35,7 +35,7 @@ func run(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	m, err := speech.Load(args[0])
+	m, err := speech.Load(args[0], speech.Config{})
 	if err != nil {
 		return err
 	}

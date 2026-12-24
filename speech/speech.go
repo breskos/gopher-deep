@@ -1,7 +1,7 @@
 // Package speech writes down what is said in a recording, with pretrained Whisper models:
 // in about 100 languages, and translated into English if you like.
 //
-//	m, err := speech.Load("whisper-base")
+//	m, err := speech.Load("whisper-base", speech.Config{})
 //	clip, err := sound.Load("talk.wav")
 //	t, err := m.Transcribe(ctx, clip, speech.Options{})
 //	fmt.Println(t.Language, t.Text)
@@ -19,6 +19,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -75,8 +76,16 @@ type Segment struct {
 	Text       string
 }
 
+// Config changes what Load builds. The zero value of every field selects its default.
+type Config struct {
+	// Workers is the number of goroutines that compute at the same time. Zero uses all
+	// cores; 1 suits a server that answers many requests at once.
+	Workers int
+}
+
 // Model is a pretrained Whisper model. It is safe for concurrent use.
 type Model struct {
+	workers int
 	info    Info
 	words   *data.Vocabulary
 	filters [][]float64
@@ -134,11 +143,18 @@ type config struct {
 // Load reads a Whisper model from a folder of Hugging Face with config.json, tokenizer.json
 // and model.safetensors or pytorch_model.bin, and generation_config.json if there is one. Weights in 16 bits are
 // widened to 32.
-func Load(path string) (*Model, error) {
+func Load(path string, cfg Config) (*Model, error) {
+	if cfg.Workers < 0 {
+		return nil, fmt.Errorf("speech: %d workers", cfg.Workers)
+	}
+	if cfg.Workers == 0 {
+		cfg.Workers = runtime.GOMAXPROCS(0)
+	}
 	m, err := load(path)
 	if err != nil {
 		return nil, fmt.Errorf("speech: %s: %w", path, err)
 	}
+	m.workers = cfg.Workers
 	return m, nil
 }
 
@@ -507,7 +523,7 @@ type encoded struct{ keys, values []*tensor.Tensor }
 
 // encode computes the log-mel spectrogram of up to 30 seconds and runs the encoder.
 func (m *Model) encode(samples []float32) (*encoded, error) {
-	t := grad.NewTape(grad.NoGrad())
+	t := grad.NewTape(grad.NoGrad(), grad.Workers(m.workers))
 	cut, _ := tensor.FromSlice(windows(samples), frames, window) // the sizes fit
 	spectrum := t.Linear(t.Const(cut), t.Const(m.basis), nil)
 	bands := len(m.filters)
@@ -575,7 +591,7 @@ func (m *Model) step(sound *encoded, caches []*grad.KeyCache, tokens []int, posi
 	if position+len(tokens) > m.most {
 		return nil, fmt.Errorf("speech: the model reads at most %d tokens", m.most)
 	}
-	t := grad.NewTape(grad.NoGrad())
+	t := grad.NewTape(grad.NoGrad(), grad.Workers(m.workers))
 	x, _ := tensor.New(1, len(tokens)) // tokens are not empty
 	for i, token := range tokens {
 		x.Data()[i] = float32(token)

@@ -3,7 +3,7 @@
 Some models have learned from hundreds of millions of photos with their captions. They turn a photo and a sentence into vectors of the same space, and a sentence that describes a photo lies close to it. Package `vision` runs such models, [CLIP](https://huggingface.co/openai/clip-vit-base-patch32) and its relatives, inside a Go program:
 
 ```go
-m, err := vision.Load("clip-vit-base-patch32")
+m, err := vision.Load("clip-vit-base-patch32", vision.Config{})
 photo, err := m.Image(ctx, img)
 words, err := m.Text(ctx, "a dog on the beach")
 fmt.Println(vision.Similarity(photo, words)) // about 0.3 if it fits, about 0.15 if not
@@ -18,7 +18,7 @@ With that you can:
 
 ## Choose a model
 
-`Load` reads a folder of Hugging Face with `config.json`, `tokenizer.json` and `model.safetensors`, and `preprocessor_config.json` if there is one. Download all four files of the model.
+`Load` reads a folder of Hugging Face with `config.json`, `tokenizer.json`, the weights in `model.safetensors` or `pytorch_model.bin`, and `preprocessor_config.json` if there is one. Download those four files of the model. `Config.Workers` says how many cores compute; zero uses all of them, 1 suits a server that answers many requests at once.
 
 | Model | Weights | Size of a file in 32 bits | Good for |
 | --- | ---: | ---: | --- |
@@ -26,12 +26,16 @@ With that you can:
 | `openai/clip-vit-base-patch16` | 150 million | 600 MB | finer details, four times the work per photo |
 | `openai/clip-vit-large-patch14` | 428 million | 1.7 GB | the best results of the three |
 
-Other models of the type `clip` work as well, for example those trained for other languages or special photos. Some folders have only `pytorch_model.bin`: this package reads `model.safetensors` only.
+Other models of the type `clip` work as well, for example those trained for other languages or special photos.
+
+`pytorch_model.bin` is read without Python and without running any of its code: only tensors and the few objects that hold them are accepted, and a file that asks for anything else is refused.
+
+**How exact:** with `openai/clip-vit-base-patch32`, the vectors of texts and photos agree with those of the reference implementation to a cosine of 1.00000, because photos are scaled exactly like Pillow does it. On a laptop with 10 cores a photo takes about 45 ms, about 110 ms on one core.
 
 ## Search photos
 
 ```go
-m, err := vision.Load("clip-vit-base-patch32")
+m, err := vision.Load("clip-vit-base-patch32", vision.Config{})
 var vectors [][]float32
 for _, img := range photos {
 	v, err := m.Image(ctx, img)

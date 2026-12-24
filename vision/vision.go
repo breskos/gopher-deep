@@ -3,7 +3,7 @@
 // describes it lie close together. That searches photos with words, sorts them into classes
 // that are only named, never trained, and finds similar photos.
 //
-//	m, err := vision.Load("clip-vit-base-patch32")
+//	m, err := vision.Load("clip-vit-base-patch32", vision.Config{})
 //	photo, err := m.Image(ctx, img)
 //	words, err := m.Text(ctx, "a dog on the beach")
 //	similarity := vision.Similarity(photo, words)
@@ -23,6 +23,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/breskos/gopher-deep/data"
 	"github.com/breskos/gopher-deep/grad"
@@ -48,14 +49,22 @@ type Info struct {
 	Weights int
 }
 
+// Config changes what Load builds. The zero value of every field selects its default.
+type Config struct {
+	// Workers is the number of goroutines that compute at the same time. Zero uses all
+	// cores; 1 suits a server that answers many requests at once.
+	Workers int
+}
+
 // Model is a pretrained model of images and texts. It is safe for concurrent use.
 type Model struct {
-	info   Info
-	words  *data.Vocabulary
-	start  int // the token before a text
-	end    int // the token after it, whose values describe the text
-	text   tower
-	images tower
+	workers int
+	info    Info
+	words   *data.Vocabulary
+	start   int // the token before a text
+	end     int // the token after it, whose values describe the text
+	text    tower
+	images  tower
 	// patch embeds the squares of an image: [width, 3, patch, patch].
 	patch, class *tensor.Tensor
 	patchSize    int
@@ -120,11 +129,18 @@ type preprocess struct {
 // Load reads a CLIP model from a folder of Hugging Face with config.json, tokenizer.json and
 // model.safetensors or pytorch_model.bin, and preprocessor_config.json if there is one. Weights in 16 bits are
 // widened to 32.
-func Load(path string) (*Model, error) {
+func Load(path string, cfg Config) (*Model, error) {
+	if cfg.Workers < 0 {
+		return nil, fmt.Errorf("vision: %d workers", cfg.Workers)
+	}
+	if cfg.Workers == 0 {
+		cfg.Workers = runtime.GOMAXPROCS(0)
+	}
 	m, err := load(path)
 	if err != nil {
 		return nil, fmt.Errorf("vision: %s: %w", path, err)
 	}
+	m.workers = cfg.Workers
 	return m, nil
 }
 
@@ -324,7 +340,7 @@ func (m *Model) Text(ctx context.Context, text string) ([]float32, error) {
 	for i, token := range tokens {
 		x.Data()[i] = float32(token)
 	}
-	t := grad.NewTape(grad.NoGrad())
+	t := grad.NewTape(grad.NoGrad(), grad.Workers(m.workers))
 	h := t.Embedding(t.Const(m.text.embedding), t.Const(x))
 	h = t.Add(h, t.Const(rows(m.text.positions, len(tokens))))
 	h = m.text.forward(t, h)
@@ -352,7 +368,7 @@ func (m *Model) Image(ctx context.Context, img image.Image) ([]float32, error) {
 		}
 	}
 	x, _ := pixels.Reshape(1, 3, size, size)
-	t := grad.NewTape(grad.NoGrad())
+	t := grad.NewTape(grad.NoGrad(), grad.Workers(m.workers))
 	h := t.Conv2D(t.Const(x), t.Const(m.patch), nil, m.patchSize, 0) // [1, width, n, n]
 	width := m.images.width
 	h = t.Transpose(t.Reshape(h, 1, width, -1), 1, 2) // [1, steps, width]

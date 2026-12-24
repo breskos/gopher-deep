@@ -74,6 +74,12 @@ func matMul32(c, a, b []float32, m, k, n int) bool {
 
 // matMulT32 is MatMulT with vector instructions. It turns the rows of b that a
 // tile needs into columns. It returns false if plain Go is at least as fast.
+// fewRowsT32 is matMulT32; it has no matrix unit to avoid.
+func fewRowsT32(c, a, b []float32, m, n, k int) bool { return matMulT32(c, a, b, m, n, k) }
+
+// vectorMatMulT32 is matMulT32; it has no matrix unit to avoid.
+func vectorMatMulT32(c, a, b []float32, m, n, k int) bool { return matMulT32(c, a, b, m, n, k) }
+
 func matMulT32(c, a, b []float32, m, n, k int) bool {
 	if m == 0 || k == 0 || n == 0 {
 		return true

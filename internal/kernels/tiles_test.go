@@ -55,6 +55,21 @@ func TestTiled(t *testing.T) {
 				}
 			}
 		}
+		// The heads divided among workers give the same bits.
+		for _, workers := range []Workers{1, 3} {
+			heads, sums2 := make([]float32, len(q)), make([]float32, kept)
+			TiledHeads(workers, a, heads, q, k, v, sums2, make([]float32, a.Heads*forward))
+			for i := range got {
+				if heads[i] != got[i] {
+					t.Fatalf("%+v, %d workers: y[%d] is %v, want %v", a, workers, i, heads[i], got[i])
+				}
+			}
+			for i := range sums {
+				if sums2[i] != sums[i] {
+					t.Fatalf("%+v, %d workers: kept[%d] differs", a, workers, i)
+				}
+			}
+		}
 		// Only some gradients.
 		gq2 := make([]float32, len(q))
 		TiledBackward(a, gq2, nil, nil, gy, q, k, v, got, sums, make([]float32, grad))

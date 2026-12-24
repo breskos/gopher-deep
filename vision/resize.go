@@ -20,14 +20,7 @@ func pixels(img image.Image, size int) []float32 {
 		nw = int(float64(size) * float64(w) / float64(h))
 	}
 	nw, nh = max(nw, size), max(nh, size)
-	rgb := make([]uint8, 3*w*h)
-	for y := range h {
-		for x := range w {
-			c := color.NRGBAModel.Convert(img.At(b.Min.X+x, b.Min.Y+y)).(color.NRGBA)
-			i := 3 * (y*w + x)
-			rgb[i], rgb[i+1], rgb[i+2] = c.R, c.G, c.B
-		}
-	}
+	rgb := bytesOf(img)
 	if nw != w {
 		rgb = resample(rgb, w, h, nw, true)
 	}
@@ -130,4 +123,52 @@ func resample(in []uint8, w, h, out int, horizontal bool) []uint8 {
 		}
 	}
 	return result
+}
+
+// bytesOf returns the red, green and blue bytes of every pixel, [h, w, 3], as Pillow's
+// convert("RGB") gives them: transparency is dropped.
+func bytesOf(img image.Image) []uint8 {
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	rgb := make([]uint8, 3*w*h)
+	switch m := img.(type) {
+	case *image.NRGBA:
+		for y := range h {
+			row := m.Pix[m.PixOffset(b.Min.X, b.Min.Y+y):]
+			for x := range w {
+				copy(rgb[3*(y*w+x):3*(y*w+x)+3], row[4*x:4*x+3])
+			}
+		}
+	case *image.RGBA:
+		for y := range h {
+			row := m.Pix[m.PixOffset(b.Min.X, b.Min.Y+y):]
+			for x := range w {
+				r, g, bl, a := row[4*x], row[4*x+1], row[4*x+2], row[4*x+3]
+				if a != 255 && a != 0 { // undo the premultiplied alpha, as NRGBA does
+					c := color.NRGBAModel.Convert(color.RGBA{r, g, bl, a}).(color.NRGBA)
+					r, g, bl = c.R, c.G, c.B
+				}
+				i := 3 * (y*w + x)
+				rgb[i], rgb[i+1], rgb[i+2] = r, g, bl
+			}
+		}
+	case *image.YCbCr:
+		for y := range h {
+			for x := range w {
+				c := m.YCbCrAt(b.Min.X+x, b.Min.Y+y)
+				r, g, bl := color.YCbCrToRGB(c.Y, c.Cb, c.Cr)
+				i := 3 * (y*w + x)
+				rgb[i], rgb[i+1], rgb[i+2] = r, g, bl
+			}
+		}
+	default:
+		for y := range h {
+			for x := range w {
+				c := color.NRGBAModel.Convert(img.At(b.Min.X+x, b.Min.Y+y)).(color.NRGBA)
+				i := 3 * (y*w + x)
+				rgb[i], rgb[i+1], rgb[i+2] = c.R, c.G, c.B
+			}
+		}
+	}
+	return rgb
 }

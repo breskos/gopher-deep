@@ -69,6 +69,15 @@ func (t *Tape) AttentionWith(q, k, v *Var, cfg AttentionConfig) *Var {
 	y := t.result(q.shape, q, k, v)
 	t.work += int64(n) * int64(a.Work())
 	forward, back := a.Scratch()
+	if y.grad == nil && t.watch == nil && t.run > 1 && n == 1 && a.Steps*a.Keys >= tiledFrom && a.Heads > 1 {
+		// One long sample, such as a whole recording: the heads are divided among workers.
+		forward, _, size = a.TiledScratch()
+		kept, scratch := t.buffer(size), t.buffer(a.Heads*forward)
+		kernels.TiledHeads(t.run, sample(a, cfg.Ignore, 0), y.data, q.data, k.data, v.data, kept, scratch)
+		t.release(kept)
+		t.release(scratch)
+		return y
+	}
 	if y.grad == nil && t.watch == nil && (t.run <= 1 || n == 1) { // no goroutines and no allocations
 		if a.Steps*a.Keys >= tiledFrom {
 			forward, _, size = a.TiledScratch()

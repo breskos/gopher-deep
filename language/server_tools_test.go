@@ -168,6 +168,12 @@ func TestHandlerEmbeddings(t *testing.T) {
 			t.Errorf("%s: %d %v", body, status, out)
 		}
 	}
+	for body, want := range map[string]string{`{"model": "vectors", "messages": []}`: "only makes vectors", `{"model": "x", "messages": []}`: "that answers; those are tiny"} {
+		status, out := postTo(t, server.URL, "/v1/chat/completions", body)
+		if message, _ := out["error"].(map[string]any)["message"].(string); status != 404 || !strings.Contains(message, want) {
+			t.Errorf("%s: %d %v", body, status, out)
+		}
+	}
 	h.Drain()
 	if status, _ := postTo(t, server.URL, "/v1/embeddings", `{"input": "a"}`); status != 503 {
 		t.Errorf("draining: %d", status)
