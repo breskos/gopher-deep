@@ -18,6 +18,8 @@
 //   - data reads images, CSV files, time series and texts; sound reads recordings
 //   - models has ready-made architectures
 //   - objects finds things in images
+//   - language runs language models such as Llama and Qwen; speech writes down
+//     speech with Whisper; vision searches photos with words with CLIP
 //   - persist saves networks and loads pretrained ones; onnx does so for the
 //     ONNX format
 //   - evaluation, diagnose and explain judge a network and look inside

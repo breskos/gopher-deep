@@ -76,4 +76,4 @@ CLIP has two transformers. The one for photos cuts a photo into squares, 32×32 
 
 - **Counting, reading and positions** are hard for CLIP: it confuses "two dogs" and "three dogs", reads text in photos badly, and mixes up left and right.
 - **Prejudices:** CLIP learned from the internet and has learned its prejudices too. Do not use it to judge people.
-- **Not supported yet:** SigLIP and other models of photos and words, and models that answer questions about photos.
+- **Not supported yet:** SigLIP and other models of photos and words, and models that answer questions about photos. They are planned, see the [roadmap](../ROADMAP.md).

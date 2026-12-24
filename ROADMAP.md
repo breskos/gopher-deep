@@ -40,6 +40,7 @@ gopher-deep covers all disciplines of deep learning with networks that an ordina
 | Mathematics | Derivatives forward, Jacobian and Hessian matrices, gradients per sample, complex values and the Fourier transform with gradients | 1.24 |
 | Language models on graphics cards | Weights with 4 and 8 bits and the kept keys on the card; on an M4 it writes faster than the processor | 1.25 |
 | Language model server | Answers in JSON of a schema, calls of tools, vectors for search, beginnings shared by several users, a memory of 8 bits for long conversations | 1.26 |
+| Pretrained speech and photos | Whisper writes down speech in about 100 languages, CLIP searches photos with words; Granite, SmolLM3 and OLMo 2 as language models | 1.27 |
 
 The [changelog](CHANGELOG.md) has the details of every step. Nothing is published yet.
 
@@ -49,7 +50,8 @@ All planned disciplines are there. The next steps make them faster, more complet
 
 | Version | Theme | Contents | Done when |
 | --- | --- | --- | --- |
-| 1.27 | More kinds of models | Speech recognition, search of images by text, models that read images and text, speech from text, more architectures of language models | Checked with published weights and real photos and recordings |
+| 1.27 | Checks with published weights | Whisper, CLIP and the new language models are written and compared with reference implementations; they still have to be loaded with published weights and tried with real photos and recordings | Checked with published weights and real photos and recordings |
+| 1.28 | Models that see and speak | Models that answer questions about photos, such as SmolVLM, with their image encoder SigLIP; speech from text | Checked with published weights |
 | later | Large models on several computers | One model divided among computers when it does not fit into one; ONNX files whose shapes are only known when they run | Planned, not started |
 
 1.23 showed that values of 16 bits and merged steps would not make training on a CPU measurably faster, so they were left out; [performance](docs/performance.md#the-matrix-unit-of-apples-m4) has the numbers.
@@ -61,6 +63,7 @@ Some things are written but not yet measured everywhere; [open checks](CHECKS.md
 - ResNet-34, ResNet-50 and MobileNet with their published weights
 - spoken words of real people
 - the server for language models with a published model and the official client of OpenAI
+- Whisper and CLIP with their published weights, real recordings and photos
 
 Is something missing for your task? Open an [issue](https://github.com/breskos/gopher-deep/issues) and describe the task, not only the feature.
 
