@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file.
 
 Nothing is published yet. The versions below are steps of the development; the first release contains them all.
 
+## [1.24.0]
+
+Mathematics. See [docs/grad.md](docs/grad.md#derivatives-forward-jacobian-and-hessian).
+
+### Added
+- `Tape.Along`: how a result changes when its input moves in one direction, the Jacobian matrix times a vector, without building the matrix
+- `Jacobian` and `Hessian`: the whole matrix of first or second derivatives of a function at one point, row by row or column by column, whichever is shorter
+- `PerSample`: the gradient of every sample by every parameter, for any operation, for example for private training
+- `Complex` values with `FFT`, `IFFT`, `RFFT` and `IRFFT` for every length, and `CMul`, `Conj`, `Magnitude` and `Power`, all with gradients
+- the example [fourier](examples/fourier): a filter of the frequencies of a noisy signal, fixed and learned
+
 ## [1.23.0]
 
 Speed in the core. See [docs/performance.md](docs/performance.md#the-matrix-unit-of-apples-m4).

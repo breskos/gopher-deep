@@ -160,6 +160,14 @@ Trains a network to solve a differential equation, u'' = -π² sin(πx) with u(0
 go run ./examples/equation
 ```
 
+## Fourier
+
+Filters a noisy signal with the fast Fourier transform: first with a fixed filter, then with a gain for every frequency that it learns through `RFFT` and `IRFFT`. It finds the two tones of the signal by itself. See [docs/grad.md](../docs/grad.md#frequencies).
+
+```
+go run ./examples/fourier
+```
+
 Expect a largest difference to the solution sin(πx) of less than 0.01 after two seconds.
 
 ## Volumes

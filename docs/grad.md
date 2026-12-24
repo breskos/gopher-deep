@@ -26,6 +26,8 @@ A `Tape` records operations while they run. `Backward` walks the record in rever
 | Images | `Conv2D`, `GroupedConv2D`, `ConvTranspose2D`, `Upsample2D`, `MaxPool2D`, `AvgPool2D` |
 | Sequences | `Embedding`, `GRU`, `LSTM`, `Windows`, `Step`, `MeanSteps`, `MaxSteps`, `Attention`, `AttentionWith`, `AttentionCached`, `Rotary`, `RotaryWith` |
 | Normalization, training | `BatchNorm`, `GroupNorm`, `LayerNorm`, `RMSNorm`, `Normalize`, `Dropout` |
+| Frequencies, complex values | `FFT`, `IFFT`, `RFFT`, `IRFFT`, `CMul`, `Conj`, `Magnitude`, `Power` |
+| Derivatives | `Grad`, `Along`, and the functions `Jacobian`, `Hessian`, `PerSample` |
 
 Read results with `Var.Data`, or `Var.Item` for a single value. A `Param` comes from `net.Params()` or, without a network, from `grad.NewParam(name, value)`.
 
@@ -78,6 +80,55 @@ err := t.Backward(loss) // the gradients of the weights, through both derivative
 The samples do not influence each other, so the derivative of the sum is that of every sample by its own input. This is how networks learn to obey equations of physics, as in the example [equation](../examples/equation); it also gives penalties on gradients and products of the Hessian with a vector.
 
 `Grad` knows the operations of dense networks: `Add`, `Sub`, `Mul`, `Div`, `Scale`, `AddScalar`, `MatMul`, `Linear`, `ReLU`, `LeakyReLU`, `Sigmoid`, `Tanh`, `Exp`, `Log`, `Sqrt`, `Abs`, `SiLU`, `Softplus`, `Pow`, `Clamp`, `Reshape`, `Sum`, `Mean`, `Concat`, `Slice`, `Transpose` and `MSE`. Another operation between `x` and `y` is an error that names it. It works on the processor, and it changes no gradient of `Backward`.
+
+## Derivatives forward, Jacobian and Hessian
+
+`Along` returns how a result changes when its input moves in one direction: the Jacobian matrix times that direction, without building the matrix. It runs `Grad` twice, so it knows the same operations, and its result can be derived again:
+
+```go
+x := t.Param(p)
+y := net.Forward(t, x)
+dy := t.Along(y, x, t.Const(direction)) // the shape of y
+```
+
+`Jacobian` and `Hessian` build the whole matrix of a function at one point. `Jacobian` derives row by row or, if the result has more values than the input, column by column with `Along`:
+
+```go
+j, err := grad.Jacobian(func(t *grad.Tape, x *grad.Var) *grad.Var {
+	return t.Tanh(t.Linear(x, t.Const(w), nil))
+}, x) // [len(result), len(x)]
+
+h, err := grad.Hessian(func(t *grad.Tape, x *grad.Var) *grad.Var {
+	return t.Sum(t.Mul(x, t.Mul(x, x)))
+}, x) // [len(x), len(x)]
+```
+
+Both are tested against numerical derivatives. They suit small inputs: every row costs one pass back.
+
+## Gradients per sample
+
+`Backward` adds the gradients of all samples. `PerSample` keeps them apart: `grads[i][j]` belongs to sample `i` and parameter `j`. The loss may use every operation:
+
+```go
+grads, err := grad.PerSample(net.Params(), len(rows), func(t *grad.Tape, i int) *grad.Var {
+	return t.CrossEntropy(net.Forward(t, t.Const(rows[i])), labels[i:i+1])
+})
+```
+
+It shows which samples pull a network in which direction, and it is what private training needs, which limits the gradient of every sample before adding them. The gradients that the parameters had before stay as they were. Go has no way to rewrite a function for a whole batch, so the samples run one after another, each with all cores for its operations.
+
+## Frequencies
+
+`FFT` computes the discrete Fourier transform along the last dimension, for every length: fastest for powers of two, with Bluestein's method for the others, and with float64 inside. A complex value is a `Complex` with a real and an imaginary part, two values of the same shape. For real signals, `RFFT` returns the frequencies 0 to n/2 and `IRFFT` turns them back:
+
+```go
+c := t.RFFT(signal)                                       // [batch, n/2+1]
+kept := grad.Complex{Re: t.Mul(c.Re, gains), Im: t.Mul(c.Im, gains)}
+clean := t.IRFFT(kept, n)                                 // [batch, n]
+strength := t.Magnitude(c)                                // how strong every frequency is
+```
+
+All of them have gradients, so a network can learn in frequencies: the example [fourier](../examples/fourier) learns a gain for every frequency and finds the two tones in a noisy signal by itself. `CMul`, `Conj`, `Magnitude` and `Power` compute with complex values; `Re` and `Im` work with every other operation. `Grad` cannot derive through a transform.
 
 ## More control
 

@@ -302,6 +302,7 @@ grad: func (p *Param) ZeroGrad()
 grad: func (t *Tape) Abs(x *Var) *Var
 grad: func (t *Tape) Add(a, b *Var) *Var
 grad: func (t *Tape) AddScalar(x *Var, c float64) *Var
+grad: func (t *Tape) Along(y, x, dx *Var) *Var
 grad: func (t *Tape) Attention(q, k, v *Var, heads int, causal bool) *Var
 grad: func (t *Tape) AttentionCached(q, k, v *Var, cache *KeyCache, cfg AttentionConfig) *Var
 grad: func (t *Tape) AttentionWith(q, k, v *Var, cfg AttentionConfig) *Var
@@ -310,10 +311,12 @@ grad: func (t *Tape) AvgPool3D(x *Var, size, stride, pad int) *Var
 grad: func (t *Tape) Backward(loss *Var) error
 grad: func (t *Tape) BatchNorm(x, gain, shift *Var, mean, variance *Param, momentum float64) *Var
 grad: func (t *Tape) BinaryCrossEntropy(x, want *Var) *Var
+grad: func (t *Tape) CMul(a, b Complex) Complex
 grad: func (t *Tape) CTC(x *Var, labels []int) *Var
 grad: func (t *Tape) Clamp(x *Var, low, high float64) *Var
 grad: func (t *Tape) Concat(dim int, xs ...*Var) *Var
 grad: func (t *Tape) Condition() *Var
+grad: func (t *Tape) Conj(x Complex) Complex
 grad: func (t *Tape) Const(x *tensor.Tensor) *Var
 grad: func (t *Tape) Conv2D(x, w, b *Var, stride, pad int) *Var
 grad: func (t *Tape) Conv2DInt8(x *Var, w *Int8Weights, b *Var, stride, pad int) *Var
@@ -330,6 +333,7 @@ grad: func (t *Tape) Erf(x *Var) *Var
 grad: func (t *Tape) Err() error
 grad: func (t *Tape) Exp(x *Var) *Var
 grad: func (t *Tape) Expand(x *Var, shape ...int) *Var
+grad: func (t *Tape) FFT(x Complex) Complex
 grad: func (t *Tape) Fail(err error) *Var
 grad: func (t *Tape) GELU(x *Var) *Var
 grad: func (t *Tape) GRU(x, wx, wh, bx, bh *Var) *Var
@@ -339,6 +343,8 @@ grad: func (t *Tape) GroupNorm(x, gain, shift *Var, groups int) *Var
 grad: func (t *Tape) GroupedConv2D(x, w, b *Var, stride, pad, groups int) *Var
 grad: func (t *Tape) HardSwish(x *Var) *Var
 grad: func (t *Tape) Huber(x, want *Var, delta float64) *Var
+grad: func (t *Tape) IFFT(x Complex) Complex
+grad: func (t *Tape) IRFFT(x Complex, n int) *Var
 grad: func (t *Tape) LSTM(x, wx, wh, bx, bh *Var) *Var
 grad: func (t *Tape) LayerNorm(x, gain, shift *Var) *Var
 grad: func (t *Tape) LayerNormWith(x, gain, shift *Var, epsilon float64) *Var
@@ -351,6 +357,7 @@ grad: func (t *Tape) Links() *Links
 grad: func (t *Tape) Log(x *Var) *Var
 grad: func (t *Tape) LogSoftmax(x *Var) *Var
 grad: func (t *Tape) MSE(x, want *Var) *Var
+grad: func (t *Tape) Magnitude(x Complex) *Var
 grad: func (t *Tape) MatMul(a, b *Var) *Var
 grad: func (t *Tape) MaxLast(x *Var, n int) *Var
 grad: func (t *Tape) MaxPool2D(x *Var, size, stride, pad int) *Var
@@ -369,8 +376,10 @@ grad: func (t *Tape) Padding() []bool
 grad: func (t *Tape) Param(p *Param) *Var
 grad: func (t *Tape) Permute(x *Var, order ...int) *Var
 grad: func (t *Tape) Pow(x *Var, exponent float64) *Var
+grad: func (t *Tape) Power(x Complex) *Var
 grad: func (t *Tape) Quantiles(x, want *Var, levels ...float64) *Var
 grad: func (t *Tape) Quantize(x *Var, scale float64, zero, low, high int) *Var
+grad: func (t *Tape) RFFT(x *Var) Complex
 grad: func (t *Tape) RMSNorm(x, gain *Var, epsilon float64) *Var
 grad: func (t *Tape) ReLU(x *Var) *Var
 grad: func (t *Tape) Recompute(x *Var, f func(t *Tape, x *Var) *Var) *Var
@@ -414,6 +423,8 @@ grad: func (v *Var) Item() float64
 grad: func (v *Var) Shape() []int
 grad: func ActiveDropout(rng *rand.Rand) Option
 grad: func FixedParams() Option
+grad: func Hessian(f func(t *Tape, x *Var) *Var, x *tensor.Tensor) (*tensor.Tensor, error)
+grad: func Jacobian(f func(t *Tape, x *Var) *Var, x *tensor.Tensor) (*tensor.Tensor, error)
 grad: func KeepParams() Option
 grad: func NewAngles(first, steps int, speeds []float64) *Angles
 grad: func NewInt8Weights(p *Param) (*Int8Weights, error)
@@ -422,6 +433,7 @@ grad: func NewParam(name string, value *tensor.Tensor) *Param
 grad: func NewTape(opts ...Option) *Tape
 grad: func NoGrad() Option
 grad: func On(d Device) Option
+grad: func PerSample(params []*Param, samples int, loss func(t *Tape, i int) *Var, opts ...Option) ([][]*tensor.Tensor, error)
 grad: func RotarySpeeds(d int, base float64) []float64
 grad: func Training(rng *rand.Rand) Option
 grad: func WatchAttention(f func(AttentionWeights)) Option
@@ -429,6 +441,7 @@ grad: func Workers(n int) Option
 grad: type: Angles = kernels.Angles
 grad: type: AttentionConfig struct {; Heads int; Causal bool; Past int; Ignore []bool; KeyHeads int; Window int; Scale float64; }
 grad: type: AttentionWeights struct {; Weights *tensor.Tensor; }
+grad: type: Complex struct{ Re, Im *Var }
 grad: type: Device = device.Device
 grad: type: Gathering int
 grad: type: Int8Weights struct {; // contains filtered or unexported fields; }
