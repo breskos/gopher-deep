@@ -12,6 +12,7 @@ import (
 
 	"github.com/breskos/gopher-deep/data"
 	"github.com/breskos/gopher-deep/grad"
+	"github.com/breskos/gopher-deep/internal/kernels"
 	"github.com/breskos/gopher-deep/tensor"
 )
 
@@ -124,6 +125,10 @@ type FitConfig struct {
 	// layers must not change anything in Forward and must treat every sample
 	// on its own.
 	Shards int
+	// Device computes on a graphics card, see the module gopher-deep/gpu. The
+	// last digits of the result differ from those of the CPU, and Shards has no
+	// effect. Nil uses the CPU.
+	Device grad.Device
 	// CacheFrozen computes the frozen layers at the start of the network only
 	// once per sample instead of in every epoch, which makes fine-tuning many
 	// times faster. The result is the same, bit for bit. The data must return
@@ -317,7 +322,7 @@ func fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig
 		r.source = rand.NewPCG(0, 0)
 		cfg.Rand = rand.New(r.source)
 	}
-	tr := &trainer{n: n, cfg: cfg, tape: grad.NewTape(grad.Training(cfg.Rand), grad.Workers(cfg.Workers))}
+	tr := &trainer{n: n, cfg: cfg, tape: grad.NewTape(grad.Training(cfg.Rand), grad.Workers(cfg.Workers), grad.On(cfg.Device))}
 	if cfg.Average > 0 {
 		tr.average = tr.snapshot(nil)
 	}
@@ -396,7 +401,7 @@ func validate(ctx context.Context, n *Network, val data.Dataset, cfg FitConfig, 
 	if len(cfg.Metrics) > 0 {
 		all = &outputs{}
 	}
-	e, err := evaluate(ctx, n, val, cfg.Loss, cfg.BatchSize, cfg.Workers, all)
+	e, err := evaluate(ctx, n, val, cfg.Loss, cfg.BatchSize, cfg.Workers, cfg.Device, all)
 	if err != nil {
 		return err
 	}
@@ -461,6 +466,7 @@ type trainer struct {
 	calls   int         // of Trainer.Step
 	average [][]float32 // nil without FitConfig.Average
 	zeros   [][]int32   // places that KeepZeros protects, per parameter
+	sums    []float64   // see squares
 }
 
 // swapAverage exchanges the weights and their running average.
@@ -607,9 +613,7 @@ func (tr *trainer) apply(lr float64, s *StepStats) {
 	var norm float64
 	for _, p := range tr.n.params {
 		if p.Grad != nil {
-			for _, g := range p.Grad.Data() {
-				norm += float64(g) * float64(g)
-			}
+			norm += tr.squares(p.Grad.Data())
 		}
 	}
 	norm = math.Sqrt(norm)
@@ -625,9 +629,32 @@ func (tr *trainer) apply(lr float64, s *StepStats) {
 	tr.update(lr, norm)
 }
 
+// squares returns the sum of the squares. It adds up blocks of a fixed size, so
+// that the result does not depend on the number of goroutines.
+func (tr *trainer) squares(x []float32) (sum float64) {
+	const block = 1 << 14
+	tr.sums = append(tr.sums[:0], make([]float64, (len(x)+block-1)/block)...)
+	kernels.Workers(tr.cfg.Workers).Do(len(tr.sums), block, func(lo, hi int) {
+		for i := lo; i < hi; i++ {
+			var s float64
+			for _, v := range x[i*block : min((i+1)*block, len(x))] {
+				s += float64(v) * float64(v)
+			}
+			tr.sums[i] = s
+		}
+	})
+	for _, s := range tr.sums {
+		sum += s
+	}
+	return sum
+}
+
 // update changes the weights by one step along the gradients.
 func (tr *trainer) update(lr, norm float64) {
-	params := tr.n.params
+	params, run := tr.n.params, kernels.Workers(tr.cfg.Workers)
+	if o, ok := tr.cfg.Optimizer.(interface{ use(kernels.Workers) }); ok {
+		o.use(run)
+	}
 	if c := tr.cfg.ClipNorm; c > 0 && norm > c {
 		for _, p := range params {
 			if p.Grad != nil {
@@ -648,9 +675,11 @@ func (tr *trainer) update(lr, norm float64) {
 		}
 		if tr.cfg.WeightDecay > 0 && p.Value.Dims() > 1 {
 			keep := float32(1 - lr*tr.cfg.WeightDecay)
-			for k := range w {
-				w[k] *= keep
-			}
+			run.Do(len(w), 1, func(lo, hi int) {
+				for k := lo; k < hi; k++ {
+					w[k] *= keep
+				}
+			})
 		}
 		tr.cfg.Optimizer.Step(i, w, p.Grad.Data(), lr)
 		if tr.zeros != nil {
@@ -707,7 +736,7 @@ func Evaluate(ctx context.Context, n *Network, set data.Dataset) (Evaluation, er
 	if set == nil || set.Len() == 0 {
 		return Evaluation{}, errors.New("nn: no data to evaluate")
 	}
-	return evaluate(ctx, n, set, defaultLoss, 64, runtime.GOMAXPROCS(0), nil)
+	return evaluate(ctx, n, set, defaultLoss, 64, runtime.GOMAXPROCS(0), nil, nil)
 }
 
 // Outputs runs the network on a data set and returns the raw outputs for all
@@ -721,7 +750,7 @@ func Outputs(ctx context.Context, n *Network, set data.Dataset) (out *tensor.Ten
 		return nil, want, errors.New("nn: no data to evaluate")
 	}
 	all := &outputs{}
-	if _, err := evaluate(ctx, n, set, nil, 64, runtime.GOMAXPROCS(0), all); err != nil {
+	if _, err := evaluate(ctx, n, set, nil, 64, runtime.GOMAXPROCS(0), nil, all); err != nil {
 		return nil, want, err
 	}
 	return all.tensors()
@@ -757,9 +786,9 @@ func (o *outputs) tensors() (out *tensor.Tensor, want data.Batch, err error) {
 	return out, want, err
 }
 
-func evaluate(ctx context.Context, n *Network, set data.Dataset, loss Loss, batchSize, workers int, all *outputs) (Evaluation, error) {
+func evaluate(ctx context.Context, n *Network, set data.Dataset, loss Loss, batchSize, workers int, device grad.Device, all *outputs) (Evaluation, error) {
 	e := Evaluation{Samples: set.Len()}
-	t := grad.NewTape(grad.NoGrad(), grad.Workers(workers))
+	t := grad.NewTape(grad.NoGrad(), grad.Workers(workers), grad.On(device), grad.KeepParams())
 	right, classes := 0, 0
 	indices := make([]int, 0, batchSize)
 	for start := 0; start < set.Len(); start += batchSize {
@@ -782,6 +811,7 @@ func evaluate(ctx context.Context, n *Network, set data.Dataset, loss Loss, batc
 		if loss != nil {
 			e.Loss += loss(t, out, b).Item() * float64(len(indices))
 		}
+		values := out.Data()
 		if err := t.Err(); err != nil {
 			return e, err
 		}
@@ -790,9 +820,9 @@ func evaluate(ctx context.Context, n *Network, set data.Dataset, loss Loss, batc
 		}
 		width := out.Dim(-1)
 		for i, c := range b.Classes {
-			if c >= 0 && (i+1)*width <= len(out.Data()) {
+			if c >= 0 && (i+1)*width <= len(values) {
 				classes++
-				if ArgMax(out.Data()[i*width:(i+1)*width]) == c {
+				if ArgMax(values[i*width:(i+1)*width]) == c {
 					right++
 				}
 			}

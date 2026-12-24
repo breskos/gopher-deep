@@ -11,7 +11,7 @@ import (
 // missing in x are repeated. [3 1] becomes [2 3 4] by repeating every value four
 // times and all of them twice.
 func (t *Tape) Expand(x *Var, shape ...int) *Var {
-	if !t.ready("Expand", x) {
+	if !t.valid("Expand", x) {
 		return t.failed()
 	}
 	missing := len(shape) - len(x.shape)
@@ -40,7 +40,7 @@ func (t *Tape) Expand(x *Var, shape ...int) *Var {
 // Permute reorders the dimensions: dimension i of the result is dimension
 // order[i] of x. Permute(x, 0, 2, 1) turns [2 3 5] into [2 5 3].
 func (t *Tape) Permute(x *Var, order ...int) *Var {
-	if !t.ready("Permute", x) {
+	if !t.valid("Permute", x) {
 		return t.failed()
 	}
 	sorted := slices.Clone(order)
@@ -67,6 +67,14 @@ func (t *Tape) Permute(x *Var, order ...int) *Var {
 // arrange returns values of x in another order. from[i] is the distance in x
 // between two neighbors along dimension i of the result.
 func (t *Tape) arrange(x *Var, shape, from []int) *Var {
+	if t.on != nil {
+		if y := t.on.copy(t, x, shape, from, 0); y != nil {
+			return y
+		}
+	}
+	if !t.ready("arrange", x) {
+		return t.failed()
+	}
 	y := t.result(shape, x)
 	if len(shape) == 0 {
 		shape, from = []int{1}, []int{0}

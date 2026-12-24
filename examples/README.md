@@ -176,3 +176,12 @@ Learns by reward to balance a pole, to swing up a pendulum, or to find the way o
 ```
 go run ./examples/agents -world pendulum
 ```
+
+## Processor or graphics card
+
+Trains the same network on both and tells which one is faster. It belongs to the module for [graphics cards](../docs/gpu.md) and needs Go 1.27.
+
+```
+cd gpu
+go run ./examples/compare -network resnet18
+```

@@ -4,6 +4,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/breskos/gopher-deep/internal/device"
 	"github.com/breskos/gopher-deep/internal/kernels"
 	"github.com/breskos/gopher-deep/tensor"
 )
@@ -18,6 +19,11 @@ func broadcasts(a, b *Var) bool {
 }
 
 func (t *Tape) binary(op string, a, b *Var, forward func(y, a, b []float32), back func(ga, gb, gy, a, b, y []float32)) *Var {
+	if t.on != nil {
+		if y := t.on.binary(t, op, a, b); y != nil {
+			return y
+		}
+	}
 	if !t.ready(op, a, b) {
 		return t.failed()
 	}
@@ -56,6 +62,11 @@ func (t *Tape) Div(a, b *Var) *Var {
 
 // Scale returns x multiplied by a constant.
 func (t *Tape) Scale(x *Var, factor float64) *Var {
+	if t.on != nil {
+		if y := t.on.unary(t, device.Linear, x, factor, 0); y != nil {
+			return y
+		}
+	}
 	if !t.ready("Scale", x) {
 		return t.failed()
 	}
@@ -70,6 +81,11 @@ func (t *Tape) Scale(x *Var, factor float64) *Var {
 
 // AddScalar returns x + c.
 func (t *Tape) AddScalar(x *Var, c float64) *Var {
+	if t.on != nil {
+		if y := t.on.unary(t, device.Linear, x, 1, c); y != nil {
+			return y
+		}
+	}
 	if !t.ready("AddScalar", x) {
 		return t.failed()
 	}
@@ -87,6 +103,11 @@ func (t *Tape) AddScalar(x *Var, c float64) *Var {
 // [k, n], it is applied to all matrices of a. Otherwise b must have the same
 // leading dimensions as a, and the matrices are multiplied pairwise.
 func (t *Tape) MatMul(a, b *Var) *Var {
+	if t.on != nil {
+		if y := t.on.matMul(t, a, b); y != nil {
+			return y
+		}
+	}
 	if !t.ready("MatMul", a, b) {
 		return t.failed()
 	}
@@ -130,6 +151,11 @@ func part(x []float32, i, n int) []float32 {
 // Linear returns x·wᵀ + b, the core of a dense layer, for x [..., in], w
 // [out, in] and b [out]. b may be nil. It is faster than MatMul and Add.
 func (t *Tape) Linear(x, w, b *Var) *Var {
+	if t.on != nil {
+		if y := t.on.linear(t, x, w, b); y != nil {
+			return y
+		}
+	}
 	if !t.ready("Linear", x, w) || b != nil && !t.ready("Linear", b) {
 		return t.failed()
 	}
@@ -169,6 +195,11 @@ func (t *Tape) Linear(x, w, b *Var) *Var {
 }
 
 func (t *Tape) apply(op string, f kernels.Func, x *Var) *Var {
+	if t.on != nil {
+		if y := t.on.apply(t, f, x); y != nil {
+			return y
+		}
+	}
 	if !t.ready(op, x) {
 		return t.failed()
 	}
@@ -216,6 +247,11 @@ func (t *Tape) SiLU(x *Var) *Var { return t.apply("SiLU", kernels.SiLU, x) }
 // LeakyReLU returns x for positive values and slope·x for others, so that
 // negative values still pass on a gradient.
 func (t *Tape) LeakyReLU(x *Var, slope float64) *Var {
+	if t.on != nil {
+		if y := t.on.unary(t, device.Leaky, x, slope, 0); y != nil {
+			return y
+		}
+	}
 	if !t.ready("LeakyReLU", x) {
 		return t.failed()
 	}
@@ -253,6 +289,11 @@ func (t *Tape) Pow(x *Var, exponent float64) *Var {
 // Clamp limits every value to the range from low to high. Values outside pass
 // on no gradient.
 func (t *Tape) Clamp(x *Var, low, high float64) *Var {
+	if t.on != nil {
+		if y := t.on.clamp(t, x, low, high); y != nil {
+			return y
+		}
+	}
 	if !t.ready("Clamp", x) {
 		return t.failed()
 	}
@@ -280,29 +321,32 @@ func (t *Tape) Clamp(x *Var, low, high float64) *Var {
 // Reshape returns x with a new shape and the same number of values. One
 // dimension may be -1; it is computed from the others. No data is copied.
 func (t *Tape) Reshape(x *Var, shape ...int) *Var {
-	if !t.ready("Reshape", x) {
+	if !t.valid("Reshape", x) {
 		return t.failed()
 	}
-	n, open := 1, -1
+	n, open, size := 1, -1, x.size()
 	for i, d := range shape {
 		switch {
 		case d == -1 && open < 0:
 			open = i
-		case d <= 0 || n > len(x.data)/d:
+		case d <= 0 || n > size/d:
 			return t.reshapeError(x, shape)
 		default:
 			n *= d
 		}
 	}
-	if open < 0 && n != len(x.data) || len(x.data)%n != 0 {
+	if open < 0 && n != size || size%n != 0 {
 		return t.reshapeError(x, shape)
 	}
 	y := t.newVar(shape)
 	if open >= 0 {
-		y.shape[open] = len(x.data) / n
+		y.shape[open] = size / n
 	}
 	// Sharing the gradient as well makes a backward step unnecessary.
 	y.data, y.grad = x.data, x.grad
+	if t.on != nil {
+		y.place, y.leaf, y.param = t.on.at(x), x.leaf, x.param
+	}
 	return y
 }
 
@@ -341,7 +385,7 @@ func (t *Tape) reduce(op string, x *Var, factor float64) *Var {
 // Dropout sets a random share of the values to zero and scales the others by
 // 1/(1-rate). It returns x unchanged unless the tape has the Training option.
 func (t *Tape) Dropout(x *Var, rate float64) *Var {
-	if !t.ready("Dropout", x) {
+	if !t.valid("Dropout", x) {
 		return t.failed()
 	}
 	if !(rate >= 0 && rate < 1) {

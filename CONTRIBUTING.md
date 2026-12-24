@@ -10,7 +10,7 @@ Design decisions are explained in the [roadmap](ROADMAP.md) and in [docs/design]
 
 ## Ground rules
 
-- **Standard library only.** The library must not add dependencies or require cgo.
+- **Standard library only.** The library must not add dependencies or require cgo. Only the separate module `gpu` has some.
 - **Assembly only for matrix kernels.** Every kernel also exists in Go. Tests compare both; `go test -tags purego ./...` runs the Go version.
 - **Test the assembly for both processors.** On a Mac with Apple silicon, `GOARCH=amd64 ROSETTA_ADVERTISE_AVX=1 go test ./internal/kernels` runs the kernels for Intel and AMD, and without the variable the Go version.
 - **Errors, not panics.** Library code returns errors and never calls `log.Fatal`, `os.Exit` or `panic` on bad input.
@@ -38,6 +38,13 @@ The use cases need the data of [gopher-deep-data](https://github.com/breskos/gop
 
 ```
 GOPHER_DEEP_DATA=$PWD/../gopher-deep-data go test -v ./internal/usecases
+```
+
+Graphics cards have a module of their own in `gpu`, with Go 1.27. `internal/device` says what every kernel computes and does so in plain Go; the tests compare the card with it. Without a card, a slow program can take its place:
+
+```
+cd gpu && go vet ./... && go test ./...
+cd gpu && GOPHER_DEEP_SOFTWARE=1 go test -short ./...
 ```
 
 ## The public API

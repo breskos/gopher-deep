@@ -3,6 +3,8 @@ package nn
 import (
 	"fmt"
 	"math"
+
+	"github.com/breskos/gopher-deep/internal/kernels"
 )
 
 // Optimizer turns gradients into updates of the parameters.
@@ -53,7 +55,11 @@ var errState = fmt.Errorf("nn: the saved state belongs to another optimizer")
 type slots struct {
 	names []string
 	rows  map[string]map[int][]float32
+	run   kernels.Workers // divides the values of large parameters
 }
+
+// use sets the number of goroutines. The results do not depend on it.
+func (s *slots) use(run kernels.Workers) { s.run = run }
 
 func newSlots(names ...string) slots {
 	s := slots{names: names, rows: map[string]map[int][]float32{}}
@@ -125,15 +131,17 @@ func Nesterov(beta float64) Optimizer {
 
 func (m *momentum) Step(key int, params, grads []float32, lr float64) {
 	v := m.get("velocity", key, len(params))
-	for i, g := range grads {
-		step := float32(lr) * g
-		v[i] = m.beta*v[i] - step
-		if m.nesterov {
-			params[i] += m.beta*v[i] - step
-		} else {
-			params[i] += v[i]
+	m.run.Do(len(grads), 2, func(lo, hi int) {
+		for i := lo; i < hi; i++ {
+			step := float32(lr) * grads[i]
+			v[i] = m.beta*v[i] - step
+			if m.nesterov {
+				params[i] += m.beta*v[i] - step
+			} else {
+				params[i] += v[i]
+			}
 		}
-	}
+	})
 }
 
 type adam struct {
@@ -162,13 +170,16 @@ func (a *adam) Step(key int, params, grads []float32, lr float64) {
 	rate := float32(lr * root / (1 - math.Pow(a.beta1, t)))
 	eps := float32(a.eps * root)
 	b1, b2 := float32(a.beta1), float32(a.beta2)
-	m, v := a.get("mean", key, n)[:len(grads)], a.get("square", key, n)[:len(grads)]
-	params = params[:len(grads)]
-	for i, g := range grads {
-		m[i] = b1*m[i] + (1-b1)*g
-		v[i] = b2*v[i] + (1-b2)*g*g
-		params[i] -= rate * m[i] / (float32(math.Sqrt(float64(v[i]))) + eps)
-	}
+	mean, square := a.get("mean", key, n), a.get("square", key, n)
+	a.run.Do(len(grads), 8, func(lo, hi int) {
+		grads := grads[lo:hi]
+		m, v, params := mean[lo:hi][:len(grads)], square[lo:hi][:len(grads)], params[lo:hi][:len(grads)]
+		for i, g := range grads {
+			m[i] = b1*m[i] + (1-b1)*g
+			v[i] = b2*v[i] + (1-b2)*g*g
+			params[i] -= rate * m[i] / (float32(math.Sqrt(float64(v[i]))) + eps)
+		}
+	})
 }
 
 type rmsprop struct {
@@ -186,10 +197,13 @@ func RMSprop(decay float64) Optimizer {
 
 func (r *rmsprop) Step(key int, params, grads []float32, lr float64) {
 	v := r.get("square", key, len(params))
-	for i, g := range grads {
-		v[i] = r.decay*v[i] + (1-r.decay)*g*g
-		params[i] -= float32(lr) * g / (float32(math.Sqrt(float64(v[i]))) + r.eps)
-	}
+	r.run.Do(len(grads), 8, func(lo, hi int) {
+		for i := lo; i < hi; i++ {
+			g := grads[i]
+			v[i] = r.decay*v[i] + (1-r.decay)*g*g
+			params[i] -= float32(lr) * g / (float32(math.Sqrt(float64(v[i]))) + r.eps)
+		}
+	})
 }
 
 type adagrad struct{ slots }
@@ -201,10 +215,13 @@ func Adagrad() Optimizer { return &adagrad{newSlots("square")} }
 
 func (a *adagrad) Step(key int, params, grads []float32, lr float64) {
 	v := a.get("square", key, len(params))
-	for i, g := range grads {
-		v[i] += g * g
-		params[i] -= float32(lr) * g / (float32(math.Sqrt(float64(v[i]))) + 1e-10)
-	}
+	a.run.Do(len(grads), 8, func(lo, hi int) {
+		for i := lo; i < hi; i++ {
+			g := grads[i]
+			v[i] += g * g
+			params[i] -= float32(lr) * g / (float32(math.Sqrt(float64(v[i]))) + 1e-10)
+		}
+	})
 }
 
 type lion struct {
@@ -221,17 +238,19 @@ func Lion(beta1, beta2 float64) Optimizer {
 }
 
 func (l *lion) Step(key int, params, grads []float32, lr float64) {
-	m, rate := l.get("mean", key, len(params))[:len(grads)], float32(lr)
-	params = params[:len(grads)]
-	for i, g := range grads {
-		switch s := l.beta1*m[i] + (1-l.beta1)*g; {
-		case s > 0:
-			params[i] -= rate
-		case s < 0:
-			params[i] += rate
+	m, rate := l.get("mean", key, len(params)), float32(lr)
+	l.run.Do(len(grads), 4, func(lo, hi int) {
+		for i := lo; i < hi; i++ {
+			g := grads[i]
+			switch s := l.beta1*m[i] + (1-l.beta1)*g; {
+			case s > 0:
+				params[i] -= rate
+			case s < 0:
+				params[i] += rate
+			}
+			m[i] = l.beta2*m[i] + (1-l.beta2)*g
 		}
-		m[i] = l.beta2*m[i] + (1-l.beta2)*g
-	}
+	})
 }
 
 type lamb struct {

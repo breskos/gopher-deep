@@ -93,6 +93,22 @@ jobs:
       - run: go vet -tags="${{ matrix.tags }}" ./...
       - run: go test -tags="${{ matrix.tags }}" ./...
 
+  # The module for graphics cards, on a program that behaves like a card.
+  gpu:
+    runs-on: ubuntu-latest
+    env:
+      GOPHER_DEEP_SOFTWARE: 1
+    defaults:
+      run:
+        working-directory: gpu
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: go vet ./...
+      - run: go test -short -v ./...
+
   # Compares training and prediction with the base branch.
   bench:
     if: github.event_name == 'pull_request'

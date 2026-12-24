@@ -47,6 +47,9 @@ type Config struct {
 	Queue int
 	// Workers is the number of goroutines for one batch. Default 1.
 	Workers int
+	// Device computes on a graphics card, see the module gopher-deep/gpu. Nil uses
+	// the CPU.
+	Device grad.Device
 	// MaxBody is the largest size of an HTTP request in bytes. The default allows
 	// 32 bytes per input value for the number of samples in a batch.
 	MaxBody int64
@@ -154,7 +157,7 @@ func (b *Batcher) Close() {
 
 func (b *Batcher) run() {
 	defer close(b.done)
-	t := grad.NewTape(grad.NoGrad(), grad.Workers(max(b.cfg.Workers, 1)))
+	t := grad.NewTape(grad.NoGrad(), grad.Workers(max(b.cfg.Workers, 1)), grad.On(b.cfg.Device), grad.KeepParams())
 	for first := range b.queue {
 		b.compute(t, b.collect(first))
 	}

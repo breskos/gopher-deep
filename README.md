@@ -4,7 +4,7 @@
 [![CI](https://github.com/breskos/gopher-deep/actions/workflows/ci.yml/badge.svg)](https://github.com/breskos/gopher-deep/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-**Deep learning in pure Go.** Train networks on images, sound, sensor data and texts, fine-tune pretrained ones, and run them inside any Go program. No cgo, no GPU, no Python, no dependencies outside the standard library.
+**Deep learning in pure Go.** Train networks on images, sound, sensor data and texts, fine-tune pretrained ones, and run them inside any Go program. No cgo, no Python, no dependencies outside the standard library. A graphics card is welcome, but not needed.
 
 ![Three pictures of a network that learns to separate three spirals](docs/pictures/learning.png)
 
@@ -30,7 +30,7 @@ label, err := net.Classify(x)
 - **Reproducible:** the same seed gives the same network, bit for bit, for any number of cores on the same machine and build.
 - **Tested thoroughly:** every gradient is checked numerically, outputs and training steps are compared with PyTorch, every loader is fuzz-tested, and every package has a test coverage of at least 95 %. Mistakes are errors, not panics.
 
-It is made for networks that train on a CPU in seconds to hours. For large models or training on a GPU, use [GoMLX](https://github.com/gomlx/gomlx) or PyTorch.
+It is made for networks that train on one computer in seconds to hours. A [graphics card](docs/gpu.md) makes large ones two to three times as fast on an Apple M4, through a module of its own. For models that need many cards, use [GoMLX](https://github.com/gomlx/gomlx) or PyTorch.
 
 ## Does it work on real data?
 
@@ -202,6 +202,7 @@ Measured on an Apple M4, see [performance](docs/performance.md):
 | `tune` | Search for settings, cross-validation, a log of runs, TensorBoard |
 | `serve` | Predictions over HTTP in batches, models replaced while running, candidates, corrections, warnings |
 | `onnx` | Read and write models of other programs |
+| [`gpu`](docs/gpu.md) | Graphics cards, as a module of its own |
 | `diagnose` | A look inside the layers, findings in words, training report as HTML |
 | `persist` | Save and load models as safetensors files, with version, checksum and self-test |
 | `grad` | Automatic differentiation |

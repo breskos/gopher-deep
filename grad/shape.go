@@ -31,6 +31,11 @@ func product(shape []int) int {
 // dimension 1 to [8 8]. All other dimensions must be equal. Negative
 // dimensions count from the end.
 func (t *Tape) Concat(dim int, xs ...*Var) *Var {
+	if t.on != nil {
+		if y := t.on.concat(t, dim, xs); y != nil {
+			return y
+		}
+	}
 	if !t.ready("Concat", xs...) {
 		return t.failed()
 	}
@@ -77,6 +82,11 @@ func (t *Tape) Concat(dim int, xs ...*Var) *Var {
 // Slice returns the entries from (included) to to (excluded) of one dimension.
 // Negative dimensions count from the end.
 func (t *Tape) Slice(x *Var, dim, from, to int) *Var {
+	if t.on != nil {
+		if y := t.on.slice(t, x, dim, from, to); y != nil {
+			return y
+		}
+	}
 	if !t.ready("Slice", x) {
 		return t.failed()
 	}
@@ -108,6 +118,11 @@ func (t *Tape) Slice(x *Var, dim, from, to int) *Var {
 // Transpose exchanges two dimensions, for example [2 3 5] to [2 5 3] with 1
 // and 2. Negative dimensions count from the end.
 func (t *Tape) Transpose(x *Var, dim1, dim2 int) *Var {
+	if t.on != nil {
+		if y := t.on.transpose(t, x, dim1, dim2); y != nil {
+			return y
+		}
+	}
 	if !t.ready("Transpose", x) {
 		return t.failed()
 	}

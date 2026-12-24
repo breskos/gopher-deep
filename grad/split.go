@@ -28,13 +28,13 @@ import (
 // Mean over all of them. Every part but the first needs memory for the
 // gradients of all parameters.
 func (t *Tape) Split(parts int, x *Var, f func(t *Tape, x *Var) *Var) *Var {
-	if !t.ready("Split", x) {
+	if !t.valid("Split", x) {
 		return t.failed()
 	}
 	n := x.Dim(0)
 	parts = min(parts, n)
-	if parts <= 1 || t.team != nil || t.watch != nil {
-		return f(t, x)
+	if parts <= 1 || t.on != nil || t.team != nil || t.watch != nil {
+		return f(t, x) // a device divides the work itself
 	}
 	if t.splits == nil || t.splitsUsed == len(t.splits) {
 		t.splits = append(t.splits, &split{})

@@ -51,7 +51,7 @@ func FindLearningRate(ctx context.Context, n *Network, train data.Dataset, steps
 	for name, v := range opt.State() {
 		state[name] = append([]float32(nil), v...)
 	}
-	tr := &trainer{n: n, cfg: cfg, tape: grad.NewTape(grad.Training(cfg.Rand), grad.Workers(cfg.Workers))}
+	tr := &trainer{n: n, cfg: cfg, tape: grad.NewTape(grad.Training(cfg.Rand), grad.Workers(cfg.Workers), grad.On(cfg.Device))}
 	weights := tr.snapshot(nil)
 	defer func() {
 		restore(n.params, weights)

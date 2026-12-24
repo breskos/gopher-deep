@@ -8,6 +8,11 @@ import (
 )
 
 func (t *Tape) softmax(op string, x *Var, forward func(y, x []float32, n int), back func(gx, gy, y []float32, n int)) *Var {
+	if t.on != nil {
+		if y := t.on.softmax(t, x, op == "LogSoftmax", softmaxMask{}); y != nil {
+			return y
+		}
+	}
 	if !t.ready(op, x) {
 		return t.failed()
 	}
@@ -39,6 +44,11 @@ func (t *Tape) LogSoftmax(x *Var) *Var {
 // right class for every row. Rows with a negative class are ignored, for
 // example padding.
 func (t *Tape) CrossEntropy(x *Var, classes []int) *Var {
+	if t.on != nil {
+		if y := t.on.crossEntropy(t, x, classes); y != nil {
+			return y
+		}
+	}
 	if !t.ready("CrossEntropy", x) {
 		return t.failed()
 	}

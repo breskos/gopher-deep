@@ -1,9 +1,13 @@
-.PHONY: all test race vet lint bench cover
+.PHONY: all test race vet lint bench cover gpu
 
 all: vet test
 
 test:
 	go test ./...
+
+# The module for graphics cards. Tests are skipped without a card.
+gpu:
+	cd gpu && go vet ./... && go test ./...
 
 race:
 	go test -race -short ./...

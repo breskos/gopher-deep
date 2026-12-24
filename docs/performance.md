@@ -1,6 +1,6 @@
 # Performance
 
-gopher-deep runs on ordinary CPUs: no cgo, no BLAS, no GPU. All numbers were measured on an Apple M4 with Go 1.27. The first number is a normal build, the second one without assembly (`-tags purego`), as on processors that have no kernels of their own.
+gopher-deep runs on ordinary CPUs: no cgo and no BLAS. For large networks, there are also [graphics cards](gpu.md). All numbers on this page were measured on an Apple M4 with Go 1.27. The first number is a normal build, the second one without assembly (`-tags purego`), as on processors that have no kernels of their own.
 
 | Network, 28×28 gray images | Parameters | Training, 1 core | Training, all cores | Prediction, 1 core |
 | --- | ---: | ---: | ---: | ---: |

@@ -54,6 +54,7 @@ New here? Read [getting started](getting-started.md) first, then the guide for y
 | [ONNX](onnx.md) | Networks from and for other programs |
 | [Small devices](small-devices.md) | ARM boards, RISC-V, WebAssembly, small files |
 | [Performance](performance.md) | Measured speed, and what makes it fast |
+| [Graphics cards](gpu.md) | Large networks on a card, and when it pays off |
 
 ## Build your own
 

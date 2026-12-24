@@ -3,6 +3,19 @@ All notable changes to this project will be documented in this file.
 
 Nothing is published yet. The versions below are steps of the development; the first release contains them all.
 
+## [1.13.0]
+
+Graphics cards. See [docs/gpu.md](docs/gpu.md).
+
+### Added
+- module `gopher-deep/gpu`: trains and predicts on graphics cards through Metal, Vulkan and DirectX 12, without cgo. On an Apple M4, ResNet-18 trains 2.9 times as fast as on all cores. Only this module has dependencies
+- `nn.FitConfig.Device`, `serve.Config.Device`, `Network.PredictorOn`, `Predictor.PredictBatch`
+- `grad.On`, `grad.KeepParams` and `grad.Device`; operations that a card does not have run on the CPU by themselves
+- the example `gpu/examples/compare`
+
+### Changed
+- the optimizers use all cores for large layers; the results stay the same, bit for bit
+
 ## [1.12.0]
 
 Ready-made networks. See [docs/pretrained.md](docs/pretrained.md).

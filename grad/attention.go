@@ -42,6 +42,11 @@ func WatchAttention(f func(AttentionWeights)) Option { return func(t *Tape) { t.
 
 // AttentionWith is Attention with more settings.
 func (t *Tape) AttentionWith(q, k, v *Var, cfg AttentionConfig) *Var {
+	if t.on != nil {
+		if y := t.on.attention(t, q, k, v, cfg); y != nil {
+			return y
+		}
+	}
 	if !t.ready("Attention", q, k, v) {
 		return t.failed()
 	}
@@ -114,6 +119,11 @@ func (t *Tape) attention(a kernels.Attention, ignore []bool, y, q, k, v *Var, ba
 // Attention between turned queries and keys then depends on their distance.
 // first is the position of the first step. size/heads must be even.
 func (t *Tape) Rotary(x *Var, heads, first int) *Var {
+	if t.on != nil {
+		if y := t.on.rotary(t, x, heads, first); y != nil {
+			return y
+		}
+	}
 	if !t.ready("Rotary", x) {
 		return t.failed()
 	}
@@ -157,6 +167,11 @@ func (t *Tape) Condition() *Var { return t.condition }
 // per sample for every channel of images and volumes [n, channels, ...], or for
 // every value of the last dimension of everything else.
 func (t *Tape) Modulate(x, scale, shift *Var) *Var {
+	if t.on != nil {
+		if y := t.on.modulate(t, x, scale, shift); y != nil {
+			return y
+		}
+	}
 	if !t.ready("Modulate", x, scale, shift) {
 		return t.failed()
 	}
@@ -243,6 +258,11 @@ func (t *Tape) LayerNorm(x, gain, shift *Var) *Var {
 // variance, so that rows of equal values do not divide by zero. LayerNorm uses
 // 1e-5.
 func (t *Tape) LayerNormWith(x, gain, shift *Var, epsilon float64) *Var {
+	if t.on != nil {
+		if y := t.on.layerNorm(t, x, gain, shift, epsilon); y != nil {
+			return y
+		}
+	}
 	if !t.ready("LayerNorm", x, gain, shift) {
 		return t.failed()
 	}

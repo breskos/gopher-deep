@@ -164,7 +164,7 @@ func TestInt8Networks(t *testing.T) {
 	if _, err := p.Predict(sample); err != nil {
 		t.Fatal(err)
 	}
-	if a := testing.AllocsPerRun(50, func() { _, _ = p.Predict(sample) }); a > 1 {
+	if a := testing.AllocsPerRun(50, func() { _, _ = p.Predict(sample) }); a > 1 && !raceDetector { // which empties a sync.Pool at random
 		t.Errorf("%v allocations per prediction", a)
 	}
 	n.Params()[0].Value.Data()[0] = float32(math.NaN())

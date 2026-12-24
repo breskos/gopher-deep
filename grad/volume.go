@@ -246,7 +246,7 @@ func (t *Tape) deepPool(op string, x *Var, size, stride, pad int, largest bool) 
 // Upsample3D repeats every value of x [batch, channels, depth, height, width] factor
 // times in all three directions.
 func (t *Tape) Upsample3D(x *Var, factor int) *Var {
-	if !t.ready("Upsample3D", x) {
+	if !t.valid("Upsample3D", x) {
 		return t.failed()
 	}
 	if len(x.shape) != 5 || factor < 1 {
@@ -254,7 +254,7 @@ func (t *Tape) Upsample3D(x *Var, factor int) *Var {
 	}
 	s := append([]int(nil), x.shape...)
 	wide := t.Upsample2D(t.Reshape(x, s[0], s[1]*s[2], s[3], s[4]), factor)
-	if t.err != nil {
+	if !t.ready("Upsample3D", wide) {
 		return t.failed()
 	}
 	y := t.result([]int{s[0], s[1], s[2] * factor, s[3] * factor, s[4] * factor}, wide)

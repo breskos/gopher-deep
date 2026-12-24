@@ -258,6 +258,18 @@ generate: type: Diffusion struct {; // contains filtered or unexported fields; }
 generate: type: GAN struct {; // contains filtered or unexported fields; }
 generate: type: SampleConfig struct {; Count int; Classes []int; Guidance float64; Steps int; Known, Keep *tensor.Tensor; Rand *rand.Rand; }
 generate: type: VAE struct {; // contains filtered or unexported fields; }
+gpu: func (c *Card) Alloc(n int) (device.Memory, error)
+gpu: func (c *Card) Close()
+gpu: func (c *Card) Name() string
+gpu: func (c *Card) Read(x [][]float32, from []device.Memory) error
+gpu: func (c *Card) Run(call device.Call) error
+gpu: func (c *Card) Worth() int64
+gpu: func (c *Card) Write(to device.Memory, x []float32) error
+gpu: func Open() (*Card, error)
+gpu: type: Card struct {; // contains filtered or unexported fields; }
+gpu: var: ErrClosed = errors.New("gpu: the card is closed")
+gpu: var: ErrMemory = device.ErrMemory
+gpu: var: ErrNoCard = errors.New("gpu: no graphics card found")
 grad: const: MaxOfLinks
 grad: const: MeanOfLinks Gathering = iota
 grad: const: SumOfLinks
@@ -364,15 +376,18 @@ grad: func (v *Var) Item() float64
 grad: func (v *Var) Shape() []int
 grad: func ActiveDropout(rng *rand.Rand) Option
 grad: func FixedParams() Option
+grad: func KeepParams() Option
 grad: func NewInt8Weights(p *Param) (*Int8Weights, error)
 grad: func NewParam(name string, value *tensor.Tensor) *Param
 grad: func NewTape(opts ...Option) *Tape
 grad: func NoGrad() Option
+grad: func On(d Device) Option
 grad: func Training(rng *rand.Rand) Option
 grad: func WatchAttention(f func(AttentionWeights)) Option
 grad: func Workers(n int) Option
 grad: type: AttentionConfig struct {; Heads int; Causal bool; Past int; Ignore []bool; }
 grad: type: AttentionWeights struct {; Weights *tensor.Tensor; }
+grad: type: Device = device.Device
 grad: type: Gathering int
 grad: type: Int8Weights struct {; // contains filtered or unexported fields; }
 grad: type: Links struct {; Count int; From []int32; Values []float32; Size int; }
@@ -489,6 +504,7 @@ nn: func (n *Network) Output() []int
 nn: func (n *Network) Params() []*grad.Param
 nn: func (n *Network) Predict(x *tensor.Tensor) ([]float32, error)
 nn: func (n *Network) PredictBatch(x *tensor.Tensor) (*tensor.Tensor, error)
+nn: func (n *Network) PredictorOn(d grad.Device) *Predictor
 nn: func (n *Network) Prune(share float64) (int, error)
 nn: func (n *Network) Scores(x *tensor.Tensor) (map[string]float32, error)
 nn: func (n *Network) SetTemperature(t float64) error
@@ -501,6 +517,7 @@ nn: func (n *Network) Unfreeze(names ...string) error
 nn: func (n *Network) WriteSummary(w io.Writer) error
 nn: func (p *Predictor) Classify(x *tensor.Tensor) (string, error)
 nn: func (p *Predictor) Predict(x *tensor.Tensor) ([]float32, error)
+nn: func (p *Predictor) PredictBatch(x *tensor.Tensor) (*tensor.Tensor, error)
 nn: func (p *Predictor) Scores(x *tensor.Tensor) (map[string]float32, error)
 nn: func (s *Stepper) Len() int
 nn: func (s *Stepper) Reset()
@@ -626,7 +643,7 @@ nn: type: CrossEntropyConfig struct {; Weights []float64; Smoothing float64; }
 nn: type: EmbeddingOption func(*embedding)
 nn: type: EpochStats struct {; Epoch int `json:"epoch"`; LearningRate float64 `json:"learning_rate"`; TrainLoss float64 `json:"train_loss"`; ValLoss float64 `json:"val_loss"`; ValAccuracy float64 `json:"val_accuracy"`; Metrics map[string]float64 `json:"metrics,omitempty"`; HasVal bool `json:"has_val"`; Skipped int `json:"skipped,omitempty"`; Duration time.Duration `json:"duration"`; }
 nn: type: Evaluation struct {; Samples int `json:"samples"`; Loss float64 `json:"loss"`; Accuracy float64 `json:"accuracy"`; }
-nn: type: FitConfig struct {; Epochs int; BatchSize int; Optimizer Optimizer; LearningRate float64; Schedule Schedule; RateFor func(param string) float64; WarmupSteps int; WeightDecay float64; Loss Loss; Accumulate int; Average float64; Metrics []Metric; Monitor string; Patience int; MinDelta float64; Checkpoint Checkpoint; Rand *rand.Rand; KeepZeros bool; ClipNorm float64; Workers int; Shards int; CacheFrozen bool; Prefetch int; Progress io.Writer; OnStep func(StepStats) bool; OnEpoch func(EpochStats) bool; }
+nn: type: FitConfig struct {; Epochs int; BatchSize int; Optimizer Optimizer; LearningRate float64; Schedule Schedule; RateFor func(param string) float64; WarmupSteps int; WeightDecay float64; Loss Loss; Accumulate int; Average float64; Metrics []Metric; Monitor string; Patience int; MinDelta float64; Checkpoint Checkpoint; Rand *rand.Rand; KeepZeros bool; ClipNorm float64; Workers int; Shards int; Device grad.Device; CacheFrozen bool; Prefetch int; Progress io.Writer; OnStep func(StepStats) bool; OnEpoch func(EpochStats) bool; }
 nn: type: Head struct {; Outputs int; Classes bool; Weight float64; }
 nn: type: History struct {; Epochs []EpochStats `json:"epochs"`; BestEpoch int `json:"best_epoch"`; Stop StopReason `json:"stop"`; }
 nn: type: Input struct {; Shape []int; Layers []Layer; }
@@ -749,7 +766,7 @@ serve: func NewLimits(set data.Dataset, margin float64) (*Limits, error)
 serve: func ReadCorrections(r io.Reader) ([]Correction, error)
 serve: type: Batcher struct {; // contains filtered or unexported fields; }
 serve: type: Change struct {; Column int; Change float64; }
-serve: type: Config struct {; BatchSize int; Wait time.Duration; Queue int; Workers int; MaxBody int64; Drift *Drift; Limits *Limits; Version string; Feedback *Feedback; Logger *slog.Logger; }
+serve: type: Config struct {; BatchSize int; Wait time.Duration; Queue int; Workers int; Device grad.Device; MaxBody int64; Drift *Drift; Limits *Limits; Version string; Feedback *Feedback; Logger *slog.Logger; }
 serve: type: Correction struct {; Time time.Time `json:"time"`; Version string `json:"version,omitempty"`; Input []float32 `json:"input"`; Output []float32 `json:"output"`; Predicted string `json:"predicted,omitempty"`; Label string `json:"label,omitempty"`; Target []float32 `json:"target,omitempty"`; }
 serve: type: Disagreement struct {; Input []float32; Current, Candidate string; }
 serve: type: Drift struct {; // contains filtered or unexported fields; }

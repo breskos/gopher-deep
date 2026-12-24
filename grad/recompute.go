@@ -6,15 +6,15 @@ import "math/rand/v2"
 // computes them a second time when it needs them. That saves most of the memory
 // of f and costs about a third more time, which helps with deep networks and
 // large batches. The result and the gradients are the same as without it,
-// except for what Dropout leaves out.
+// except for what Dropout leaves out. On a device, all values are kept.
 //
 // f gets a tape of its own and must not use other values of t. It is called
 // twice and must do the same both times.
 func (t *Tape) Recompute(x *Var, f func(t *Tape, x *Var) *Var) *Var {
-	if !t.ready("Recompute", x) {
+	if !t.valid("Recompute", x) {
 		return t.failed()
 	}
-	if t.noGrad {
+	if t.noGrad || t.on != nil {
 		return f(t, x)
 	}
 	if t.inner == nil {

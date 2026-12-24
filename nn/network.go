@@ -298,6 +298,30 @@ func (n *Network) NewPredictor() *Predictor {
 	return &Predictor{n: n, tape: grad.NewTape(grad.NoGrad())}
 }
 
+// PredictorOn returns a Predictor that computes on a graphics card, see the
+// module gopher-deep/gpu. It copies the weights once, so create a new one after
+// changing them. A card needs work to be fast: use PredictBatch with many
+// samples, or a large network.
+func (n *Network) PredictorOn(d grad.Device) *Predictor {
+	return &Predictor{n: n, tape: grad.NewTape(grad.NoGrad(), grad.On(d), grad.KeepParams(), grad.Workers(runtime.GOMAXPROCS(0)))}
+}
+
+// PredictBatch returns the raw outputs for several samples. The first dimension
+// of x and of the result are the samples. The result belongs to the Predictor and
+// is overwritten by the next call.
+func (p *Predictor) PredictBatch(x *tensor.Tensor) (*tensor.Tensor, error) {
+	if err := p.n.checkBatch(x); err != nil {
+		return nil, err
+	}
+	p.tape.Reset()
+	y := p.n.Forward(p.tape, p.tape.Const(x))
+	out := y.Data()
+	if err := p.tape.Err(); err != nil {
+		return nil, err
+	}
+	return tensor.FromSlice(out, y.Shape()...)
+}
+
 // Predict returns the raw outputs for one sample. The slice belongs to the
 // Predictor and is overwritten by the next call; copy it to keep it.
 func (p *Predictor) Predict(x *tensor.Tensor) ([]float32, error) {
@@ -311,10 +335,11 @@ func (p *Predictor) Predict(x *tensor.Tensor) ([]float32, error) {
 	}
 	p.tape.Reset()
 	y := n.Forward(p.tape, p.tape.Reshape(p.tape.Const(x), n.batchOfOne...))
+	out := y.Data()
 	if err := p.tape.Err(); err != nil {
 		return nil, err
 	}
-	return y.Data(), nil
+	return out, nil
 }
 
 // Classify returns the label with the highest output for one sample.

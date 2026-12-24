@@ -9,6 +9,11 @@ import (
 // stride; pad adds a border of zeros. The result is
 // [batch, filters, (height+2·pad-size)/stride+1, (width+2·pad-size)/stride+1].
 func (t *Tape) Conv2D(x, w, b *Var, stride, pad int) *Var {
+	if t.on != nil {
+		if y := t.on.conv(t, x, w, b, stride, pad, 1); y != nil {
+			return y
+		}
+	}
 	if !t.ready("Conv2D", x, w) || b != nil && !t.ready("Conv2D", b) {
 		return t.failed()
 	}
@@ -138,6 +143,11 @@ func (t *Tape) pooled(x *Var, p kernels.Pool) *Var {
 // last two dimensions. The windows are stride values apart. pad is the width of
 // a border around the input that is never chosen, at most half the size.
 func (t *Tape) MaxPool2D(x *Var, size, stride, pad int) *Var {
+	if t.on != nil {
+		if y := t.on.pool(t, x, size, stride, pad, true); y != nil {
+			return y
+		}
+	}
 	p, ok := t.pool("MaxPool2D", x, size, stride, pad)
 	if !ok {
 		return t.failed()
@@ -156,6 +166,11 @@ func (t *Tape) MaxPool2D(x *Var, size, stride, pad int) *Var {
 // two dimensions. The windows are stride values apart. pad is the width of a
 // border of zeros around the input, at most half the size.
 func (t *Tape) AvgPool2D(x *Var, size, stride, pad int) *Var {
+	if t.on != nil {
+		if y := t.on.pool(t, x, size, stride, pad, false); y != nil {
+			return y
+		}
+	}
 	p, ok := t.pool("AvgPool2D", x, size, stride, pad)
 	if !ok {
 		return t.failed()
@@ -171,6 +186,11 @@ func (t *Tape) AvgPool2D(x *Var, size, stride, pad int) *Var {
 // MeanLast returns the mean over the last n dimensions, for example over the
 // height and width of images.
 func (t *Tape) MeanLast(x *Var, n int) *Var {
+	if t.on != nil {
+		if y := t.on.meanLast(t, x, n); y != nil {
+			return y
+		}
+	}
 	if !t.ready("MeanLast", x) {
 		return t.failed()
 	}
@@ -202,6 +222,11 @@ func (t *Tape) MeanLast(x *Var, n int) *Var {
 // running averages move towards them by the share momentum (typically 0.1).
 // Otherwise, and if mean is frozen, the running averages are used.
 func (t *Tape) BatchNorm(x, gain, shift *Var, mean, variance *Param, momentum float64) *Var {
+	if t.on != nil {
+		if y := t.on.batchNorm(t, x, gain, shift, mean, variance, momentum); y != nil {
+			return y
+		}
+	}
 	if !t.ready("BatchNorm", x, gain, shift) {
 		return t.failed()
 	}
@@ -324,6 +349,11 @@ func (t *Tape) Normalize(x *Var, mean, deviation []float32) *Var {
 // gain and adds shift, both [channels]. Unlike BatchNorm it does not depend on
 // the other samples.
 func (t *Tape) GroupNorm(x, gain, shift *Var, groups int) *Var {
+	if t.on != nil {
+		if y := t.on.groupNorm(t, x, gain, shift, groups); y != nil {
+			return y
+		}
+	}
 	if !t.ready("GroupNorm", x, gain, shift) {
 		return t.failed()
 	}
@@ -356,6 +386,11 @@ func (t *Tape) GroupNorm(x, gain, shift *Var, groups int) *Var {
 func (t *Tape) GroupedConv2D(x, w, b *Var, stride, pad, groups int) *Var {
 	if groups == 1 {
 		return t.Conv2D(x, w, b, stride, pad)
+	}
+	if t.on != nil {
+		if y := t.on.conv(t, x, w, b, stride, pad, groups); y != nil {
+			return y
+		}
 	}
 	if !t.ready("GroupedConv2D", x, w) || b != nil && !t.ready("GroupedConv2D", b) {
 		return t.failed()
@@ -402,6 +437,11 @@ func (t *Tape) GroupedConv2D(x, w, b *Var, stride, pad, groups int) *Var {
 // [channels, filters, size, size] and b [filters] or is nil. The result has the
 // size (height-1)·stride + size - 2·pad.
 func (t *Tape) ConvTranspose2D(x, w, b *Var, stride, pad int) *Var {
+	if t.on != nil {
+		if y := t.on.convTranspose(t, x, w, b, stride, pad); y != nil {
+			return y
+		}
+	}
 	if !t.ready("ConvTranspose2D", x, w) || b != nil && !t.ready("ConvTranspose2D", b) {
 		return t.failed()
 	}
@@ -466,6 +506,11 @@ func (t *Tape) ConvTranspose2D(x, w, b *Var, stride, pad int) *Var {
 // Upsample2D repeats every pixel of x [batch, channels, height, width] factor
 // times in both directions.
 func (t *Tape) Upsample2D(x *Var, factor int) *Var {
+	if t.on != nil {
+		if y := t.on.upsample(t, x, factor); y != nil {
+			return y
+		}
+	}
 	if !t.ready("Upsample2D", x) {
 		return t.failed()
 	}

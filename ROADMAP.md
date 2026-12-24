@@ -29,6 +29,7 @@ gopher-deep covers all disciplines of deep learning with networks that an ordina
 | Faster predictions | Computing with int8, merged layers | 1.11 |
 | Ready-made networks | Loading by name with a checksum, most ONNX operators | 1.12 |
 | Many cores | Batches divided into parts, for training and predictions | 1.5 |
+| Graphics cards | Training and predictions, as a module of its own | 1.13 |
 
 The [changelog](CHANGELOG.md) has the details of every step. Nothing is published yet.
 
@@ -38,7 +39,6 @@ The important disciplines are there. Now come more speed and size:
 
 | Version | Contents |
 | --- | --- |
-| 1.13 Graphics cards | As a separate module, so this one stays without dependencies. A prototype decides |
 | 1.14 Small language models | Running and adapting models with up to a few billion weights |
 | 1.15 Several computers | Training that is divided among them |
 
@@ -53,7 +53,7 @@ Is something missing for your task? Open an [issue](https://github.com/breskos/g
 
 ## Design decisions
 
-- **Standard library only.** No dependencies and no cgo. Code shared with gopher-learn and gopher-embed, such as kernels and the safetensors reader, is copied into `internal` instead of imported.
+- **Standard library only.** No dependencies and no cgo. The module `gpu` is the exception, so that nobody else has to load what it needs. Code shared with gopher-learn and gopher-embed, such as kernels and the safetensors reader, is copied into `internal` instead of imported.
 - **float32 in the public API.** Half the memory of float64, twice the values per SIMD instruction and a common format of pretrained weights. Long sums, such as losses and means, are accumulated in float64. The internal operations are generic, so gradient checks can run in float64. There is no public float64 mode.
 - **Two levels of API.** A list of layers for common networks, a tape with automatic differentiation for everything else. Both use the same operations.
 - **Errors, not panics.** The tape records the first error and `Backward` returns it, so model code needs no error check after every operation.

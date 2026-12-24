@@ -217,6 +217,12 @@ func (t *Tape) SpacedWindows(x *Var, size, spacing, stride, before, after int) *
 // Step returns one step of the sequences x [batch, steps, values] as
 // [batch, values]. Negative steps count from the end.
 func (t *Tape) Step(x *Var, step int) *Var {
+	if t.on != nil && x != nil && len(x.shape) == 3 && step < x.shape[1] && step >= -x.shape[1] && t.on.takes(t, 0, x) {
+		if step < 0 {
+			step += x.shape[1]
+		}
+		return t.Reshape(t.Slice(x, 1, step, step+1), x.shape[0], x.shape[2])
+	}
 	if !t.ready("Step", x) {
 		return t.failed()
 	}
@@ -257,6 +263,9 @@ func (t *Tape) reduced(x *Var) *Var {
 // MeanSteps returns the mean over all steps of the sequences x
 // [batch, steps, values].
 func (t *Tape) MeanSteps(x *Var) *Var {
+	if t.on != nil && x != nil && len(x.shape) == 3 && t.on.takes(t, 0, x) {
+		return t.MeanLast(t.Transpose(x, 1, 2), 1)
+	}
 	if !t.ready("MeanSteps", x) {
 		return t.failed()
 	}

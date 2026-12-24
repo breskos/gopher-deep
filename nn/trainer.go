@@ -21,8 +21,8 @@ type Trainer struct {
 }
 
 // NewTrainer returns a Trainer. From cfg, it uses Optimizer, LearningRate,
-// RateFor, WarmupSteps, WeightDecay, ClipNorm, KeepZeros, Average, Rand, Workers
-// and Shards. The other fields concern whole epochs and are ignored.
+// RateFor, WarmupSteps, WeightDecay, ClipNorm, KeepZeros, Average, Rand, Workers,
+// Shards and Device. The other fields concern whole epochs and are ignored.
 func NewTrainer(n *Network, cfg FitConfig) (*Trainer, error) {
 	if n == nil {
 		return nil, errNoNetwork
@@ -34,7 +34,7 @@ func NewTrainer(n *Network, cfg FitConfig) (*Trainer, error) {
 		return nil, err
 	}
 	cfg.defaults()
-	tr := &trainer{n: n, cfg: cfg, tape: grad.NewTape(grad.Training(cfg.Rand), grad.Workers(cfg.Workers))}
+	tr := &trainer{n: n, cfg: cfg, tape: grad.NewTape(grad.Training(cfg.Rand), grad.Workers(cfg.Workers), grad.On(cfg.Device))}
 	if cfg.Average > 0 {
 		tr.average = tr.snapshot(nil)
 	}

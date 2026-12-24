@@ -76,7 +76,13 @@ type Var struct {
 	data  []float32
 	grad  []float32 // nil if no gradient is needed
 	owned bool      // data and grad come from the tape
+	place *place    // not nil if the values are or were on a device
+	leaf  bool      // the gradient is collected over several passes
+	param *Param    // the source of the data, or nil
 }
+
+// size returns the number of values, also if they are on a device.
+func (v *Var) size() int { return product(v.shape) }
 
 // Shape returns a copy of the shape. It is nil if the tape has failed.
 func (v *Var) Shape() []int { return slices.Clone(v.shape) }
@@ -98,18 +104,30 @@ func (v *Var) Dim(i int) int {
 
 // Data returns the values in row-major order. It is not a copy and becomes
 // invalid when the tape is reset. It is nil if the tape has failed.
-func (v *Var) Data() []float32 { return v.data }
+func (v *Var) Data() []float32 {
+	if v.place != nil {
+		v.tape.fetch(v)
+	}
+	return v.data
+}
 
 // Grad returns the gradient after Backward, or nil if none was recorded.
-func (v *Var) Grad() []float32 { return v.grad }
+func (v *Var) Grad() []float32 {
+	if v.place != nil {
+		v.tape.fetch(v)
+		v.tape.fetchGrad(v.place)
+	}
+	return v.grad
+}
 
 // Item returns the first value, typically of a loss. It is NaN if the tape has
 // failed.
 func (v *Var) Item() float64 {
-	if len(v.data) == 0 {
+	x := v.Data()
+	if len(x) == 0 {
 		return math.NaN()
 	}
-	return float64(v.data[0])
+	return float64(x[0])
 }
 
 // Tape records operations for automatic differentiation.
@@ -147,6 +165,9 @@ type Tape struct {
 	// See Recompute.
 	inner, outer *Tape
 	again        bool // values are computed a second time
+
+	on   *onDevice // not nil with the option On
+	keep bool      // see KeepParams
 }
 
 // Option configures a tape.
@@ -218,12 +239,16 @@ func (t *Tape) fail(op string, err error, format string, args ...any) *Var {
 // Reset forgets all operations and the error, so the tape can be used for the
 // next pass. The memory of all Vars is reused, which makes them invalid.
 func (t *Tape) Reset() {
+	if t.on != nil {
+		t.on.reset(t)
+	}
 	for _, v := range t.vars[:t.used] {
 		if v.owned {
 			t.release(v.data)
 			t.release(v.grad)
 		}
 		v.data, v.grad, v.shape = nil, nil, v.shape[:0]
+		v.place, v.param, v.leaf = nil, nil, false
 	}
 	clear(t.back)
 	t.back = t.back[:0]
@@ -257,6 +282,9 @@ func (t *Tape) newVar(shape []int) *Var {
 	t.used++
 	v.pass, v.owned = t.pass, false
 	v.shape = append(v.shape[:0], shape...)
+	if t.on != nil {
+		t.on.touched = append(t.on.touched, v)
+	}
 	return v
 }
 
@@ -278,14 +306,28 @@ func (t *Tape) result(shape []int, inputs ...*Var) *Var {
 	return v
 }
 
-// ready reports whether an operation may run: the tape has not failed and all
-// inputs are valid.
+// ready reports whether an operation may run on the CPU: the tape has not failed
+// and all inputs are valid. It fetches their values from a device.
 func (t *Tape) ready(op string, inputs ...*Var) bool {
+	if !t.valid(op, inputs...) {
+		return false
+	}
+	if t.on != nil {
+		for _, v := range inputs {
+			t.fetch(v)
+		}
+		t.on.touched = append(t.on.touched, inputs...)
+	}
+	return t.err == nil
+}
+
+// valid is ready without fetching values.
+func (t *Tape) valid(op string, inputs ...*Var) bool {
 	if t.err != nil {
 		return false
 	}
 	for i, v := range inputs {
-		if v == nil || v.tape != t || v.pass != t.pass || v.data == nil {
+		if v == nil || v.tape != t || v.pass != t.pass || v.data == nil && v.place == nil {
 			t.fail(op, ErrVar, "input %d", i)
 			return false
 		}
@@ -300,6 +342,9 @@ func (t *Tape) failed() *Var { return &Var{tape: t, pass: t.pass} }
 // return before they create the step if y needs no gradient, so predictions do
 // not allocate.
 func (t *Tape) record(y *Var, back func()) *Var {
+	if t.on != nil {
+		back = t.on.host(t, back)
+	}
 	t.back = append(t.back, back)
 	return y
 }
@@ -331,7 +376,10 @@ func (t *Tape) Work() int64 { return t.work }
 // used.
 func (t *Tape) Track(v *Var) {
 	if t.ready("Track", v) && !t.noGrad && v.grad == nil {
-		v.grad = make([]float32, len(v.data))
+		v.grad, v.leaf = make([]float32, len(v.data)), true
+		if v.place != nil {
+			v.place.track(v.grad)
+		}
 	}
 }
 
@@ -344,6 +392,7 @@ func (t *Tape) Param(p *Param) *Var {
 		return t.fail("Param", ErrValue, "nil parameter")
 	}
 	v := t.Const(p.Value)
+	v.param, v.leaf = p, true
 	if t.err != nil || t.noGrad || t.fixed || p.Buffer || p.Frozen {
 		return v
 	}
@@ -382,8 +431,14 @@ func (t *Tape) Backward(loss *Var) error {
 		return nil // no parameter involved
 	}
 	loss.grad[0]++
+	if loss.place != nil {
+		loss.place.grad.onHost = true
+	}
 	for i := len(t.back) - 1; i >= 0; i-- {
 		t.back[i]()
+	}
+	if t.on != nil {
+		t.on.collect(t)
 	}
 	return t.err
 }

@@ -51,6 +51,7 @@ func checkOp(t *testing.T, name string, op func(tp *Tape, v []*Var) *Var, params
 	if err := tp.Backward(loss(tp)); err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}
+	compareDevice(t, name, loss, params)
 	value := func() float64 { return loss(NewTape(NoGrad())).Item() }
 	const step = 1e-2
 	for k, p := range params {

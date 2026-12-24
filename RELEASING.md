@@ -33,6 +33,15 @@ git push origin refs/tags/vX.Y.Z
 
 Published tags are never moved or deleted, because the Go module proxy keeps them forever. A mistake gets a new patch version.
 
+The module `gpu` gets its version afterwards. In `gpu/go.mod`, replace the version `v0.0.0` by the one just published and remove the line with `replace`, run `go mod tidy` there, commit, and tag:
+
+```
+git tag -a gpu/vX.Y.Z -m "gpu/vX.Y.Z"
+git push origin refs/tags/gpu/vX.Y.Z
+```
+
+For further development, put the line with `replace` back.
+
 ## 4. Publish
 
 ```
