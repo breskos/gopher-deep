@@ -33,7 +33,7 @@ fmt.Println(result.Best().Settings)
 - Without `Trials`, `Search` tries all combinations of `Choice`.
 - The smallest result wins. For accuracy or F1, set `Higher: true`.
 - `Seed` makes the search repeatable, `Patient` is the number of epochs before a trial may be stopped, and `OnTrial` is called after every trial.
-- `Workers` runs several trials at the same time. Set `FitConfig.Workers` to 1 then.
+- `Workers` runs several trials at the same time. Set `FitConfig.Workers` and `Shards` to 1 then.
 - `nn.FindLearningRate` finds a learning rate in a single short run.
 
 Measure the winner on test data that the search has not seen. The best of many results is always a little lucky.

@@ -19,8 +19,9 @@ gopher-deep focuses on networks that train on an ordinary CPU in seconds to hour
 | Operation | HTTP server, model versions, replacing and trying models, corrections | 0.12, 1.2 |
 | Models from elsewhere | Reading and writing ONNX, `nn.Graph` for any connections | 0.12, 1.3 |
 | Signals and streams | One step at a time, sound, unusual values | 1.4 |
+| Many cores | Batches divided into parts, for training and predictions | 1.5 |
 
-The [changelog](CHANGELOG.md) has the details of every step. 1.4.0 is the first published version.
+The [changelog](CHANGELOG.md) has the details of every step. 1.5.0 is the first published version.
 
 ## Next
 
@@ -33,7 +34,7 @@ First, what is written but not yet measured everywhere; [open checks](CHECKS.md)
 
 Then, if somebody needs it:
 
-- kernels for AVX-512, a faster `GELU`
+- kernels for AVX-512
 - computing with int8. A first prototype was slower than float32, see [small devices](docs/small-devices.md#small-files)
 - more ONNX operators that fit the existing layers
 

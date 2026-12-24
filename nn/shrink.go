@@ -98,7 +98,7 @@ func Distill(teacher *Network, temperature, share float64) Loss {
 		tape := tapes.Get().(*grad.Tape)
 		defer tapes.Put(tape)
 		tape.Reset()
-		want := tape.Softmax(tape.Scale(teacher.Forward(tape, tape.Const(b.X)), 1/temperature))
+		want := tape.Softmax(tape.Scale(teacher.forward(tape, tape.Const(b.X), teacher.parts(b.X.Dim(0), false)), 1/temperature))
 		if err := tape.Err(); err != nil {
 			return t.Fail(err)
 		}

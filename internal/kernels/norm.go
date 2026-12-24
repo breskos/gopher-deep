@@ -7,18 +7,52 @@ const NormEps = 1e-5
 
 // Moments computes mean and variance of every channel of x [n, c, size].
 func Moments[T Float](mean, variance, x []T, n, c, size int) {
-	count := float64(n * size)
 	for ch := range c {
-		var s, q float64
-		for i := range n {
-			s += Sum(x[(i*c+ch)*size : (i*c+ch+1)*size])
+		m, q := channelMoments(x, ch, n, c, size)
+		mean[ch], variance[ch] = T(m), T(q/float64(n*size))
+	}
+}
+
+// channelMoments returns the mean of a channel and the sum of the squared
+// differences from it.
+func channelMoments[T Float](x []T, ch, n, c, size int) (m, q float64) {
+	for i := range n {
+		m += Sum(x[(i*c+ch)*size : (i*c+ch+1)*size])
+	}
+	m /= float64(n * size)
+	for i := range n {
+		for _, v := range x[(i*c+ch)*size : (i*c+ch+1)*size] {
+			d := float64(v) - m
+			q += d * d
 		}
-		m := s / count
-		for i := range n {
-			for _, v := range x[(i*c+ch)*size : (i*c+ch+1)*size] {
-				d := float64(v) - m
-				q += d * d
-			}
+	}
+	return m, q
+}
+
+// PartMoments prepares the moments of several parts of a batch: c mean values,
+// c sums of squared differences and the number of values per channel.
+func PartMoments[T Float](own []float64, x []T, n, c, size int) {
+	for ch := range c {
+		own[ch], own[c+ch] = channelMoments(x, ch, n, c, size)
+	}
+	own[2*c] = float64(n * size)
+}
+
+// JoinMoments computes mean and variance of a batch from its parts.
+func JoinMoments[T Float](mean, variance []T, parts [][]float64) {
+	c := len(mean)
+	var count float64
+	for _, p := range parts {
+		count += p[2*c]
+	}
+	for ch := range c {
+		var m, q float64
+		for _, p := range parts {
+			m += p[ch] * (p[2*c] / count)
+		}
+		for _, p := range parts {
+			d := p[ch] - m
+			q += p[c+ch] + p[2*c]*d*d
 		}
 		mean[ch], variance[ch] = T(m), T(q/count)
 	}
@@ -41,14 +75,15 @@ func BatchNorm[T Float](y, x, mean, variance, gain, shift []T, n, c, size int) {
 }
 
 // BatchNormGrad adds the gradients of BatchNorm. If batch is true, mean and
-// variance were computed from x itself, and the gradient flows through them as
-// well. gx, gg and gs may be nil.
-func BatchNormGrad[T Float](gx, gg, gs, gy, x, mean, variance, gain []T, n, c, size int, batch bool) {
-	count := float64(n * size)
+// variance were computed from count values per channel, and the gradient flows
+// through them as well. If x is only a part of the batch, share replaces sums
+// by those of all parts; otherwise it is nil. gx, gg and gs may be nil.
+func BatchNormGrad[T Float](gx, gg, gs, gy, x, mean, variance, gain []T, n, c, size, count int, batch bool, share func(sums []float64)) {
+	sums := make([]float64, 2*c) // of gy, and of gy with the normalized x
 	for ch := range c {
 		inv := 1 / math.Sqrt(float64(variance[ch])+NormEps)
 		m := float64(mean[ch])
-		var sum, dot float64 // of gy, and of gy with the normalized x
+		var sum, dot float64
 		for i := range n {
 			o := (i*c + ch) * size
 			for j, g := range gy[o : o+size] {
@@ -62,15 +97,23 @@ func BatchNormGrad[T Float](gx, gg, gs, gy, x, mean, variance, gain []T, n, c, s
 		if gs != nil {
 			gs[ch] += T(sum)
 		}
-		if gx == nil {
-			continue
-		}
+		sums[ch], sums[c+ch] = sum, dot
+	}
+	if share != nil {
+		share(sums)
+	}
+	if gx == nil {
+		return
+	}
+	for ch := range c {
+		inv := 1 / math.Sqrt(float64(variance[ch])+NormEps)
+		sum, dot := sums[ch], sums[c+ch]
 		scale := float64(gain[ch]) * inv
 		if !batch {
 			sum, dot = 0, 0
 		}
-		a, b := T(scale), T(scale*sum/count)
-		slope := T(scale * dot / count * inv)
+		a, b := T(scale), T(scale*sum/float64(count))
+		slope := T(scale * dot / float64(count) * inv)
 		for i := range n {
 			o := (i*c + ch) * size
 			dst := gx[o : o+size]

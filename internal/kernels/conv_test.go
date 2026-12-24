@@ -104,7 +104,7 @@ func TestBatchNorm(t *testing.T) {
 		check(t, "BatchNorm", len(x), [][]float64{x, gain, shift}, forward, func(gy, _ []float64) [][]float64 {
 			forward(make([]float64, len(x))) // restores the moments
 			gx, gg, gs := zeros(x), zeros(gain), zeros(shift)
-			BatchNormGrad(gx, gg, gs, gy, x, mean, variance, gain, n, c, size, batch)
+			BatchNormGrad(gx, gg, gs, gy, x, mean, variance, gain, n, c, size, n*size, batch, nil)
 			return [][]float64{gx, gg, gs}
 		})
 	}

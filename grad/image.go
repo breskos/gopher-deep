@@ -211,20 +211,48 @@ func (t *Tape) BatchNorm(x, gain, shift *Var, mean, variance *Param, momentum fl
 	}
 	n := x.shape[0]
 	size := len(x.data) / (n * c)
-	batch := t.Training() && n*size > 1 && !mean.Frozen
+	count := n * size // values per channel, in all parts of a Split
+	if t.team != nil {
+		count = t.team.samples * size
+	}
+	batch := t.Training() && count > 1 && !mean.Frozen
 	mu, va := mean.Value.Data(), variance.Value.Data()
 	if batch {
 		m, v := t.newVar(mean.Value.Shape()), t.newVar(mean.Value.Shape())
 		m.data, v.data, m.owned, v.owned = t.buffer(c), t.buffer(c), true, true
-		kernels.Moments(m.data, v.data, x.data, n, c, size)
-		// One bad batch must not spoil the averages for good.
-		if s := kernels.Sum(m.data) + kernels.Sum(v.data); s-s == 0 {
-			// The averages estimate the variance of all data, not only of this
-			// batch, like in PyTorch.
-			unbiased := float32(n*size) / float32(n*size-1)
+		average := func() {
+			// One bad batch must not spoil the averages for good.
+			if s := kernels.Sum(m.data) + kernels.Sum(v.data); s-s == 0 {
+				// The averages estimate the variance of all data, not only of this
+				// batch, like in PyTorch.
+				unbiased := float32(count) / float32(count-1)
+				for i := range c {
+					mu[i] += float32(momentum) * (m.data[i] - mu[i])
+					va[i] += float32(momentum) * (unbiased*v.data[i] - va[i])
+				}
+			}
+		}
+		if t.team == nil {
+			kernels.Moments(m.data, v.data, x.data, n, c, size)
+			average()
+		} else {
+			// Every part has its own mean, sum of squared differences and count.
+			own := make([]float64, 2*c+1)
+			kernels.PartMoments(own, x.data, n, c, size)
+			ok := t.team.meet(t.member, own, func(all [][]float64) {
+				kernels.JoinMoments(m.data, v.data, all)
+				average()
+				for _, o := range all {
+					for i := range c {
+						o[i], o[c+i] = float64(m.data[i]), float64(v.data[i])
+					}
+				}
+			})
+			if !ok {
+				return t.Fail(errAlone)
+			}
 			for i := range c {
-				mu[i] += float32(momentum) * (m.data[i] - mu[i])
-				va[i] += float32(momentum) * (unbiased*v.data[i] - va[i])
+				m.data[i], v.data[i] = float32(own[i]), float32(own[c+i])
 			}
 		}
 		mu, va = m.data, v.data
@@ -236,8 +264,27 @@ func (t *Tape) BatchNorm(x, gain, shift *Var, mean, variance *Param, momentum fl
 	}
 	m, v := mu, va
 	return t.record(y, func() {
-		kernels.BatchNormGrad(x.grad, gain.grad, shift.grad, y.grad, x.data, m, v, gain.data, n, c, size, batch)
+		var share func([]float64)
+		if t.team != nil && batch {
+			share = func(sums []float64) {
+				t.team.meet(t.member, sums, addAll)
+			}
+		}
+		kernels.BatchNormGrad(x.grad, gain.grad, shift.grad, y.grad, x.data, m, v, gain.data, n, c, size, count, batch, share)
 	})
+}
+
+// addAll replaces the values of every part by the sum of all.
+func addAll(all [][]float64) {
+	for i := range all[0] {
+		var s float64
+		for _, v := range all {
+			s += v[i]
+		}
+		for _, v := range all {
+			v[i] = s
+		}
+	}
 }
 
 // Normalize subtracts mean from every channel of x [batch, channels, ...] and

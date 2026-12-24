@@ -38,9 +38,9 @@ It is made for networks that train on a CPU in seconds to hours. For large model
 | --- | ---: | ---: |
 | CIFAR-10, trained from scratch in an hour | **90.1 %** right | 27.7 % |
 | Ants or bees, ResNet-18 fine-tuned with 244 photos | **94.1 %** right | 45.8 % |
-| Movements from smartphone sensors | **93.4 %** right | 72.7 % |
+| Movements from smartphone sensors | **93.1 %** right | 72.7 % |
 | Rented bikes, three hours ahead | off by **37** | off by 76 |
-| Positive or negative reviews, trained from scratch | **84.1 %** right | 81.1 % |
+| Positive or negative reviews, trained from scratch | **84.5 %** right | 81.1 % |
 | The same with a pretrained text encoder and LoRA | **93.9 %** right | 81.1 % |
 | Next character of fairy tales | 56.9 % right | **60.9 %** |
 
@@ -170,8 +170,8 @@ Measured on an Apple M4, see [performance](docs/performance.md):
 
 | Network | Parameters | Training, all cores | Prediction, 1 core |
 | --- | ---: | ---: | ---: |
-| `models.CNN(10)`, images of 28×28 | 52,138 | 20,200 images/s | 27 µs |
-| `models.ResNet(10, 1, 8)`, images of 28×28 | 19,810 | 3,800 images/s | 141 µs |
+| `models.CNN(10)`, images of 28×28 | 52,138 | 34,500 images/s | 27 µs |
+| `models.ResNet(10, 1, 8)`, images of 28×28 | 19,810 | 5,700 images/s | 141 µs |
 | `models.ResNet18(1000)`, photos of 224×224 | 11,689,512 | | 52 ms |
 
 ## Packages

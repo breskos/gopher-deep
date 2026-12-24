@@ -106,6 +106,9 @@ func (f Func) Work() int {
 	if f == ReLU || f == Sqrt || f == Abs {
 		return 1
 	}
+	if f == GELU {
+		return 8
+	}
 	return 30
 }
 
@@ -138,6 +141,10 @@ func Apply[T Float](f Func, y, x []T) {
 			y[i] = T(math.Sqrt(float64(v)))
 		}
 	case GELU:
+		if y, ok := any(y).([]float32); ok {
+			gelu32(y, any(x).([]float32))
+			return
+		}
 		for i, v := range x {
 			y[i] = T(float64(v) * normal(float64(v)))
 		}
@@ -191,14 +198,13 @@ func ApplyGrad[T Float](f Func, gx, gy, x, y []T) {
 			gx[i] += g / (2 * y[i])
 		}
 	case GELU:
+		if gx, ok := any(gx).([]float32); ok {
+			gelu32Grad(gx, any(gy).([]float32), any(x).([]float32))
+			return
+		}
 		for i, g := range gy {
-			v, p := float64(x[i]), 0.0
-			if v > -4 && v < 4 && math.Abs(v) > 0.01 {
-				p = float64(y[i]) / v // faster than computing it again
-			} else {
-				p = normal(v)
-			}
-			gx[i] += g * T(p+v*math.Exp(-v*v/2)/math.Sqrt(2*math.Pi))
+			v := float64(x[i])
+			gx[i] += g * T(normal(v)+v*density(v))
 		}
 	case SiLU:
 		for i, g := range gy {

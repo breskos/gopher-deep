@@ -99,7 +99,7 @@ Checked with `multilingual-e5-small` (118 million parameters): 47 German texts g
 | Method | Trained values | Right | Time |
 | --- | ---: | ---: | ---: |
 | Counting words (naive Bayes) | | 81.1 % | |
-| Small network from scratch | 0.1 million | 84.1 % | 1 s |
+| Small network from scratch | 0.1 million | 84.5 % | 1 s |
 | `multilingual-e5-small`, only a new last layer | 770 | 91.4 % | 27 s |
 | `multilingual-e5-small`, LoRA with rank 8 | 667,410 | **93.9 %** | about 3 min |
 

@@ -111,10 +111,19 @@ type FitConfig struct {
 	KeepZeros bool
 	// ClipNorm limits the L2 norm of every gradient step; zero disables it.
 	ClipNorm float64
-	// Workers is the number of goroutines for training. Zero uses GOMAXPROCS,
-	// one trains on the calling goroutine only. The result does not depend on
-	// it.
+	// Workers is the number of goroutines that compute at the same time. Zero
+	// uses GOMAXPROCS. The result does not depend on it.
 	Workers int
+	// Shards is the number of parts into which every batch is divided. The parts
+	// are computed at the same time, which uses many cores best. Zero chooses it
+	// by the size of the network, the same on every computer. One turns it off:
+	// single operations are divided then, which needs less memory. The number
+	// changes the last digits of the result and what Dropout leaves out.
+	//
+	// Networks with layers of your own are only divided if you set Shards. Such
+	// layers must not change anything in Forward and must treat every sample
+	// on its own.
+	Shards int
 	// CacheFrozen computes the frozen layers at the start of the network only
 	// once per sample instead of in every epoch, which makes fine-tuning many
 	// times faster. The result is the same, bit for bit. The data must return
@@ -225,7 +234,7 @@ func (c FitConfig) check() error {
 		"Epochs": float64(c.Epochs), "BatchSize": float64(c.BatchSize), "LearningRate": c.LearningRate,
 		"WarmupSteps": float64(c.WarmupSteps), "WeightDecay": c.WeightDecay, "Patience": float64(c.Patience),
 		"MinDelta": c.MinDelta, "ClipNorm": c.ClipNorm, "Workers": float64(c.Workers),
-		"Accumulate": float64(c.Accumulate), "Average": c.Average, "Prefetch": float64(c.Prefetch),
+		"Accumulate": float64(c.Accumulate), "Average": c.Average, "Prefetch": float64(c.Prefetch), "Shards": float64(c.Shards),
 	} {
 		if !(v >= 0) || !finite(v) {
 			return fmt.Errorf("nn: FitConfig.%s must not be negative or infinite, got %v", name, v)
@@ -572,7 +581,11 @@ func (tr *trainer) step(ctx context.Context, next func() (data.Batch, error), sa
 		n := min(left, tr.cfg.BatchSize)
 		left -= n
 		t.Reset()
-		l := tr.cfg.Loss(t, tr.n.Forward(t, t.Const(b.X)), b)
+		parts := tr.cfg.Shards
+		if parts == 0 {
+			parts = tr.n.parts(n, true)
+		}
+		l := tr.cfg.Loss(t, tr.n.forward(t, t.Const(b.X), parts), b)
 		if n != samples {
 			l = t.Scale(l, float64(n)/float64(samples))
 		}
@@ -756,7 +769,7 @@ func evaluate(ctx context.Context, n *Network, set data.Dataset, loss Loss, batc
 			return e, err
 		}
 		t.Reset()
-		out := n.Forward(t, t.Const(b.X))
+		out := n.forward(t, t.Const(b.X), n.parts(len(indices), false))
 		if loss != nil {
 			e.Loss += loss(t, out, b).Item() * float64(len(indices))
 		}

@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"io"
 	"math/rand/v2"
+	"runtime"
 	"slices"
 	"sync"
 	"text/tabwriter"
@@ -65,6 +66,8 @@ type Network struct {
 	dense         []namedDense
 	pool          sync.Pool // *Predictor
 	temperature   float64   // 0 stands for 1
+	costOnce      sync.Once
+	cost          int64 // multiply-adds per sample, 0 for networks with custom layers
 }
 
 // New builds a network. It works out the input shape of every layer and
@@ -213,13 +216,14 @@ func (n *Network) classifies() error {
 }
 
 // PredictBatch returns the raw outputs for several samples. The first
-// dimension of x and of the result are the samples.
+// dimension of x and of the result are the samples. Large batches are divided
+// among all cores.
 func (n *Network) PredictBatch(x *tensor.Tensor) (*tensor.Tensor, error) {
-	t := grad.NewTape(grad.NoGrad())
+	t := grad.NewTape(grad.NoGrad(), grad.Workers(runtime.GOMAXPROCS(0)))
 	if err := n.checkBatch(x); err != nil {
 		return nil, err
 	}
-	y := n.Forward(t, t.Const(x))
+	y := n.forward(t, t.Const(x), n.parts(x.Dim(0), false))
 	if err := t.Err(); err != nil {
 		return nil, err
 	}

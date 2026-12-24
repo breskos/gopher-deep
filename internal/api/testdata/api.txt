@@ -77,6 +77,7 @@ grad: func (t *Tape) Slice(x *Var, dim, from, to int) *Var
 grad: func (t *Tape) SoftCrossEntropy(x, want *Var) *Var
 grad: func (t *Tape) Softmax(x *Var) *Var
 grad: func (t *Tape) SpacedWindows(x *Var, size, spacing, stride, before, after int) *Var
+grad: func (t *Tape) Split(parts int, x *Var, f func(t *Tape, x *Var) *Var) *Var
 grad: func (t *Tape) Sqrt(x *Var) *Var
 grad: func (t *Tape) Step(x *Var, step int) *Var
 grad: func (t *Tape) Sub(a, b *Var) *Var
@@ -312,7 +313,7 @@ nn: type: CrossEntropyConfig struct {; Weights []float64; Smoothing float64; }
 nn: type: EmbeddingOption func(*embedding)
 nn: type: EpochStats struct {; Epoch int `json:"epoch"`; LearningRate float64 `json:"learning_rate"`; TrainLoss float64 `json:"train_loss"`; ValLoss float64 `json:"val_loss"`; ValAccuracy float64 `json:"val_accuracy"`; Metrics map[string]float64 `json:"metrics,omitempty"`; HasVal bool `json:"has_val"`; Skipped int `json:"skipped,omitempty"`; Duration time.Duration `json:"duration"`; }
 nn: type: Evaluation struct {; Samples int `json:"samples"`; Loss float64 `json:"loss"`; Accuracy float64 `json:"accuracy"`; }
-nn: type: FitConfig struct {; Epochs int; BatchSize int; Optimizer Optimizer; LearningRate float64; Schedule Schedule; RateFor func(param string) float64; WarmupSteps int; WeightDecay float64; Loss Loss; Accumulate int; Average float64; Metrics []Metric; Monitor string; Patience int; MinDelta float64; Checkpoint Checkpoint; Rand *rand.Rand; KeepZeros bool; ClipNorm float64; Workers int; CacheFrozen bool; Prefetch int; Progress io.Writer; OnStep func(StepStats) bool; OnEpoch func(EpochStats) bool; }
+nn: type: FitConfig struct {; Epochs int; BatchSize int; Optimizer Optimizer; LearningRate float64; Schedule Schedule; RateFor func(param string) float64; WarmupSteps int; WeightDecay float64; Loss Loss; Accumulate int; Average float64; Metrics []Metric; Monitor string; Patience int; MinDelta float64; Checkpoint Checkpoint; Rand *rand.Rand; KeepZeros bool; ClipNorm float64; Workers int; Shards int; CacheFrozen bool; Prefetch int; Progress io.Writer; OnStep func(StepStats) bool; OnEpoch func(EpochStats) bool; }
 nn: type: Head struct {; Outputs int; Classes bool; Weight float64; }
 nn: type: History struct {; Epochs []EpochStats `json:"epochs"`; BestEpoch int `json:"best_epoch"`; Stop StopReason `json:"stop"`; }
 nn: type: Input struct {; Shape []int; Layers []Layer; }

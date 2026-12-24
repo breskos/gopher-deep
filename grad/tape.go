@@ -131,6 +131,14 @@ type Tape struct {
 	vars []*Var
 	used int
 	free map[int][][]float32
+
+	// See Split.
+	splits     []*split
+	splitsUsed int
+	team       *team // not nil on the tape of a part
+	member     int
+	own        map[*Param]*ownGrad
+	owned      []*Param // the keys of own in this pass
 }
 
 // Option configures a tape.
@@ -209,6 +217,7 @@ func (t *Tape) Reset() {
 	clear(t.back)
 	t.back = t.back[:0]
 	t.used, t.err, t.padding, t.work = 0, nil, nil, 0
+	t.splitsUsed, t.owned = 0, t.owned[:0]
 	t.pass++
 }
 
@@ -327,14 +336,18 @@ func (t *Tape) Param(p *Param) *Var {
 	if t.err != nil || t.noGrad || t.fixed || p.Buffer || p.Frozen {
 		return v
 	}
-	if p.Grad == nil || p.Grad.Len() != p.Value.Len() {
-		g, err := tensor.New(p.Value.Shape()...)
-		if err != nil {
-			return t.fail("Param", ErrValue, "%v", err)
-		}
-		p.Grad = g
+	if t.team != nil {
+		t.team.grads.Lock()
+		defer t.team.grads.Unlock()
 	}
-	v.grad = p.Grad.Data()
+	if err := p.ensureGrad(); err != nil {
+		return t.fail("Param", ErrValue, "%v", err)
+	}
+	if t.member > 0 {
+		v.grad = t.ownGrad(p)
+	} else {
+		v.grad = p.Grad.Data()
+	}
 	return v
 }
 

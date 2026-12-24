@@ -1,9 +1,23 @@
 # Change Log
 All notable changes to this project will be documented in this file.
 
-1.4.0 is the first published version. The versions before it are steps of the development: they have no tag of their own, and everything they list is part of 1.4.0.
+1.5.0 is the first published version. The versions before it are steps of the development: they have no tag of their own, and everything they list is part of 1.5.0.
 
-## [1.4.0] unreleased
+## [1.5.0] unreleased
+
+Many cores at once: training divides every batch into parts that are computed at the same time. See [docs/performance.md](docs/performance.md#many-cores).
+
+### Added
+- `FitConfig.Shards`: the number of parts of a batch, chosen by the size of the network if it is zero. `BatchNorm` still uses the mean and variance of all samples.
+- `Tape.Split` does the same for training loops of your own
+
+### Changed
+- On an Apple M4 with all cores, a small transformer trains 2.2 times as fast, a CNN 1.6 times, a ResNet 1.5 times and a GRU 1.3 times.
+- `PredictBatch`, `Evaluate`, `Outputs` and `Distill` divide large batches as well. `PredictBatch` uses all cores now, not only the calling goroutine.
+- `GELU` is three times as fast.
+- The last digits of trained networks differ from those of 1.4, and `Dropout` leaves out other values. Any number of `Workers` still gives the same network, bit for bit.
+
+## [1.4.0]
 
 Signals and streams: networks follow sensors and microphones value by value. See [docs/signals.md](docs/signals.md).
 

@@ -99,6 +99,17 @@ Everything else is an error. This is less than NumPy allows, and it catches mist
 | `Training(rng)` | Enables `Dropout` and similar operations |
 | `Workers(n)` | Up to n goroutines for large operations, with the same result for every n |
 
+## Many cores
+
+`Workers` divides single operations. For whole networks, `Split` is much faster: it divides the samples into parts and computes them at the same time, forward and backward.
+
+```go
+t := grad.NewTape(grad.Workers(runtime.GOMAXPROCS(0)))
+out := t.Split(8, t.Const(batch), net.Forward)
+```
+
+The function gets a tape of its own for every part. It must treat every sample on its own and must not change anything outside of its tape. `BatchNorm` is the exception: it still uses the mean and variance of all samples. The gradients of all parts are added up in a fixed order, so the number of workers does not change the result.
+
 ## Correctness
 
 Every operation is a pair of functions, forward and gradient. Tests compare each gradient with a numerical derivative in float64, with a tolerance of 1e-6, and check a second time in float32 that the tape connects them correctly.

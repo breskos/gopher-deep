@@ -1,6 +1,6 @@
 # Compatibility
 
-gopher-deep follows [semantic versioning](https://semver.org). These promises hold from the first release, v1.4.0, on.
+gopher-deep follows [semantic versioning](https://semver.org). These promises hold from the first release, v1.5.0, on.
 
 ## Programs
 

@@ -62,10 +62,14 @@ func fixed(specs []spec) bool {
 // parameters with n.
 func (n *Network) from(first int) *Network {
 	input := n.body.shapes[first-1]
-	return &Network{
+	rest := &Network{
 		input: input, output: n.output, batchOfOne: append([]int{1}, input...), labels: n.labels,
 		body: &sequential{layers: n.body.layers[first:]}, params: n.params,
 	}
+	// The same number of parts gives the same result as without the cache.
+	n.parts(1, false)
+	rest.costOnce.Do(func() { rest.cost = n.cost })
+	return rest
 }
 
 // cached holds the results of the frozen layers with the targets.

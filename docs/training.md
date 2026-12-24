@@ -50,6 +50,7 @@ The zero value of `FitConfig` works: a field that is zero uses its default. Nega
 | `Progress` | none | `os.Stderr` shows one line per epoch and, in a terminal, a progress bar. |
 | `Checkpoint` | none | Continues after an interruption, see below. |
 | `Workers` | all cores | Limit the number of cores. The result does not depend on it. |
+| `Shards` | automatic | Parts of a batch that are computed at the same time, see [many cores](performance.md#many-cores). |
 | `Loss` | from the data | Cross-entropy for classes, mean squared error for values. See [losses](#losses). |
 
 Schedules change the learning rate from epoch to epoch: `nn.CosineDecay(epochs)` lowers it smoothly to almost zero, `nn.StepDecay(10, 0.5)` halves it every ten epochs, and `nn.OneCycle(epochs)` raises it first and lowers it then, which often needs fewer epochs. Any function `func(epoch int, base float64) float64` works.
