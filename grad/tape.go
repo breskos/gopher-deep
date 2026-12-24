@@ -139,6 +139,8 @@ type Tape struct {
 	run    kernels.Workers
 	err    error
 	back   []func()
+	steps  []step // for Grad
+	op     string // the name of the last operation, for steps
 
 	watch   func(AttentionWeights)
 	padding []bool
@@ -252,6 +254,8 @@ func (t *Tape) Reset() {
 	}
 	clear(t.back)
 	t.back = t.back[:0]
+	clear(t.steps)
+	t.steps = t.steps[:0]
 	t.used, t.err, t.padding, t.condition, t.links, t.work = 0, nil, nil, nil, nil, 0
 	t.splitsUsed, t.owned = 0, t.owned[:0]
 	t.pass++
@@ -326,6 +330,7 @@ func (t *Tape) valid(op string, inputs ...*Var) bool {
 	if t.err != nil {
 		return false
 	}
+	t.op = op
 	for i, v := range inputs {
 		if v == nil || v.tape != t || v.pass != t.pass || v.data == nil && v.place == nil {
 			t.fail(op, ErrVar, "input %d", i)
@@ -346,6 +351,7 @@ func (t *Tape) record(y *Var, back func()) *Var {
 		back = t.on.host(t, back)
 	}
 	t.back = append(t.back, back)
+	t.steps = append(t.steps, step{y: y, op: t.op})
 	return y
 }
 

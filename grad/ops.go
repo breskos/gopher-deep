@@ -35,7 +35,7 @@ func (t *Tape) binary(op string, a, b *Var, forward func(y, a, b []float32), bac
 	if y.grad == nil {
 		return y
 	}
-	return t.record(y, func() { back(a.grad, b.grad, y.grad, a.data, b.data, y.data) })
+	return t.derive(t.record(y, func() { back(a.grad, b.grad, y.grad, a.data, b.data, y.data) }), step{kind: binarySteps[op], a: a, b: b})
 }
 
 // Add returns a + b. In this and the other element-wise operations, b has the
@@ -76,7 +76,7 @@ func (t *Tape) Scale(x *Var, factor float64) *Var {
 	if y.grad == nil {
 		return y
 	}
-	return t.record(y, func() { kernels.Axpy(f, y.grad, x.grad) })
+	return t.derive(t.record(y, func() { kernels.Axpy(f, y.grad, x.grad) }), step{kind: scaleStep, a: x, f: factor})
 }
 
 // AddScalar returns x + c.
@@ -96,7 +96,7 @@ func (t *Tape) AddScalar(x *Var, c float64) *Var {
 	if y.grad == nil {
 		return y
 	}
-	return t.record(y, func() { kernels.Axpy(1, y.grad, x.grad) })
+	return t.derive(t.record(y, func() { kernels.Axpy(1, y.grad, x.grad) }), step{kind: shiftStep, a: x})
 }
 
 // MatMul returns the matrix product of a [..., m, k] and b. If b is a matrix
@@ -130,6 +130,7 @@ func (t *Tape) MatMul(a, b *Var) *Var {
 	if y.grad == nil {
 		return y
 	}
+	defer t.derive(y, step{kind: matMulStep, a: a, b: b})
 	return t.record(y, func() {
 		scratch := t.buffer(m * k)
 		for i := range batch {
@@ -183,6 +184,7 @@ func (t *Tape) Linear(x, w, b *Var) *Var {
 	if y.grad == nil {
 		return y
 	}
+	defer t.derive(y, step{kind: linearStep, a: x, b: w, c: b})
 	return t.record(y, func() {
 		var gb []float32
 		if b != nil {
@@ -212,6 +214,7 @@ func (t *Tape) apply(op string, f kernels.Func, x *Var) *Var {
 	if y.grad == nil {
 		return y
 	}
+	defer t.derive(y, step{kind: applyStep, a: x, fn: f})
 	return t.record(y, func() {
 		t.run.Do(len(x.data), f.Work(), func(lo, hi int) {
 			kernels.ApplyGrad(f, x.grad[lo:hi], y.grad[lo:hi], x.data[lo:hi], y.data[lo:hi])
@@ -298,7 +301,7 @@ func (t *Tape) LeakyReLU(x *Var, slope float64) *Var {
 	if y.grad == nil {
 		return y
 	}
-	return t.record(y, func() { kernels.LeakyReLUGrad(x.grad, y.grad, x.data, float32(slope)) })
+	return t.derive(t.record(y, func() { kernels.LeakyReLUGrad(x.grad, y.grad, x.data, float32(slope)) }), step{kind: leakyStep, a: x, f: slope})
 }
 
 // Pow returns x to the power of a constant. For exponents that are not whole
@@ -314,6 +317,7 @@ func (t *Tape) Pow(x *Var, exponent float64) *Var {
 	if y.grad == nil {
 		return y
 	}
+	defer t.derive(y, step{kind: powStep, a: x, f: exponent})
 	return t.record(y, func() {
 		if exponent == 0 {
 			return
@@ -347,6 +351,7 @@ func (t *Tape) Clamp(x *Var, low, high float64) *Var {
 	if y.grad == nil {
 		return y
 	}
+	defer t.derive(y, step{kind: clampStep, a: x, f: low, factor: high})
 	return t.record(y, func() {
 		for i, v := range x.data {
 			if v >= lo && v <= hi {
@@ -385,7 +390,7 @@ func (t *Tape) Reshape(x *Var, shape ...int) *Var {
 	if t.on != nil {
 		y.place, y.leaf, y.param = t.on.at(x), x.leaf, x.param
 	}
-	return y
+	return t.derive(y, step{kind: reshapeStep, a: x})
 }
 
 func (t *Tape) reshapeError(x *Var, shape []int) *Var {
@@ -412,6 +417,7 @@ func (t *Tape) reduce(op string, x *Var, factor float64) *Var {
 	if y.grad == nil {
 		return y
 	}
+	defer t.derive(y, step{kind: sumStep, a: x, f: factor})
 	return t.record(y, func() {
 		g := float32(float64(y.grad[0]) * factor)
 		for i := range x.grad {

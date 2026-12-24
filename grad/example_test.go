@@ -58,3 +58,15 @@ func ExampleTape_Quantize() {
 	fmt.Println(y.Data(), tp.Err())
 	// Output: [0.1 -0.3 2] <nil>
 }
+
+func ExampleTape_Grad() {
+	x, _ := tensor.FromSlice([]float32{2}, 1)
+	tp := grad.NewTape()
+	v := tp.Const(x)
+	tp.Track(v)
+	y := tp.Sum(tp.Pow(v, 3))        // x³
+	dy := tp.Grad(y, v)[0]           // 3x²
+	ddy := tp.Grad(tp.Sum(dy), v)[0] // 6x
+	fmt.Println(dy.Data(), ddy.Data(), tp.Err())
+	// Output: [12] [12] <nil>
+}

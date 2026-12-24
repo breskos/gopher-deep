@@ -70,6 +70,7 @@ func (t *Tape) Concat(dim int, xs ...*Var) *Var {
 	if y.grad == nil {
 		return y
 	}
+	defer t.derive(y, step{kind: concatStep, more: slices.Clone(xs), i: a})
 	return t.record(y, func() {
 		each(func(x *Var, from, to, size int) {
 			if x.grad != nil {
@@ -108,6 +109,7 @@ func (t *Tape) Slice(x *Var, dim, from, to int) *Var {
 	if y.grad == nil {
 		return y
 	}
+	defer t.derive(y, step{kind: sliceStep, a: x, i: a, j: from, k: to})
 	return t.record(y, func() {
 		for r := range rows {
 			kernels.Axpy(1, part(y.grad, r, size), x.grad[r*width+from*inner:][:size])
@@ -153,6 +155,7 @@ func (t *Tape) Transpose(x *Var, dim1, dim2 int) *Var {
 	if y.grad == nil {
 		return y
 	}
+	defer t.derive(y, step{kind: transposeStep, a: x, i: a, j: b})
 	return t.record(y, func() {
 		each(func(from, to int) { kernels.Axpy(1, y.grad[to:to+inner], x.grad[from:from+inner]) })
 	})

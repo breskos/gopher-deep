@@ -152,6 +152,16 @@ Shows how to write a layer of your own: a gated block that combines two dense la
 go run ./examples/custom-layer
 ```
 
+## Equation
+
+Trains a network to solve a differential equation, u'' = -π² sin(πx) with u(0) = u(1) = 0. Its loss contains the second derivative of the network, computed with `Tape.Grad`. See [docs/grad.md](../docs/grad.md#derivatives-of-derivatives).
+
+```
+go run ./examples/equation
+```
+
+Expect a largest difference to the solution sin(πx) of less than 0.01 after two seconds.
+
 ## Volumes
 
 Marks things in noisy scans, or tells in which direction something moves in a video. See [docs/volumes.md](../docs/volumes.md).

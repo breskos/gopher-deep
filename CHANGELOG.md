@@ -3,6 +3,14 @@ All notable changes to this project will be documented in this file.
 
 Nothing is published yet. The versions below are steps of the development; the first release contains them all.
 
+## [1.22.0]
+
+Second derivatives. See [docs/grad.md](docs/grad.md#derivatives-of-derivatives).
+
+### Added
+- `Tape.Grad`: the derivatives of a value as values on the tape, which can be part of a loss and derived again, for the operations of dense networks
+- the example [equation](examples/equation): a network learns the solution of a differential equation from its second derivative
+
 ## [1.19.0]
 
 More models. See [docs/language.md](docs/language.md#choose-a-model) and [docs/onnx.md](docs/onnx.md#quantized-files).

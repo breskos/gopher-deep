@@ -334,6 +334,7 @@ grad: func (t *Tape) Fail(err error) *Var
 grad: func (t *Tape) GELU(x *Var) *Var
 grad: func (t *Tape) GRU(x, wx, wh, bx, bh *Var) *Var
 grad: func (t *Tape) Gather(x, gate *Var, how Gathering) *Var
+grad: func (t *Tape) Grad(y *Var, xs ...*Var) []*Var
 grad: func (t *Tape) GroupNorm(x, gain, shift *Var, groups int) *Var
 grad: func (t *Tape) GroupedConv2D(x, w, b *Var, stride, pad, groups int) *Var
 grad: func (t *Tape) HardSwish(x *Var) *Var

@@ -61,6 +61,24 @@ The values become the nearest ones that 8 bits can hold, exactly as `QuantizeLin
 
 `AttentionConfig.Window` lets every query see only the last keys up to its own, as language models with sliding windows do, and `Scale` replaces the usual 1/√d. Both work with `AttentionWith` and `AttentionCached`, with gradients.
 
+## Derivatives of derivatives
+
+`Backward` adds gradients to the parameters. `Grad` returns them as values on the tape instead, which can be computed with and derived again:
+
+```go
+x := t.Const(points) // [n, 1]
+t.Track(x)           // Grad derives by it
+u := net.Forward(t, x)
+du := t.Grad(t.Sum(u), x)[0]   // u' of every sample
+ddu := t.Grad(t.Sum(du), x)[0] // u''
+loss := t.MSE(ddu, t.Const(want))
+err := t.Backward(loss) // the gradients of the weights, through both derivatives
+```
+
+The samples do not influence each other, so the derivative of the sum is that of every sample by its own input. This is how networks learn to obey equations of physics, as in the example [equation](../examples/equation); it also gives penalties on gradients and products of the Hessian with a vector.
+
+`Grad` knows the operations of dense networks: `Add`, `Sub`, `Mul`, `Div`, `Scale`, `AddScalar`, `MatMul`, `Linear`, `ReLU`, `LeakyReLU`, `Sigmoid`, `Tanh`, `Exp`, `Log`, `Sqrt`, `Abs`, `SiLU`, `Softplus`, `Pow`, `Clamp`, `Reshape`, `Sum`, `Mean`, `Concat`, `Slice`, `Transpose` and `MSE`. Another operation between `x` and `y` is an error that names it. It works on the processor, and it changes no gradient of `Backward`.
+
 ## More control
 
 | Function | Purpose |

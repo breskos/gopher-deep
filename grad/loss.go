@@ -81,7 +81,7 @@ func (t *Tape) MSE(x, want *Var) *Var {
 	if y.grad == nil {
 		return y
 	}
-	return t.record(y, func() { kernels.MSEGrad(x.grad, want.grad, y.grad[0], x.data, want.data) })
+	return t.derive(t.record(y, func() { kernels.MSEGrad(x.grad, want.grad, y.grad[0], x.data, want.data) }), step{kind: mseStep, a: x, b: want})
 }
 
 // target returns the loss of x compared with want of the same shape. The
