@@ -1,6 +1,7 @@
 package language
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,9 +24,11 @@ type ServerConfig struct {
 	// computed together, which reads the weights once for all, so four answers take not
 	// much longer than one. Default 1.
 	Sessions int
-	// Waiting is the number of requests that may wait for a session. The others get status
+	// Queue is the number of requests that may wait for a session. The others get status
 	// 503. Default 16.
-	Waiting int
+	Queue int
+	// MaxBody is the largest request in bytes. Default 16 MiB.
+	MaxBody int64
 	// Tokens is the largest number of new tokens per answer. Default 1024.
 	Tokens int
 	// Options are used for everything that a request leaves open.
@@ -45,13 +48,14 @@ type ServerConfig struct {
 // It has no login and no encryption. Put it behind a server that has, before you open it to
 // the internet.
 type Handler struct {
-	cfg     ServerConfig
-	mux     *http.ServeMux
-	names   []string
-	models  map[string]*Model
-	slots   chan struct{}
-	waiting atomic.Int64
-	id      atomic.Int64
+	cfg      ServerConfig
+	mux      *http.ServeMux
+	names    []string
+	models   map[string]*Model
+	slots    chan struct{}
+	waiting  atomic.Int64
+	id       atomic.Int64
+	draining atomic.Bool
 
 	mu   sync.Mutex
 	idle []*Session // the one used last at the end
@@ -59,7 +63,7 @@ type Handler struct {
 
 // NewHandler returns a handler for a model.
 func NewHandler(m *Model, cfg ServerConfig) (*Handler, error) {
-	if m == nil || cfg.Sessions < 0 || cfg.Waiting < 0 || cfg.Tokens < 0 {
+	if m == nil || cfg.Sessions < 0 || cfg.Queue < 0 || cfg.Tokens < 0 || cfg.MaxBody < 0 {
 		return nil, errors.New("language: NewHandler needs a model and no negative numbers")
 	}
 	o := cfg.Options
@@ -69,11 +73,12 @@ func NewHandler(m *Model, cfg ServerConfig) (*Handler, error) {
 	for _, v := range []struct {
 		n       *int
 		usually int
-	}{{&cfg.Sessions, 1}, {&cfg.Waiting, 16}, {&cfg.Tokens, 1024}} {
+	}{{&cfg.Sessions, 1}, {&cfg.Queue, 16}, {&cfg.Tokens, 1024}} {
 		if *v.n == 0 {
 			*v.n = v.usually
 		}
 	}
+	cfg.MaxBody = cmp.Or(cfg.MaxBody, 16<<20)
 	h := &Handler{cfg: cfg, mux: http.NewServeMux(), models: map[string]*Model{m.info.Name: m}, slots: make(chan struct{}, cfg.Sessions)}
 	for name, m := range cfg.Models {
 		if m == nil {
@@ -92,6 +97,10 @@ func NewHandler(m *Model, cfg ServerConfig) (*Handler, error) {
 	h.mux.HandleFunc("POST /v1/chat/completions", h.chat)
 	h.mux.HandleFunc("GET /v1/models", h.list)
 	h.mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
+		if h.draining.Load() {
+			answer(w, http.StatusServiceUnavailable, map[string]string{"status": "draining"})
+			return
+		}
 		answer(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	return h, nil
@@ -99,6 +108,11 @@ func NewHandler(m *Model, cfg ServerConfig) (*Handler, error) {
 
 // ServeHTTP implements http.Handler.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) { h.mux.ServeHTTP(w, r) }
+
+// Drain refuses new answers with status 503 and reports /health as draining, so that a load
+// balancer sends requests elsewhere; answers that are being written finish.
+// serve.ListenAndServe calls it when it stops.
+func (h *Handler) Drain() { h.draining.Store(true) }
 
 func answer(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
@@ -203,7 +217,11 @@ func (h *Handler) options(r *request) Options {
 
 func (h *Handler) chat(w http.ResponseWriter, r *http.Request) {
 	var q request
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<20)).Decode(&q); err != nil {
+	if h.draining.Load() {
+		refuse(w, http.StatusServiceUnavailable, errors.New("the server stops"))
+		return
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, h.cfg.MaxBody)).Decode(&q); err != nil {
 		refuse(w, http.StatusBadRequest, fmt.Errorf("the request is not possible: %v", err))
 		return
 	}
@@ -238,7 +256,7 @@ func (h *Handler) chat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if h.waiting.Add(1) > int64(h.cfg.Sessions+h.cfg.Waiting) {
+	if h.waiting.Add(1) > int64(h.cfg.Sessions+h.cfg.Queue) {
 		h.waiting.Add(-1)
 		w.Header().Set("Retry-After", "5")
 		refuse(w, http.StatusServiceUnavailable, errors.New("too many requests at the same time"))

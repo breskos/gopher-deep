@@ -27,8 +27,9 @@ import (
 )
 
 var (
-	// ErrShape is returned when the shapes of an operation do not fit.
-	ErrShape = errors.New("shape mismatch")
+	// ErrShape is returned when the shapes of an operation do not fit. It matches
+	// tensor.ErrShape with errors.Is.
+	ErrShape error = shapeError("shape mismatch")
 	// ErrVar is returned when an operation gets a Var that is nil, belongs to
 	// another tape or was created before the last Reset.
 	ErrVar = errors.New("variable does not belong to this tape")
@@ -449,3 +450,10 @@ func (t *Tape) Backward(loss *Var) error {
 	}
 	return t.err
 }
+
+// shapeError is a shape error that matches tensor.ErrShape with errors.Is.
+type shapeError string
+
+func (e shapeError) Error() string { return string(e) }
+
+func (shapeError) Is(target error) bool { return target == tensor.ErrShape }

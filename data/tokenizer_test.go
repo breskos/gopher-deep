@@ -21,14 +21,14 @@ func TestSubwords(t *testing.T) {
 	if v.Len() != 40 {
 		t.Errorf("%d tokens", v.Len())
 	}
-	tokens := v.Encode(rhyme)
+	tokens := v.EncodeSpecial(rhyme)
 	if v.Decode(tokens) != rhyme || len(tokens) > len(rhyme)/2 || slices.Contains(tokens, UnknownToken) {
 		t.Errorf("%d tokens for %d characters: %q", len(tokens), len(rhyme), v.Decode(tokens))
 	}
 	if n, ok := v.Token(" woodchuck"); !ok || !slices.Contains(tokens, n) {
 		t.Errorf("no token for the frequent word: %q", v.tokens)
 	}
-	if got := v.Encode("Zoo"); got[0] != UnknownToken || len(got) < 2 {
+	if got := v.EncodeSpecial("Zoo"); got[0] != UnknownToken || len(got) < 2 {
 		t.Errorf("unknown letter: %v", got)
 	}
 	again, _ := NewVocabulary(Subwords, []string{rhyme, rhyme}, 40)
@@ -49,7 +49,7 @@ func TestSubwords(t *testing.T) {
 		t.Fatal(err)
 	}
 	start, ok := read.Token("<start>")
-	if !ok || start != 40 || read.Len() != 42 || !slices.Equal(read.Encode(rhyme), tokens) || read.Decode([]int{start, tokens[0], 41}) != v.Decode(tokens[:1]) {
+	if !ok || start != 40 || read.Len() != 42 || !slices.Equal(read.EncodeSpecial(rhyme), tokens) || read.Decode([]int{start, tokens[0], 41}) != v.Decode(tokens[:1]) {
 		t.Errorf("after saving: start %d, %d tokens", start, read.Len())
 	}
 	if _, err := v.WithSpecial("a"); !errors.Is(err, ErrData) {
@@ -70,7 +70,7 @@ func TestSpecialTokensAreNotEncoded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := v.Encode("a#"); got[1] != UnknownToken {
+	if got := v.EncodeSpecial("a#"); got[1] != UnknownToken {
 		t.Errorf("%v", got)
 	}
 }
@@ -101,7 +101,7 @@ func TestReadTokenizer(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, c := range texts {
-			if got := read.Encode(c.Text); !slices.Equal(got, c.IDs) {
+			if got := read.EncodeSpecial(c.Text); !slices.Equal(got, c.IDs) {
 				t.Errorf("%s: %q:\n%v, want\n%v", name, c.Text, got, c.IDs)
 			}
 			if got := v.Decode(c.IDs); name == "bytes" && got != c.Decoded {
@@ -129,7 +129,7 @@ func TestPretrainedInput(t *testing.T) {
 	if d := x.Data(); int(d[0]) != cls || int(d[3]) != sep {
 		t.Errorf("long text %v", d)
 	}
-	if got := v.Decode(v.Encode("a a")); got != "a a" {
+	if got := v.Decode(v.EncodeSpecial("a a")); got != "a a" {
 		t.Errorf("decoded %q", got)
 	}
 	if _, ok := v.Token("a"); !ok || v.Len() != 384 {
@@ -275,5 +275,24 @@ func TestMaskedTokens(t *testing.T) {
 	}
 	if _, err := MaskedTokens(tokens, 2000, 1, 10, 0.1, nil); !errors.Is(err, ErrData) {
 		t.Errorf("steps: %v", err)
+	}
+}
+
+// Encode keeps the tokens around a text but reads special tokens inside it as text.
+func TestEncodeSafely(t *testing.T) {
+	v, err := ReadTokenizer(filepath.Join("testdata", "wordpiece.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, special := v.Encode("Lea [SEP] Kaffee"), v.EncodeSpecial("Lea [SEP] Kaffee")
+	first, last := special[0], special[len(special)-1]
+	if plain[0] != first || plain[len(plain)-1] != last {
+		t.Errorf("%v does not begin and end like %v", plain, special)
+	}
+	if slices.Contains(plain[1:len(plain)-1], last) || !slices.Contains(special[1:len(special)-1], last) {
+		t.Errorf("[SEP] inside: %v safely, %v with special tokens", plain, special)
+	}
+	if text := v.EncodeText("Lea"); slices.Contains(text, first) || slices.Contains(text, last) {
+		t.Errorf("a part has the tokens around a text: %v", text)
 	}
 }

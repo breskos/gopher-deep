@@ -43,7 +43,7 @@ set, err := data.NextTokens(v.Encode(text), 64, 64) // predict every next token
 
 net, err := nn.New(nn.Config{Input: []int{64}, Layers: models.LanguageModel(v.Len(), models.TransformerConfig{})})
 // ... train ...
-tokens, err := models.Generate(net, v.Encode("The "), models.GenerateConfig{Temperature: 0.6})
+tokens, err := models.Generate(ctx, net, v.Encode("The "), models.GenerateConfig{Temperature: 0.6})
 fmt.Println(v.Decode(tokens))
 ```
 
@@ -67,10 +67,10 @@ set, err := data.Pairs(sources, targets, 20, 24, start, end) // both as token nu
 
 net, err := nn.New(nn.Config{Input: []int{20 + 24}, Layers: models.Translator(v.Len(), 20, 24, models.TransformerConfig{})})
 // ... train ...
-tokens, err := models.Translate(net, v.Encode(text), start, end)
+tokens, err := models.Translate(ctx, net, v.Encode(text), models.TranslateConfig{Start: start, End: end})
 ```
 
-`models.TranslateBeam` takes one more argument, for example 4: it follows that many beginnings at the same time instead of only the most likely one, which often gives slightly better targets.
+`TranslateConfig.Beams`, for example 4, follows that many beginnings at the same time instead of only the most likely one, which often gives slightly better targets.
 
 In a quality test, a network with 31,000 parameters learns to reverse sequences and gets all of 200 new ones right.
 

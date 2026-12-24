@@ -3,7 +3,7 @@
 A language model has read a large part of the internet and can answer questions, summarize, translate, and sort texts, without any training by you. Package `language` runs such models inside a Go program: no server, no other program, and no text leaves the computer.
 
 ```go
-m, err := language.Open("SmolLM2-135M-Instruct-Q8_0.gguf", language.Config{})
+m, err := language.Load("SmolLM2-135M-Instruct-Q8_0.gguf", language.Config{})
 answer, err := m.Chat(ctx, []language.Message{{Role: "user", Text: "Why is the sky blue?"}}, language.Options{})
 fmt.Println(answer.Text)
 ```
@@ -12,7 +12,7 @@ Try it: `go run ./examples/language chat model.gguf`
 
 ## Choose a model
 
-`Open` reads files in the format GGUF, in which most free models are offered, and folders of [Hugging Face](https://huggingface.co/models?library=gguf) with `config.json`, `tokenizer.json` and `*.safetensors`. It knows these architectures:
+`Load` reads files in the format GGUF, in which most free models are offered, and folders of [Hugging Face](https://huggingface.co/models?library=gguf) with `config.json`, `tokenizer.json` and `*.safetensors`. It knows these architectures:
 
 | Architecture | Models |
 | --- | --- |
@@ -123,8 +123,10 @@ The model learns to find the chosen answers more likely and the rejected ones le
 
 ```go
 h, err := language.NewHandler(m, language.ServerConfig{})
-err = http.ListenAndServe("localhost:8080", h)
+err = serve.ListenAndServe(ctx, "localhost:8080", h) // until ctx ends
 ```
+
+When ctx ends, the handler drains: new requests get status 503 and `/health` says so, answers that are being written finish. `ServerConfig.Queue` limits the requests that wait and `MaxBody` their size.
 
 The handler speaks the format of the OpenAI API, `POST /v1/chat/completions`, also word by word with `"stream": true`. Programs for that API work with it once you change their address. A conversation that goes on is not read again from the beginning. There is no login: put it behind a server that has one.
 
@@ -135,7 +137,7 @@ The handler speaks the format of the OpenAI API, `POST /v1/chat/completions`, al
 A small model of the same family, for example Qwen2.5-0.5B for Qwen2.5-7B, guesses the next tokens, and the large model checks several guesses in one pass:
 
 ```go
-small, err := language.Open("qwen2.5-0.5b-instruct-q8_0.gguf", language.Config{})
+small, err := language.Load("qwen2.5-0.5b-instruct-q8_0.gguf", language.Config{})
 a, err := s.Ask(ctx, question, language.Options{Draft: small, Guesses: 4})
 ```
 
@@ -165,22 +167,22 @@ if err != nil {
 	return err
 }
 defer card.Close()
-m, err := language.Open("model.gguf", language.Config{Device: card})
+m, err := language.Load("model.gguf", language.Config{Device: card})
 ```
 
 The weights move to the card with the first answer and stay there, packed with 4 or 8 bits as in the file. The keys and values of every conversation stay there as well, so a token needs no copies back and forth, only its scores come back. A model of about 700 million weights with 4 bits, with random weights, on an Apple M4:
 
 | | Processor | Card |
 | --- | ---: | ---: |
-| Writing | 43 to 70 tokens/s | 85 tokens/s |
-| Reading 256 tokens | 183 tokens/s | 289 tokens/s |
+| Writing | 92 tokens/s | 173 tokens/s |
+| Reading 256 tokens | 514 tokens/s | 383 tokens/s |
 
-The processor varies with the load of other programs, the card hardly. The card computes the weights exactly as packed, the processor rounds the inputs to 8 bits first, so the scores differ in the last digits; with `Greedy` the answers were the same. `cd gpu && go test -run='^$' -bench=Language .` measures it, and `cd gpu && go run ./examples/write model.gguf "a question"` compares both with your model.
+Writing, where every token needs all weights, is the card's strength. Reading a long question is faster on the processor, whose matrix unit computes many tokens at once; for short questions and long answers the card wins. The card computes the weights exactly as packed, the processor rounds the inputs to 8 bits first, so the scores differ in the last digits; with `Greedy` the answers were the same. `cd gpu && go test -run='^$' -bench=Language .` measures it, and `cd gpu && go run ./examples/write model.gguf "a question"` compares both with your model.
 
 On the card: the packed products, RMS normalization, the turning of positions, attention over the kept keys and the functions in between. Embeddings, choosing the next token, adapting with `Adapt` and learning from preferences stay on the processor. Several sessions share a card as they share a processor. A conversation stays on the device where it began; after `Session` cuts it back to the start, it may move.
 
 ## Other models
 
-- **Another tokenizer or template:** if `Open` or `Chat` reports an unknown one, pass `Config.Tokenizer` with the `tokenizer.json` of the model, or write a `Config.Template`. `language.ChatML` shows how short that is.
+- **Another tokenizer or template:** if `Load` or `Chat` reports an unknown one, pass `Config.Tokenizer` with the `tokenizer.json` of the model, or write a `Config.Template`. `language.ChatML` shows how short that is.
 - **Train a small model from scratch:** see [transformers](transformers.md#write-texts). `nn.RMSNorm`, `nn.SwiGLU` and the options `nn.Rotary` and `nn.KeyHeads` build networks like Llama.
 - **Not supported:** images as input, Gemma 2 (its scores are capped), Phi 3 and 4 for long texts (longrope), DeepSeek and other architectures. Mistral and Phi 3 read at most as many tokens as their window, because they learned with one.

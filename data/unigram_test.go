@@ -131,7 +131,7 @@ func TestUnigram(t *testing.T) {
 		{"", []int{0, 2}, ""},
 		{"\u00ad", []int{0, 2}, ""},
 	} {
-		if got := v.Encode(c.text); !slices.Equal(got, c.ids) {
+		if got := v.EncodeSpecial(c.text); !slices.Equal(got, c.ids) {
 			t.Errorf("%q: %v, want %v", c.text, got, c.ids)
 		}
 		if got := v.Decode(c.ids); got != c.decoded {

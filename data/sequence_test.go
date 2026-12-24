@@ -63,7 +63,7 @@ func TestVocabulary(t *testing.T) {
 		t.Fatal(err)
 	}
 	// "der" is the most frequent one; the others follow in alphabetical order.
-	if got := v.Encode("Der HUND bellt, "); !slices.Equal(got, []int{2, UnknownToken, UnknownToken, 3}) {
+	if got := v.EncodeSpecial("Der HUND bellt, "); !slices.Equal(got, []int{2, UnknownToken, UnknownToken, 3}) {
 		t.Errorf("tokens %v", got)
 	}
 	if v.Len() != 5 || v.Decode([]int{0, 2, 1, 3, 99}) != "der � , �" {
@@ -73,7 +73,7 @@ func TestVocabulary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := c.Decode(c.Encode("grüße\n")); got != "grüße\n" || c.Len() != 8 {
+	if got := c.Decode(c.EncodeSpecial("grüße\n")); got != "grüße\n" || c.Len() != 8 {
 		t.Errorf("characters: %q, %d tokens", got, c.Len())
 	}
 
@@ -82,8 +82,8 @@ func TestVocabulary(t *testing.T) {
 		t.Fatal(err)
 	}
 	var w Vocabulary
-	if err := json.Unmarshal(b, &w); err != nil || !slices.Equal(w.Encode("der , x"), []int{2, 3, 1}) {
-		t.Errorf("read vocabulary: %v %v", w.Encode("der , x"), err)
+	if err := json.Unmarshal(b, &w); err != nil || !slices.Equal(w.EncodeSpecial("der , x"), []int{2, 3, 1}) {
+		t.Errorf("read vocabulary: %v %v", w.EncodeSpecial("der , x"), err)
 	}
 	for _, s := range []string{`{"tokenizer":"words","tokens":["a","a"]}`, `{"tokenizer":"x"}`, `[]`} {
 		if err := json.Unmarshal([]byte(s), new(Vocabulary)); err == nil {

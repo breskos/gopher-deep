@@ -1,7 +1,7 @@
 // Package language runs language models such as Llama, Qwen, Mistral and SmolLM: it answers
 // questions, continues and classifies texts, and adapts a model to texts of your own.
 //
-//	m, err := language.Open("SmolLM2-135M-Instruct-Q8_0.gguf", language.Config{})
+//	m, err := language.Load("SmolLM2-135M-Instruct-Q8_0.gguf", language.Config{})
 //	answer, err := m.Chat(ctx, []language.Message{{Role: "user", Text: "Why is the sky blue?"}}, language.Options{})
 //	fmt.Println(answer.Text)
 //
@@ -37,7 +37,7 @@ var (
 	ErrTemplate = errors.New("language: no known template for conversations; set Config.Template, or use Generate if the model only continues texts")
 )
 
-// Config configures Open. The zero value suits most models.
+// Config configures Load. The zero value suits most models.
 type Config struct {
 	// Bits is the number of bits per weight, 4 or 8. Fewer bits are smaller and faster but
 	// less exact. Zero follows the file: 4 for files with up to 4 bits, otherwise 8.
@@ -142,11 +142,11 @@ func (m *Model) String() string {
 		i.Name, i.Architecture, i.Blocks, i.Width, float64(i.Weights)/1e6, float64(i.Bytes)/(1<<20), i.Context)
 }
 
-// Open loads a model from a GGUF file, or from a folder of Hugging Face with config.json,
+// Load reads a model from a GGUF file, or from a folder of Hugging Face with config.json,
 // tokenizer.json and one or several files *.safetensors. It knows the architectures of Llama
 // (also SmolLM, TinyLlama and Mistral), Qwen 2, Qwen 2.5 and Qwen 3, and those with experts:
 // Mixtral, Qwen 2 and Qwen 3 with experts, and Phi 3 with up to 4096 tokens.
-func Open(path string, cfg Config) (*Model, error) {
+func Load(path string, cfg Config) (*Model, error) {
 	if cfg.Bits != 0 && cfg.Bits != 4 && cfg.Bits != 8 || cfg.Context < 0 || cfg.Workers < 0 {
 		return nil, fmt.Errorf("language: %d bits, context %d or %d workers are not possible", cfg.Bits, cfg.Context, cfg.Workers)
 	}

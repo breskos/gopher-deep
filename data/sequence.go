@@ -244,8 +244,10 @@ func (v *Vocabulary) Token(token string) (number int, ok bool) {
 	return number, ok
 }
 
-// Encode turns a text into token numbers.
-func (v *Vocabulary) Encode(text string) []int {
+// EncodeSpecial turns a text into token numbers and reads special tokens in it, such as
+// those that mark the turns of a conversation. Use it only for texts of your own; Encode is
+// for texts of others.
+func (v *Vocabulary) EncodeSpecial(text string) []int {
 	if v.pretrained != nil {
 		return v.pretrained.encode(text, 0)
 	}

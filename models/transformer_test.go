@@ -38,7 +38,7 @@ func TestLanguageModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := h.Epochs[epochs-1]
-	tokens, err := Generate(n, v.Encode("the "), GenerateConfig{Tokens: 1500, Rand: synth.Rand(3)})
+	tokens, err := Generate(context.Background(), n, v.Encode("the "), GenerateConfig{Tokens: 1500, Rand: synth.Rand(3)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestGenerate(t *testing.T) {
 	}
 	run := func(cfg GenerateConfig) []int {
 		cfg.Rand = synth.Rand(5)
-		tokens, err := Generate(n, []int{2, 3}, cfg)
+		tokens, err := Generate(context.Background(), n, []int{2, 3}, cfg)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -103,17 +103,17 @@ func TestGenerate(t *testing.T) {
 	if got := run(GenerateConfig{Temperature: 1e-9, OnToken: func(int) bool { count++; return count < 3 }}); len(got) != 3 {
 		t.Errorf("stopped after %d tokens", len(got))
 	}
-	if _, err := Generate(n, nil, GenerateConfig{}); err == nil {
+	if _, err := Generate(context.Background(), n, nil, GenerateConfig{}); err == nil {
 		t.Error("an empty prompt was accepted")
 	}
-	if _, err := Generate(n, []int{9}, GenerateConfig{}); err == nil {
+	if _, err := Generate(context.Background(), n, []int{9}, GenerateConfig{}); err == nil {
 		t.Error("an unknown token was accepted")
 	}
 	c, err := nn.New(nn.Config{Input: []int{4}, Layers: TextTransformer(5, 2, TransformerConfig{Width: 8, Heads: 2, Blocks: 1})})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Generate(c, []int{2}, GenerateConfig{}); err == nil {
+	if _, err := Generate(context.Background(), c, []int{2}, GenerateConfig{}); err == nil {
 		t.Error("a classifier was accepted as language model")
 	}
 }
@@ -129,7 +129,7 @@ func TestTransformerConfig(t *testing.T) {
 	if a, b := size(TransformerConfig{}), size(TransformerConfig{Width: 64, Heads: 4, Blocks: 2, Dropout: -1}); a != b {
 		t.Errorf("%d parameters by default, want %d", a, b)
 	}
-	if _, err := Generate(nil, []int{2}, GenerateConfig{}); err == nil {
+	if _, err := Generate(context.Background(), nil, []int{2}, GenerateConfig{}); err == nil {
 		t.Error("Generate without a network: no error")
 	}
 }

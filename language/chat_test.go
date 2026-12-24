@@ -110,8 +110,8 @@ func TestTokenizers(t *testing.T) {
 	kinds := v["tokenizer.ggml.token_type"].([]int64)
 	kinds[7] = 4
 	path := n.writeGGUF(t, gguf.F32, v)
-	if m := open(t, path, Config{}); !slices.Equal(m.Vocabulary().Encode("a\n"), []int{1, 4, 5}) {
-		t.Errorf("%v", m.Vocabulary().Encode("a\n"))
+	if m := open(t, path, Config{}); !slices.Equal(m.Vocabulary().EncodeSpecial("a\n"), []int{1, 4, 5}) {
+		t.Errorf("%v", m.Vocabulary().EncodeSpecial("a\n"))
 	}
 	own, err := data.NewVocabulary(data.Characters, []string{"ab"}, 0)
 	if err != nil {

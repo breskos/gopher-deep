@@ -11,7 +11,7 @@ import (
 )
 
 func ExampleModel_Chat() {
-	m, err := language.Open("SmolLM2-135M-Instruct-Q8_0.gguf", language.Config{})
+	m, err := language.Load("SmolLM2-135M-Instruct-Q8_0.gguf", language.Config{})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func ExampleModel_Chat() {
 }
 
 func ExampleModel_Choose() {
-	m, err := language.Open("model.gguf", language.Config{})
+	m, err := language.Load("model.gguf", language.Config{})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func ExampleModel_Choose() {
 }
 
 func ExampleModel_Adapt() {
-	m, err := language.Open("model.gguf", language.Config{})
+	m, err := language.Load("model.gguf", language.Config{})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func ExampleModel_Adapt() {
 }
 
 func ExampleNewHandler() {
-	m, err := language.Open("model.gguf", language.Config{})
+	m, err := language.Load("model.gguf", language.Config{})
 	if err != nil {
 		log.Fatal(err)
 	}

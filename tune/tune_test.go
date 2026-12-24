@@ -26,7 +26,7 @@ func TestGrid(t *testing.T) {
 			return 0, errors.New("broken")
 		}
 		return t.Get("a") * t.Get("b"), nil
-	}, Config{Higher: true, Workers: 3})
+	}, Config{Higher: true, Parallel: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,14 +40,19 @@ func TestRandomSearch(t *testing.T) {
 	run := func(_ context.Context, t *Trial) (float64, error) {
 		return math.Abs(math.Log10(t.Get("rate"))+2) + math.Abs(t.Get("x")-1) + 1e-9*t.Rand.Float64(), nil
 	}
-	one, err := Search(context.Background(), space, run, Config{Trials: 400, Seed: 7})
+	one, err := Search(context.Background(), space, run, Config{Trials: 400, Rand: rand.New(rand.NewPCG(7, 0))})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var seen int
-	four, err := Search(context.Background(), space, run, Config{Trials: 400, Seed: 7, Workers: 4, OnTrial: func(Trial) { seen++ }})
+	four, err := Search(context.Background(), space, run, Config{Trials: 400, Rand: rand.New(rand.NewPCG(7, 0)), Parallel: 4, OnTrial: func(Trial) bool { seen++; return true }})
 	if err != nil {
 		t.Fatal(err)
+	}
+	// OnTrial stops the search.
+	few, err := Search(context.Background(), space, run, Config{Trials: 400, OnTrial: func(t Trial) bool { return t.Number < 4 }})
+	if err != nil || len(few.Trials) != 5 {
+		t.Errorf("stopped: %v, %d trials", err, len(few.Trials))
 	}
 	if one.Best().Value > 0.3 || one.Best().Value != four.Best().Value || seen != 400 {
 		t.Errorf("best %v and %v after %d trials", one.Best(), four.Best(), seen)
@@ -107,7 +112,7 @@ func TestOnEpochStopsBadTrials(t *testing.T) {
 			}
 		}
 		return t.Get("loss"), nil
-	}, Config{Patient: 3})
+	}, Config{Patience: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +256,7 @@ func TestLog(t *testing.T) {
 		t.Fatalf("%+v %v", runs, err)
 	}
 	var b bytes.Buffer
-	if err := Compare(&b, runs, "loss", false); err != nil {
+	if err := WriteRuns(&b, runs, "loss", false); err != nil {
 		t.Fatal(err)
 	}
 	lines := strings.Split(b.String(), "\n")
@@ -259,7 +264,7 @@ func TestLog(t *testing.T) {
 		t.Errorf("table:\n%s", b.String())
 	}
 	b.Reset()
-	if err := Compare(&b, runs, "loss", true); err != nil || !strings.HasPrefix(strings.Split(b.String(), "\n")[1], "0.5") {
+	if err := WriteRuns(&b, runs, "loss", true); err != nil || !strings.HasPrefix(strings.Split(b.String(), "\n")[1], "0.5") {
 		t.Errorf("table:\n%s", b.String())
 	}
 	if err := Append(path, Run{Results: map[string]float64{"loss": math.NaN()}}); err == nil {

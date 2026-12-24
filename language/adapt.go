@@ -240,7 +240,7 @@ func (m *Model) answered(messages []Message, steps int) (tokens, classes []int, 
 // Text returns a data set for Adaptation.Fit that teaches a model to write like a text. steps
 // is that of AdaptConfig.
 func (m *Model) Text(text string, steps int) (data.Dataset, error) {
-	return data.NextTokens(m.words.Encode(text), steps, max(steps, 1))
+	return data.NextTokens(m.words.EncodeSpecial(text), steps, max(steps, 1))
 }
 
 func (c *conversations) Len() int { return len(c.x) }

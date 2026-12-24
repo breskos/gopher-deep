@@ -78,7 +78,7 @@ func BenchmarkGuesses(b *testing.B) {
 	n.fill()
 	v := n.settings()
 	v["llama.context_length"] = int64(4096)
-	m, err := Open(n.writeGGUF(b, gguf.Q4_0, v), Config{})
+	m, err := Load(n.writeGGUF(b, gguf.Q4_0, v), Config{})
 	if err != nil {
 		b.Fatal(err)
 	}

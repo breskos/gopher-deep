@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"slices"
 
 	"github.com/breskos/gopher-deep/data"
@@ -156,7 +155,14 @@ func draw(net *nn.Network, s scale, shape []int, codes *tensor.Tensor) (*tensor.
 	return out.Reshape(with(codes.Dim(0), shape)...)
 }
 
-func drawRandom(net *nn.Network, s scale, shape []int, code, count int, rng *rand.Rand) (*tensor.Tensor, error) {
+func drawRandom(ctx context.Context, net *nn.Network, s scale, shape []int, code int, cfg SampleConfig) (*tensor.Tensor, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if cfg.Classes != nil || cfg.Known != nil || cfg.Keep != nil {
+		return nil, errors.New("generate: only Diffusion knows Classes, Known and Keep")
+	}
+	count := cmp.Or(cfg.Count, 1)
 	if count < 1 {
 		return nil, errors.New("generate: the number of samples must be positive")
 	}
@@ -164,14 +170,14 @@ func drawRandom(net *nn.Network, s scale, shape []int, code, count int, rng *ran
 	if err != nil {
 		return nil, err
 	}
-	normal(codes.Data(), fixed(rng))
+	normal(codes.Data(), fixed(cfg.Rand))
 	return draw(net, s, shape, codes)
 }
 
-// Sample generates count samples from random codes. The same seed gives the same
-// samples; a nil rng uses a random one.
-func (v *VAE) Sample(count int, rng *rand.Rand) (*tensor.Tensor, error) {
-	return drawRandom(v.decoder, v.scale, v.shape, v.code, count, rng)
+// Sample generates samples [Count, ...] from random codes. It uses Count and Rand of cfg: the
+// same seed gives the same samples.
+func (v *VAE) Sample(ctx context.Context, cfg SampleConfig) (*tensor.Tensor, error) {
+	return drawRandom(ctx, v.decoder, v.scale, v.shape, v.code, cfg)
 }
 
 // Save writes the autoencoder to one file, a model of package persist.

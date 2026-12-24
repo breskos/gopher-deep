@@ -2,6 +2,7 @@ package models
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -119,10 +120,27 @@ func Translator(entries, source, target int, cfg TransformerConfig) []nn.Layer {
 	return append(layers, nn.Steps(source, source+target), nn.LayerNorm(), nn.Dense(entries))
 }
 
-// Translate runs a network made of the layers of Translator for one source and
-// returns the most likely target without start and end. start and end are the
-// tokens used in data.Pairs.
-func Translate(net *nn.Network, source []int, start, end int) ([]int, error) {
+// TranslateConfig controls Translate.
+type TranslateConfig struct {
+	// Start and End are the tokens that begin and end a target, as in data.Pairs.
+	Start, End int
+	// Beams is the number of likely beginnings that are followed at the same time. 0 or 1
+	// follows only the best one. 3 to 8 are common for a wider search: the result is often
+	// a little better, and the time grows with the number.
+	Beams int
+}
+
+// Translate runs a network made of the layers of Translator for one source and returns the
+// most likely target without start and end. With several Beams, it returns the target with
+// the highest probability per token.
+func Translate(ctx context.Context, net *nn.Network, source []int, cfg TranslateConfig) ([]int, error) {
+	if cfg.Beams < 0 {
+		return nil, fmt.Errorf("models: Translate needs Beams of at least 0, got %d", cfg.Beams)
+	}
+	if cfg.Beams > 1 {
+		return translateBeam(ctx, net, source, cfg.Start, cfg.End, cfg.Beams)
+	}
+	start, end := cfg.Start, cfg.End
 	from, target, entries, x, err := translation(net, source, start)
 	if err != nil {
 		return nil, err
@@ -130,6 +148,9 @@ func Translate(net *nn.Network, source []int, start, end int) ([]int, error) {
 	p := net.NewPredictor()
 	var tokens []int
 	for i := range target {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		y, err := p.Predict(x)
 		if err != nil {
 			return nil, err
@@ -168,14 +189,8 @@ func translation(net *nn.Network, source []int, start int) (from, target, entrie
 	return from, target, entries, x, nil
 }
 
-// TranslateBeam is Translate with a wider search: it follows the beams most
-// likely beginnings at the same time instead of only the best one and returns
-// the target with the highest probability per token. 3 to 8 beams are common;
-// the result is often a little better, and the time grows with the number.
-func TranslateBeam(net *nn.Network, source []int, start, end, beams int) ([]int, error) {
-	if beams < 1 {
-		return nil, fmt.Errorf("models: TranslateBeam needs at least one beam, got %d", beams)
-	}
+// translateBeam follows the beams most likely beginnings at the same time.
+func translateBeam(ctx context.Context, net *nn.Network, source []int, start, end, beams int) ([]int, error) {
 	from, target, entries, x, err := translation(net, source, start)
 	if err != nil {
 		return nil, err
@@ -190,6 +205,9 @@ func TranslateBeam(net *nn.Network, source []int, start, end, beams int) ([]int,
 	logs := make([]float32, entries)
 	t := grad.NewTape(grad.NoGrad(), grad.Workers(runtime.GOMAXPROCS(0)))
 	for step := range target {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		batch, err := tensor.New(len(open), x.Len())
 		if err != nil {
 			return nil, err
@@ -285,7 +303,8 @@ type GenerateConfig struct {
 // The network remembers the earlier tokens, see nn.Stepper, so a new one costs
 // little. When it has read as many tokens as its input has steps, it forgets the
 // oldest quarter.
-func Generate(net *nn.Network, prompt []int, cfg GenerateConfig) ([]int, error) {
+// It stops with the error of ctx when ctx ends.
+func Generate(ctx context.Context, net *nn.Network, prompt []int, cfg GenerateConfig) ([]int, error) {
 	if net == nil {
 		return nil, errors.New("models: Generate needs a network, not nil")
 	}
@@ -318,6 +337,9 @@ func Generate(net *nn.Network, prompt []int, cfg GenerateConfig) ([]int, error) 
 	text := slices.Clone(prompt)
 	c := choice.Chooser{Temperature: cfg.Temperature, TopK: cfg.TopK, TopP: cfg.TopP, Never: cfg.Never, Rand: cfg.Rand}
 	for range cfg.Tokens {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		scores, err := next(text)
 		if err != nil {
 			return nil, err

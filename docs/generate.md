@@ -57,7 +57,7 @@ A variational autoencoder squeezes every sample into a few values. The codes hav
 
 ```go
 v, history, err := generate.TrainVAE(ctx, train, val, generate.Config{Code: 16})
-images, err := v.Sample(10, rng)
+images, err := v.Sample(ctx, generate.SampleConfig{Count: 10, Rand: rng})
 codes, err := v.Encode(images) // [10, 16]
 images, err = v.Decode(codes)
 ```
@@ -70,7 +70,7 @@ One network draws, the other one tries to tell the results from real samples. Bo
 
 ```go
 g, err := generate.TrainGAN(ctx, train, generate.Config{Fit: nn.FitConfig{Epochs: 30, OnStep: watch}})
-images, err := g.Sample(10, rng)
+images, err := g.Sample(ctx, generate.SampleConfig{Count: 10, Rand: rng})
 ```
 
 No loss tells how good the results are. Draw some with the same seed from time to time. If they all look alike, use a smaller learning rate or diffusion.

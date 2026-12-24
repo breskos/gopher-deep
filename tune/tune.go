@@ -85,17 +85,19 @@ type Config struct {
 	// Higher tells that larger results are better. The default is that smaller
 	// ones are, as for a loss.
 	Higher bool
-	// Workers is the number of trials at the same time. Default 1. The results do
-	// not depend on it, unless trials are stopped early with Trial.OnEpoch.
-	Workers int
-	// Seed makes the search repeatable.
-	Seed uint64
-	// Patient is the number of epochs before Trial.OnEpoch may stop a trial.
-	// Default 3.
-	Patient int
+	// Parallel is the number of trials at the same time. Default 1, because a training
+	// already uses all cores. The results do not depend on it, unless trials are stopped
+	// early with Trial.OnEpoch.
+	Parallel int
+	// Rand chooses the combinations and the sources of the trials. The same seed repeats a
+	// search. Nil uses a randomly seeded source.
+	Rand *rand.Rand
+	// Patience is the number of epochs before Trial.OnEpoch may stop a trial. Default 3.
+	Patience int
 	// OnTrial is called after every trial, for example to write it to a file with Append. It
-	// is never called twice at the same time.
-	OnTrial func(Trial)
+	// is never called twice at the same time. Returning false starts no further trials;
+	// those that run finish.
+	OnTrial func(Trial) bool
 }
 
 // Trial is one combination of settings.
@@ -192,19 +194,24 @@ func Search(ctx context.Context, space Space, run func(ctx context.Context, t *T
 			return nil, fmt.Errorf("tune: %s: %w", name, err)
 		}
 	}
-	combinations, err := space.combinations(cfg)
+	seed := rand.Uint64()
+	if cfg.Rand != nil {
+		seed = cfg.Rand.Uint64()
+	}
+	combinations, err := space.combinations(cfg, seed)
 	if err != nil {
 		return nil, err
 	}
-	if cfg.Patient <= 0 {
-		cfg.Patient = 3
+	if cfg.Patience <= 0 {
+		cfg.Patience = 3
 	}
-	s := &search{patient: cfg.Patient}
+	s := &search{patient: cfg.Patience}
 	trials := make([]Trial, len(combinations))
 	var next int
+	stop := false     // by OnTrial
 	var mu sync.Mutex // for next and OnTrial
 	var wg sync.WaitGroup
-	for range min(max(cfg.Workers, 1), len(trials)) {
+	for range min(max(cfg.Parallel, 1), len(trials)) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -212,12 +219,15 @@ func Search(ctx context.Context, space Space, run func(ctx context.Context, t *T
 				mu.Lock()
 				i := next
 				next++
+				if stop {
+					i = len(trials)
+				}
 				mu.Unlock()
 				if i >= len(trials) || ctx.Err() != nil {
 					return
 				}
 				t := &trials[i]
-				*t = Trial{Number: i, Settings: combinations[i], Rand: rand.New(rand.NewPCG(cfg.Seed, uint64(i)+1)), search: s}
+				*t = Trial{Number: i, Settings: combinations[i], Rand: rand.New(rand.NewPCG(seed, uint64(i)+1)), search: s}
 				start := time.Now()
 				t.Value, t.Err = run(ctx, t)
 				if t.Err == nil && math.IsNaN(t.Value) {
@@ -226,7 +236,9 @@ func Search(ctx context.Context, space Space, run func(ctx context.Context, t *T
 				t.Duration = time.Since(start)
 				if cfg.OnTrial != nil {
 					mu.Lock()
-					cfg.OnTrial(*t)
+					if !cfg.OnTrial(*t) {
+						stop = true
+					}
 					mu.Unlock()
 				}
 			}
@@ -260,10 +272,10 @@ func Search(ctx context.Context, space Space, run func(ctx context.Context, t *T
 // maxCombinations limits a complete search.
 const maxCombinations = 100000
 
-func (s Space) combinations(cfg Config) ([]map[string]float64, error) {
+func (s Space) combinations(cfg Config, seed uint64) ([]map[string]float64, error) {
 	names := s.names()
 	if cfg.Trials > 0 {
-		rng := rand.New(rand.NewPCG(cfg.Seed, 0))
+		rng := rand.New(rand.NewPCG(seed, 0))
 		out := make([]map[string]float64, cfg.Trials)
 		for i := range out {
 			out[i] = map[string]float64{}

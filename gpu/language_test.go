@@ -93,11 +93,11 @@ func writeModel(t testing.TB, width, hidden, heads, keyHeads, blocks int) string
 // A model on the card writes what it writes on the processor.
 func TestLanguage(t *testing.T) {
 	path := writeModel(t, 256, 704, 8, 2, 3)
-	cpu, err := language.Open(path, language.Config{})
+	cpu, err := language.Load(path, language.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	gpu, err := language.Open(path, language.Config{Device: card(t)})
+	gpu, err := language.Load(path, language.Config{Device: card(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func BenchmarkLanguage(b *testing.B) {
 			if where == "card" {
 				cfg.Device = card(b)
 			}
-			m, err := language.Open(path, cfg)
+			m, err := language.Load(path, cfg)
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -153,31 +153,32 @@ func BenchmarkLanguage(b *testing.B) {
 	}
 }
 
-// BenchmarkPacked runs one product with packed weights of 4 bits, 5632×2048, for one row.
+// BenchmarkPacked runs products with packed weights of 4 bits for one row, in the shapes of a
+// model with 2048 values per token, many in one batch.
 func BenchmarkPacked(b *testing.B) {
 	c := card(b)
-	const in, out = 2048, 5632
-	w := kernels.NewBlocks(out, in, 4, 4)
-	row := make([]float32, in)
-	for o := range out {
-		for i := range row {
-			row[i] = float32(rand.NormFloat64())
+	for _, shape := range [][2]int{{2048, 5632}, {5632, 2048}, {2048, 2048}, {2048, 256}} {
+		in, out := shape[0], shape[1]
+		w := kernels.NewBlocks(out, in, 4, 4)
+		row := make([]float32, in)
+		for o := range out {
+			for i := range row {
+				row[i] = float32(rand.NormFloat64())
+			}
+			w.SetRow(o, row)
 		}
-		w.SetRow(o, row)
-	}
-	words := w.Words()
-	m := make([]device.Memory, 4)
-	for i, n := range []int{out, in, len(words)} {
-		m[i], _ = c.Alloc(n)
-	}
-	if err := c.Write(m[2], words); err != nil {
-		b.Fatal(err)
-	}
-	y := make([]float32, out)
-	for _, runs := range []int{1, 64} {
-		b.Run(fmt.Sprint(runs), func(b *testing.B) {
+		words := w.Words()
+		m := make([]device.Memory, 4)
+		for i, n := range []int{out, in, len(words)} {
+			m[i], _ = c.Alloc(n)
+		}
+		if err := c.Write(m[2], words); err != nil {
+			b.Fatal(err)
+		}
+		y := make([]float32, out)
+		b.Run(fmt.Sprintf("%dx%d", in, out), func(b *testing.B) {
 			for range b.N {
-				for range runs {
+				for range 64 {
 					if err := c.Run(device.Call{Kernel: device.LinearBlocks, Memory: m, Ints: []int{1, in, out, 4}, Floats: []float32{w.Unit()}}); err != nil {
 						b.Fatal(err)
 					}
@@ -186,7 +187,7 @@ func BenchmarkPacked(b *testing.B) {
 					b.Fatal(err)
 				}
 			}
-			b.ReportMetric(float64(runs)*float64(len(words)*4)*float64(b.N)/b.Elapsed().Seconds()/1e9, "GB/s")
+			b.ReportMetric(64*float64(len(words)*4)*float64(b.N)/b.Elapsed().Seconds()/1e9, "GB/s")
 		})
 	}
 }
@@ -199,7 +200,7 @@ func TestLanguageLimits(t *testing.T) {
 		m[i], _ = c.Alloc(16)
 	}
 	for _, call := range []device.Call{
-		{Kernel: device.LinearBlocks, Memory: m[:4], Ints: []int{maxGroups + 1, 32, 16, 4}, Floats: []float32{1}},
+		{Kernel: device.LinearBlocks, Memory: m[:4], Ints: []int{4*maxGroups + 1, 32, 16, 4}, Floats: []float32{1}},
 		{Kernel: device.RMSNorm, Memory: m[:3], Ints: []int{maxGroups + 1, 16}, Floats: []float32{1}},
 		{Kernel: device.Attend, Memory: m, Ints: []int{maxGroups + 1, 1, 1, 16, 0, 1, 0}, Floats: []float32{1}},
 	} {
@@ -213,7 +214,7 @@ func TestLanguageLimits(t *testing.T) {
 // give alone.
 func TestLanguageTogether(t *testing.T) {
 	path := writeModel(t, 256, 704, 8, 2, 3)
-	m, err := language.Open(path, language.Config{Device: card(t)})
+	m, err := language.Load(path, language.Config{Device: card(t)})
 	if err != nil {
 		t.Fatal(err)
 	}

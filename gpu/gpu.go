@@ -37,8 +37,10 @@ var (
 )
 
 const (
-	// slots is the number of kernels that are sent to the card together.
+	// slots is the largest number of kernels that are sent to the card together.
 	slots = 256
+	// early is the number of kernels sent first after a read.
+	early = 32
 	// slotSize is the space for the settings of a kernel. Cards want offsets that
 	// are a multiple of 256.
 	slotSize = 256
@@ -59,6 +61,9 @@ type Card struct {
 	largest  uint64 // bytes of one buffer
 	closed   bool
 	least    int64 // the result of Worth
+	// ahead is the number of kernels after which they are sent. It starts small after every
+	// read, so that the card begins early while more kernels follow, and doubles up to slots.
+	ahead int
 
 	shaders map[string]*shader
 	layouts map[string]layout
@@ -123,7 +128,7 @@ func Open() (*Card, error) {
 }
 
 func open(options *wgpu.RequestAdapterOptions) (*Card, error) {
-	c := &Card{shaders: map[string]*shader{}, layouts: map[string]layout{}, free: map[int][]*wgpu.Buffer{}, spare: map[int][]*memory{}, dropped: &dropped{}, batch: 1, least: worth}
+	c := &Card{shaders: map[string]*shader{}, layouts: map[string]layout{}, free: map[int][]*wgpu.Buffer{}, spare: map[int][]*memory{}, dropped: &dropped{}, batch: 1, least: worth, ahead: early}
 	var err error
 	if c.instance, err = wgpu.CreateInstance(nil); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrNoCard, err)
@@ -330,6 +335,7 @@ func (c *Card) read(x [][]float32, from []device.Memory, size uint64) error {
 	if err := c.send(); err != nil {
 		return err
 	}
+	c.ahead = early
 	if err := c.staging.Map(context.Background(), wgpu.MapModeRead, 0, size); err != nil {
 		return fmt.Errorf("gpu: reading results: %w", err)
 	}
@@ -455,10 +461,11 @@ func (c *Card) shader(name, access string, code func() string) (*shader, error) 
 
 // start adds a run of a shader to those that wait.
 func (c *Card) start(s *shader, memories []*memory, ints []int, floats []float32, x, y, z int) error {
-	if len(c.groups) == slots {
+	if len(c.groups) == c.ahead {
 		if err := c.send(); err != nil {
 			return err
 		}
+		c.ahead = min(2*c.ahead, slots)
 	}
 	if err := c.begin(); err != nil {
 		return err

@@ -39,7 +39,7 @@ func main() {
 			}
 			cfg.Device = card
 		}
-		m, err := language.Open(path, cfg)
+		m, err := language.Load(path, cfg)
 		if err != nil {
 			log.Fatal(err)
 		}

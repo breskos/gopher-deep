@@ -193,13 +193,13 @@ func TestRing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	check("vae", must(v.Sample(500, seeded(4))), 0.65)
+	check("vae", must(v.Sample(context.Background(), SampleConfig{Count: 500, Rand: seeded(4)})), 0.65)
 
 	g, err := TrainGAN(ctx, train, Config{Width: 64, Code: 4, Rand: seeded(3), Fit: nn.FitConfig{Epochs: 40}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	check("gan", must(g.Sample(500, seeded(4))), 0.5)
+	check("gan", must(g.Sample(context.Background(), SampleConfig{Count: 500, Rand: seeded(4)})), 0.5)
 }
 
 func TestVAEImages(t *testing.T) {
@@ -224,7 +224,7 @@ func TestVAEImages(t *testing.T) {
 		t.Fatal(err)
 	}
 	again := must(LoadVAE(path))
-	if x, y := must(v.Sample(3, seeded(1))), must(again.Sample(3, seeded(1))); !slices.Equal(x.Data(), y.Data()) {
+	if x, y := must(v.Sample(context.Background(), SampleConfig{Count: 3, Rand: seeded(1)})), must(again.Sample(context.Background(), SampleConfig{Count: 3, Rand: seeded(1)})); !slices.Equal(x.Data(), y.Data()) {
 		t.Error("a saved autoencoder draws something else")
 	}
 	if _, err := v.Encode(must(tensor.New(4))); err == nil {
@@ -236,8 +236,16 @@ func TestVAEImages(t *testing.T) {
 	if _, err := v.Decode(must(tensor.New(2, 5))); err == nil {
 		t.Error("Decode takes other codes")
 	}
-	if _, err := v.Sample(0, nil); err == nil {
-		t.Error("Sample draws nothing")
+	if _, err := v.Sample(context.Background(), SampleConfig{Count: -1}); err == nil {
+		t.Error("Sample draws a negative number")
+	}
+	if _, err := v.Sample(context.Background(), SampleConfig{Classes: []int{1}}); err == nil {
+		t.Error("an autoencoder takes classes")
+	}
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := v.Sample(ended, SampleConfig{}); !errors.Is(err, context.Canceled) {
+		t.Errorf("after the end: %v", err)
 	}
 }
 
@@ -263,7 +271,7 @@ func TestSmallRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	again := must(LoadGAN(path))
-	if x, y := must(g.Sample(2, seeded(1))), must(again.Sample(2, seeded(1))); !slices.Equal(x.Data(), y.Data()) || !slices.Equal(again.Shape(), []int{1, 8, 8}) {
+	if x, y := must(g.Sample(context.Background(), SampleConfig{Count: 2, Rand: seeded(1)})), must(again.Sample(context.Background(), SampleConfig{Count: 2, Rand: seeded(1)})); !slices.Equal(x.Data(), y.Data()) || !slices.Equal(again.Shape(), []int{1, 8, 8}) {
 		t.Error("a saved generator draws something else")
 	}
 }
@@ -318,7 +326,7 @@ func TestLateErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := v.Sample(math.MaxInt/2, nil); err == nil {
+	if _, err := v.Sample(context.Background(), SampleConfig{Count: math.MaxInt / 2}); err == nil {
 		t.Error("the autoencoder draws too many")
 	}
 	v.shape = []int{8, 8}

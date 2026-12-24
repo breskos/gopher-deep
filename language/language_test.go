@@ -89,7 +89,7 @@ func TestPerplexity(t *testing.T) {
 	n := newTiny("llama")
 	m := open(t, n.writeGGUF(t, gguf.F32, n.settings()), Config{Context: 40})
 	text := strings.Repeat("a line, then the next one! ", 6)
-	tokens := m.Vocabulary().Encode(text)
+	tokens := m.Vocabulary().EncodeSpecial(text)
 	// The same with the slow network: windows of 40 tokens that overlap by half.
 	var sum, count float64
 	for from := 0; ; from += 20 {
@@ -142,7 +142,7 @@ func TestOpenMistakes(t *testing.T) {
 	} {
 		v := n.settings()
 		c.change(v)
-		if _, err := Open(n.writeGGUF(t, gguf.F32, v), c.cfg); err == nil || !strings.Contains(err.Error(), c.want) {
+		if _, err := Load(n.writeGGUF(t, gguf.F32, v), c.cfg); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -155,7 +155,7 @@ func TestOpenMistakes(t *testing.T) {
 	} {
 		n := newTiny("llama")
 		change(n)
-		if _, err := Open(n.writeGGUF(t, gguf.F32, n.settings()), Config{}); !errors.Is(err, ErrModel) {
+		if _, err := Load(n.writeGGUF(t, gguf.F32, n.settings()), Config{}); !errors.Is(err, ErrModel) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -176,7 +176,7 @@ func TestOpenMistakes(t *testing.T) {
 		n := newTiny("qwen3moe")
 		v := n.settings()
 		c.change(n, v)
-		if _, err := Open(n.writeGGUF(t, gguf.F32, v), Config{}); !errors.Is(err, ErrModel) || !strings.Contains(err.Error(), c.want) {
+		if _, err := Load(n.writeGGUF(t, gguf.F32, v), Config{}); !errors.Is(err, ErrModel) || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -184,17 +184,17 @@ func TestOpenMistakes(t *testing.T) {
 		"some blocks": func(c map[string]any) { c["mlp_only_layers"] = []int{1} },
 		"every other": func(c map[string]any) { c["decoder_sparse_step"] = 2 },
 	} {
-		if _, err := Open(newTiny("qwen3moe").writeFolder(t, false, change), Config{}); !errors.Is(err, ErrModel) || !strings.Contains(err.Error(), "some blocks") {
+		if _, err := Load(newTiny("qwen3moe").writeFolder(t, false, change), Config{}); !errors.Is(err, ErrModel) || !strings.Contains(err.Error(), "some blocks") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	n = newTiny("qwen3")
 	delete(n.x, "blk.1.attn_k_norm.weight")
-	if _, err := Open(n.writeGGUF(t, gguf.F32, n.settings()), Config{}); !errors.Is(err, ErrModel) {
+	if _, err := Load(n.writeGGUF(t, gguf.F32, n.settings()), Config{}); !errors.Is(err, ErrModel) {
 		t.Error(err)
 	}
 	for _, path := range []string{"missing.gguf", "missing"} {
-		if _, err := Open(path, Config{}); err == nil {
+		if _, err := Load(path, Config{}); err == nil {
 			t.Errorf("%s: no error", path)
 		}
 	}
@@ -264,14 +264,14 @@ func TestPhi3(t *testing.T) {
 	}
 	long := newTiny("phi3")
 	long.x["rope_factors_long.weight"], long.shapes["rope_factors_long.weight"] = slices.Repeat([]float32{1}, 8), []int{8}
-	if _, err := Open(long.writeGGUF(t, gguf.F32, long.settings()), Config{}); !errors.Is(err, ErrModel) || !strings.Contains(err.Error(), "longrope") {
+	if _, err := Load(long.writeGGUF(t, gguf.F32, long.settings()), Config{}); !errors.Is(err, ErrModel) || !strings.Contains(err.Error(), "longrope") {
 		t.Error(err)
 	}
 	// An ffn_up with an odd number of rows cannot be split.
 	odd := newTiny("phi3")
 	odd.x["blk.1.ffn_gate.weight"] = odd.x["blk.1.ffn_gate.weight"][:95*64]
 	odd.shapes["blk.1.ffn_gate.weight"] = []int{95, 64}
-	if _, err := Open(odd.writeGGUF(t, gguf.F32, odd.settings()), Config{}); !errors.Is(err, ErrModel) {
+	if _, err := Load(odd.writeGGUF(t, gguf.F32, odd.settings()), Config{}); !errors.Is(err, ErrModel) {
 		t.Error(err)
 	}
 	f := fused{newTiny("phi3").source(t)}
@@ -316,7 +316,7 @@ func TestGemma(t *testing.T) {
 		t.Errorf("scale %v", m.scale)
 	}
 	for _, key := range []string{"attn_logit_softcapping", "final_logit_softcapping"} {
-		_, err := Open(n.writeFolder(t, false, func(c map[string]any) { c[key] = 30.0 }), Config{})
+		_, err := Load(n.writeFolder(t, false, func(c map[string]any) { c[key] = 30.0 }), Config{})
 		if !errors.Is(err, ErrModel) || !strings.Contains(err.Error(), "Gemma 2") {
 			t.Errorf("%s: %v", key, err)
 		}

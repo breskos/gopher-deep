@@ -31,8 +31,9 @@ import (
 	"github.com/breskos/gopher-deep/tensor"
 )
 
-// ErrShape is returned when images, boxes and outputs do not fit together.
-var ErrShape = errors.New("objects: wrong shape")
+// ErrShape is returned when images, boxes and outputs do not fit together. It matches
+// tensor.ErrShape with errors.Is.
+var ErrShape error = shapeError("objects: wrong shape")
 
 // Stride is the size of the squares of an image in pixels. If the centers of two
 // things lie in the same square, only one of them can be found.
@@ -202,13 +203,13 @@ func Find(net *nn.Network, image *tensor.Tensor, score float64) ([]Object, error
 	if err != nil {
 		return nil, err
 	}
-	return Read(out, net.Output(), score)
+	return Decode(out, net.Output(), score)
 }
 
-// Read turns the raw output of a network for one image into the things it has
+// Decode turns the raw output of a network for one image into the things it has
 // found, as Find does. It is meant for predictions from elsewhere, such as an
 // nn.Predictor or a server. shape is [height, width, classes+4].
-func Read(out []float32, shape []int, score float64) ([]Object, error) {
+func Decode(out []float32, shape []int, score float64) ([]Object, error) {
 	if size, err := tensor.Size(shape); err != nil || len(shape) != 3 || shape[2] < 5 || len(out) != size {
 		return nil, fmt.Errorf("%w: %d values for %v, need [height, width, classes+4]", ErrShape, len(out), shape)
 	}
@@ -282,3 +283,10 @@ func Draw(img image.Image, found []Object) image.Image {
 }
 
 var frames = []color.RGBA{{230, 25, 75, 255}, {0, 130, 200, 255}, {245, 130, 48, 255}, {60, 180, 75, 255}, {145, 30, 180, 255}, {240, 50, 230, 255}, {128, 128, 0, 255}, {70, 240, 240, 255}}
+
+// shapeError is a shape error that matches tensor.ErrShape with errors.Is.
+type shapeError string
+
+func (e shapeError) Error() string { return string(e) }
+
+func (shapeError) Is(target error) bool { return target == tensor.ErrShape }

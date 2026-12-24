@@ -22,7 +22,7 @@ Requests that arrive at the same time are computed together. If too many wait, t
 | `BatchSize` | 32 | Most samples computed together |
 | `Wait` | 0 | How long the first request waits for others |
 | `Queue` | 1024 | Most requests that wait; further ones get 503 |
-| `Workers` | 1 | Goroutines for one batch |
+| `Workers` | GOMAXPROCS | Goroutines that compute a batch |
 | `MaxBody` | by input size | Largest request in bytes |
 | `Drift` | none | Watches the inputs, see below |
 | `Limits`, `Feedback`, `Version`, `Logger` | none | See [safe operation](operation.md) |
@@ -51,8 +51,8 @@ Below 0.1 is normal, above 0.25 is a clear change. `/metrics` contains the large
 ## Where does the time go?
 
 ```go
-costs, err := diagnose.Profile(net, 20)
-err = costs.Write(os.Stdout)
+costs, err := diagnose.Profile(ctx, net, 20)
+err = costs.WriteSummary(os.Stdout)
 ```
 
 ```

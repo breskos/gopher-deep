@@ -261,7 +261,7 @@ func (s *Session) Chat(ctx context.Context, messages []Message, o Options) (Answ
 
 // Generate continues a text.
 func (s *Session) Generate(ctx context.Context, prompt string, o Options) (Answer, error) {
-	return s.write(ctx, s.m.words.Encode(prompt), o, false)
+	return s.write(ctx, s.m.words.EncodeSpecial(prompt), o, false)
 }
 
 // write continues tokens. trim leaves out white space at the start.

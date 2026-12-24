@@ -1,6 +1,7 @@
 package diagnose
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -33,8 +34,9 @@ type Costs struct {
 }
 
 // Profile measures which layers of a network take the time. It predicts one
-// sample several times, usually 20, on one goroutine, after one run to warm up.
-func Profile(n *nn.Network, runs int) (*Costs, error) {
+// sample several times, usually 20, on one goroutine, after one run to warm up. It stops with
+// the error of ctx when ctx ends.
+func Profile(ctx context.Context, n *nn.Network, runs int) (*Costs, error) {
 	if n == nil || runs < 1 {
 		return nil, errors.New("diagnose: Profile needs a network and at least one run")
 	}
@@ -47,6 +49,9 @@ func Profile(n *nn.Network, runs int) (*Costs, error) {
 	times := make([][]time.Duration, len(layers))
 	t := grad.NewTape(grad.NoGrad())
 	for run := range runs + 1 {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		t.Reset()
 		var work int64
 		start := time.Now()
@@ -71,8 +76,8 @@ func Profile(n *nn.Network, runs int) (*Costs, error) {
 	return c, nil
 }
 
-// Write writes a table with the costs of every layer.
-func (c *Costs) Write(w io.Writer) error {
+// WriteSummary writes a table with the costs of every layer.
+func (c *Costs) WriteSummary(w io.Writer) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0) // Flush returns the errors
 	_, _ = fmt.Fprint(tw, "layer\toutput\ttime\tshare\tmultiply-adds\tmemory\tparameters\n")
 	for _, l := range c.Layers {

@@ -159,21 +159,21 @@ func TestUncertainty(t *testing.T) {
 	}
 	near, _ := tensor.FromSlice([]float32{0.01, 0.01}, 2)
 	far, _ := tensor.FromSlice([]float32{3, -2}, 2)
-	mean, small, err := Uncertainty(net, near, 50, rng)
+	mean, small, err := Uncertainty(context.Background(), net, near, 50, rng)
 	if err != nil || math.Abs(mean[0]+mean[1]-1) > 1e-5 {
 		t.Fatalf("mean %v: %v", mean, err)
 	}
-	if _, large, err := Uncertainty(net, far, 50, rng); err != nil || !(large[0] > 3*small[0]) {
+	if _, large, err := Uncertainty(context.Background(), net, far, 50, rng); err != nil || !(large[0] > 3*small[0]) {
 		t.Errorf("deviation %v and %v: %v", large, small, err)
 	}
 	plain, _ := nn.New(nn.Config{Input: []int{2}, Layers: []nn.Layer{nn.Dense(2)}})
-	if _, _, err := Uncertainty(plain, near, 5, nil); err == nil {
+	if _, _, err := Uncertainty(context.Background(), plain, near, 5, nil); err == nil {
 		t.Error("no error without Dropout")
 	}
-	if _, _, err := Uncertainty(net, near, 1, nil); err == nil {
+	if _, _, err := Uncertainty(context.Background(), net, near, 1, nil); err == nil {
 		t.Error("no error for one run")
 	}
-	if _, _, err := Uncertainty(net, nil, 5, nil); err == nil {
+	if _, _, err := Uncertainty(context.Background(), net, nil, 5, nil); err == nil {
 		t.Error("no error without a sample")
 	}
 }

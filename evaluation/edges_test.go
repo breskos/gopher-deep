@@ -114,7 +114,7 @@ func TestDataErrors(t *testing.T) {
 	if v, err := Temperature(ctx, n, set); err == nil {
 		t.Errorf("temperature %v for a broken network", v)
 	}
-	if _, _, err := Uncertainty(n, matrix(t, 2, 1, 2), 5, nil); err == nil {
+	if _, _, err := Uncertainty(context.Background(), n, matrix(t, 2, 1, 2), 5, nil); err == nil {
 		t.Error("a sample of the wrong shape was accepted")
 	}
 }

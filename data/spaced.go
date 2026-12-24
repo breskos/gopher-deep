@@ -234,12 +234,23 @@ func mergesFrom(tokens []string, scores []float32, vocab map[string]int) [][2]st
 	return out
 }
 
-// EncodeText is Encode for texts of others, such as the users of a program: whatever looks
-// like a special token is ordinary text, and none are added. Only that keeps people from
-// changing the structure of a conversation.
+// Encode turns a text into token numbers, with the tokens that the tokenizer puts around
+// every text, such as [CLS] and [SEP] of BERT. Whatever looks like a special token inside the
+// text is ordinary text, so it is safe for texts of others, such as the users of a program:
+// they cannot change the structure of a conversation. EncodeSpecial reads special tokens.
+func (v *Vocabulary) Encode(text string) []int {
+	if v.pretrained == nil {
+		return v.EncodeSpecial(text)
+	}
+	p := v.pretrained
+	return append(append(slices.Clone(p.before), v.EncodeText(text)...), p.after...)
+}
+
+// EncodeText is Encode for a part of a larger text, such as one message of a conversation:
+// whatever looks like a special token is ordinary text, and no tokens are put around it.
 func (v *Vocabulary) EncodeText(text string) []int {
 	if v.pretrained == nil {
-		return v.Encode(text)
+		return v.EncodeSpecial(text)
 	}
 	return v.pretrained.encodeWith(text, slices.DeleteFunc(slices.Clone(v.pretrained.added), func(a addedToken) bool { return a.Special }))
 }

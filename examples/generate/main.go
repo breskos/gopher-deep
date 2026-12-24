@@ -75,7 +75,7 @@ func run(way string, epochs, width int, out string) error {
 		}
 		fmt.Printf("trained in %v\n", time.Since(start).Round(time.Second))
 		start = time.Now()
-		if drawn, err = v.Sample(count, rng); err != nil {
+		if drawn, err = v.Sample(ctx, generate.SampleConfig{Count: count, Rand: rng}); err != nil {
 			return err
 		}
 	case "gan":
@@ -88,7 +88,7 @@ func run(way string, epochs, width int, out string) error {
 		}
 		fmt.Printf("trained in %v\n", time.Since(start).Round(time.Second))
 		start = time.Now()
-		if drawn, err = g.Sample(count, rng); err != nil {
+		if drawn, err = g.Sample(ctx, generate.SampleConfig{Count: count, Rand: rng}); err != nil {
 			return err
 		}
 	default:

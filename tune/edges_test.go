@@ -111,7 +111,7 @@ func TestLogErrors(t *testing.T) {
 	// Equal runs stay in their order.
 	var b bytes.Buffer
 	runs := []Run{{Name: "one", Results: map[string]float64{"loss": 1}}, {Name: "two", Results: map[string]float64{"loss": 1}}}
-	if err := Compare(&b, runs, "loss", false); err != nil || strings.Index(b.String(), "one") > strings.Index(b.String(), "two") {
+	if err := WriteRuns(&b, runs, "loss", false); err != nil || strings.Index(b.String(), "one") > strings.Index(b.String(), "two") {
 		t.Errorf("%v\n%s", err, b.String())
 	}
 }

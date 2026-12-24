@@ -138,7 +138,7 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 | --- | --- | --- | --- |
 | Classify texts with a pretrained encoder | `hub.Texts` | [Fine-tuning](docs/finetuning.md#classify-texts-with-a-pretrained-encoder) | |
 | Classify short texts from scratch | `data.Vocabulary`, `models.TextCNN` | [Sequences](docs/sequences.md#text) | [sentiment](examples/sentiment) |
-| Ask a language model, sort texts without training | `language.Open` | [Language models](docs/language.md) | [language](examples/language) |
+| Ask a language model, sort texts without training | `language.Load` | [Language models](docs/language.md) | [language](examples/language) |
 | Generate text | `models.LanguageModel`, `models.Generate` | [Transformers](docs/transformers.md#write-texts) | [textgen](examples/textgen) |
 | Turn a sequence into another | `models.Translator`, `models.Translate` | [Transformers](docs/transformers.md#turn-one-sequence-into-another) | |
 

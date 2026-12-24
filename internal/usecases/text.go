@@ -108,7 +108,7 @@ func fairyTales(ctx context.Context, dir string) (Result, error) {
 	if r.Score, err = accuracy(ctx, n, test); err != nil {
 		return r, err
 	}
-	written, err := models.Generate(n, v.Encode("Once upon a time "), models.GenerateConfig{Tokens: 160, Temperature: 0.5, Rand: random(5)})
+	written, err := models.Generate(context.Background(), n, v.Encode("Once upon a time "), models.GenerateConfig{Tokens: 160, Temperature: 0.5, Rand: random(5)})
 	r.Note = strings.Join(strings.Fields("Once upon a time "+v.Decode(written)), " ")
 	return r, err
 }

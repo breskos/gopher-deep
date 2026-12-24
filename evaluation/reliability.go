@@ -211,8 +211,8 @@ func (e *Classification) Suspects(n int) []Suspect {
 // sample is unlike the training data. For networks with labels, the values are
 // probabilities. The network needs Dropout layers.
 //
-// A nil rng uses a randomly seeded source.
-func Uncertainty(n *nn.Network, x *tensor.Tensor, runs int, rng *rand.Rand) (mean, deviation []float64, err error) {
+// A nil rng uses a randomly seeded source. It stops with the error of ctx when ctx ends.
+func Uncertainty(ctx context.Context, n *nn.Network, x *tensor.Tensor, runs int, rng *rand.Rand) (mean, deviation []float64, err error) {
 	if n == nil || x == nil || !slices.Equal(x.Shape(), n.Input()) {
 		return nil, nil, fmt.Errorf("evaluation: a network and a sample of its input shape are needed, got %v", x)
 	}
@@ -222,6 +222,9 @@ func Uncertainty(n *nn.Network, x *tensor.Tensor, runs int, rng *rand.Rand) (mea
 	t := grad.NewTape(grad.NoGrad(), grad.ActiveDropout(rng))
 	var squares []float64
 	for k := range runs {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
 		t.Reset()
 		y := n.Forward(t, t.Reshape(t.Const(x), append([]int{1}, x.Shape()...)...))
 		if len(n.Labels()) > 0 {

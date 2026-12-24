@@ -71,9 +71,9 @@ func Runs(path string) ([]Run, error) {
 	}
 }
 
-// Compare writes a table of runs, sorted by one of the results with the best
+// WriteRuns writes a table of runs, sorted by one of the results with the best
 // first. Runs without this result are at the end.
-func Compare(w io.Writer, runs []Run, result string, higher bool) error {
+func WriteRuns(w io.Writer, runs []Run, result string, higher bool) error {
 	runs = slices.Clone(runs)
 	value := func(r Run) float64 {
 		v, ok := r.Results[result]

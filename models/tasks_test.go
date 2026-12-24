@@ -2,6 +2,7 @@ package models
 
 import (
 	"context"
+	"errors"
 	"math"
 	"path/filepath"
 	"slices"
@@ -143,11 +144,11 @@ func TestTranslator(t *testing.T) {
 	source, target = pairs(200, 2)
 	right, beams := 0, 0
 	for i := range source {
-		got, err := Translate(n, source[i], start, end)
+		got, err := Translate(context.Background(), n, source[i], TranslateConfig{Start: start, End: end})
 		if err != nil {
 			t.Fatal(err)
 		}
-		wide, err := TranslateBeam(n, source[i], start, end, 4)
+		wide, err := Translate(context.Background(), n, source[i], TranslateConfig{Start: start, End: end, Beams: 4})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -168,37 +169,45 @@ func TestTranslator(t *testing.T) {
 }
 
 func TestTranslateErrors(t *testing.T) {
-	if _, err := Translate(nil, nil, 1, 2); err == nil {
+	if _, err := Translate(context.Background(), nil, nil, TranslateConfig{Start: 1, End: 2}); err == nil {
 		t.Error("no network: no error")
 	}
 	n, err := nn.New(nn.Config{Input: []int{4}, Layers: LanguageModel(5, TransformerConfig{Width: 8})})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Translate(n, []int{2}, 3, 4); err == nil {
+	if _, err := Translate(context.Background(), n, []int{2}, TranslateConfig{Start: 3, End: 4}); err == nil {
 		t.Error("a language model was accepted as translator")
 	}
 	n, err = nn.New(nn.Config{Input: []int{6}, Layers: Translator(5, 3, 3, TransformerConfig{Width: 8, Rotary: true})})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Translate(n, []int{9}, 3, 4); err == nil {
+	if _, err := Translate(context.Background(), n, []int{9}, TranslateConfig{Start: 3, End: 4}); err == nil {
 		t.Error("an unknown token was accepted")
 	}
-	greedy, err := Translate(n, []int{2, 2, 2, 2}, 3, 99)
+	greedy, err := Translate(context.Background(), n, []int{2, 2, 2, 2}, TranslateConfig{Start: 3, End: 99})
 	if err != nil || len(greedy) != 3 {
 		t.Errorf("%v %v", greedy, err)
 	}
-	if got, err := TranslateBeam(n, []int{2, 2, 2, 2}, 3, 99, 1); err != nil || !slices.Equal(got, greedy) {
+	if got, err := Translate(context.Background(), n, []int{2, 2, 2, 2}, TranslateConfig{Start: 3, End: 99, Beams: 1}); err != nil || !slices.Equal(got, greedy) {
 		t.Errorf("one beam finds %v instead of %v, %v", got, greedy, err)
 	}
-	if _, err := TranslateBeam(n, []int{9}, 3, 4, 2); err == nil {
+	if _, err := Translate(context.Background(), n, []int{9}, TranslateConfig{Start: 3, End: 4, Beams: 2}); err == nil {
 		t.Error("an unknown token was accepted")
 	}
-	if _, err := TranslateBeam(n, nil, 3, 4, 0); err == nil {
-		t.Error("no beams: no error")
+	if _, err := Translate(context.Background(), n, nil, TranslateConfig{Start: 3, End: 4, Beams: -1}); err == nil {
+		t.Error("negative beams: no error")
 	}
-	if _, err := TranslateBeam(nil, nil, 3, 4, 1); err == nil {
+	// An ended context stops both searches.
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, beams := range []int{0, 2} {
+		if _, err := Translate(ended, n, []int{2}, TranslateConfig{Start: 3, End: 4, Beams: beams}); !errors.Is(err, context.Canceled) {
+			t.Errorf("%d beams after the end: %v", beams, err)
+		}
+	}
+	if _, err := Translate(context.Background(), nil, nil, TranslateConfig{Start: 3, End: 4, Beams: 1}); err == nil {
 		t.Error("no network: no error")
 	}
 }
@@ -257,7 +266,7 @@ func TestGenerateWithMemory(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := GenerateConfig{Tokens: 6, Rand: synth.Rand(5)}
-	got, err := Generate(n, []int{2, 3}, cfg)
+	got, err := Generate(context.Background(), n, []int{2, 3}, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,13 +291,18 @@ func TestGenerateWithMemory(t *testing.T) {
 		t.Errorf("%v, without memory %v", got, text[2:])
 	}
 	// The stop token ends the text and is not part of it.
-	if short, err := Generate(n, []int{2, 3}, GenerateConfig{Tokens: 6, Rand: synth.Rand(5), Stop: []int{got[3]}}); err != nil || !slices.Equal(short, got[:slices.Index(got, got[3])]) {
+	if short, err := Generate(context.Background(), n, []int{2, 3}, GenerateConfig{Tokens: 6, Rand: synth.Rand(5), Stop: []int{got[3]}}); err != nil || !slices.Equal(short, got[:slices.Index(got, got[3])]) {
 		t.Errorf("stopped: %v %v", short, err)
 	}
-	if long, err := Generate(n, slices.Repeat([]int{2}, 30), GenerateConfig{Tokens: 50, Rand: synth.Rand(5)}); err != nil || len(long) != 50 {
+	if long, err := Generate(context.Background(), n, slices.Repeat([]int{2}, 30), GenerateConfig{Tokens: 50, Rand: synth.Rand(5)}); err != nil || len(long) != 50 {
 		t.Errorf("long prompt: %d tokens, %v", len(long), err)
 	}
-	if _, err := Generate(n, []int{2}, GenerateConfig{TopP: 2}); err == nil {
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := Generate(ended, n, []int{2}, GenerateConfig{}); !errors.Is(err, context.Canceled) {
+		t.Errorf("after the end: %v", err)
+	}
+	if _, err := Generate(context.Background(), n, []int{2}, GenerateConfig{TopP: 2}); err == nil {
 		t.Error("TopP 2: no error")
 	}
 	// A network that needs all steps at once still works.
@@ -296,7 +310,7 @@ func TestGenerateWithMemory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := Generate(m, []int{2}, GenerateConfig{Tokens: 9}); err != nil || len(got) != 9 {
+	if got, err := Generate(context.Background(), m, []int{2}, GenerateConfig{Tokens: 9}); err != nil || len(got) != 9 {
 		t.Errorf("without a stepper: %v %v", got, err)
 	}
 }

@@ -192,8 +192,8 @@ func (r *Inspection) Bad() *Layer {
 	return nil
 }
 
-// Write writes a table with all layers.
-func (r *Inspection) Write(w io.Writer) error {
+// WriteSummary writes a table with all layers.
+func (r *Inspection) WriteSummary(w io.Writer) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintf(tw, "layer\toutput\tmean\tdeviation\tzeros\tdead units\tweights\tgradients\n")
 	for _, l := range r.Layers {

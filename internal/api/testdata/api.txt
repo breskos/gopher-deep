@@ -48,6 +48,7 @@ data: func (s ImageSize) Shape() []int
 data: func (v *Vocabulary) Bytes(token int) []byte
 data: func (v *Vocabulary) Decode(tokens []int) string
 data: func (v *Vocabulary) Encode(text string) []int
+data: func (v *Vocabulary) EncodeSpecial(text string) []int
 data: func (v *Vocabulary) EncodeText(text string) []int
 data: func (v *Vocabulary) Input(text string, steps int) (*tensor.Tensor, error)
 data: func (v *Vocabulary) Len() int
@@ -132,20 +133,20 @@ detect: type: Stream struct {; // contains filtered or unexported fields; }
 diagnose: const: Note Severity = "note"
 diagnose: const: Problem Severity = "problem"
 diagnose: const: Warning Severity = "warning"
-diagnose: func (c *Costs) Write(w io.Writer) error
+diagnose: func (c *Costs) WriteSummary(w io.Writer) error
 diagnose: func (f Finding) String() string
 diagnose: func (m *Monitor) Err() error
 diagnose: func (m *Monitor) Inspections() []*Inspection
 diagnose: func (m *Monitor) OnEpoch(nn.EpochStats) bool
 diagnose: func (m *Monitor) Report(h *nn.History) *Report
 diagnose: func (r *Inspection) Bad() *Layer
-diagnose: func (r *Inspection) Write(w io.Writer) error
+diagnose: func (r *Inspection) WriteSummary(w io.Writer) error
 diagnose: func (r *Report) Save(path string) error
 diagnose: func (r *Report) WriteHTML(w io.Writer) error
 diagnose: func Explain(h *nn.History, last *Inspection) []Finding
 diagnose: func Inspect(ctx context.Context, n *nn.Network, set data.Dataset, loss nn.Loss) (*Inspection, error)
 diagnose: func NewMonitor(n *nn.Network, probe data.Dataset) *Monitor
-diagnose: func Profile(n *nn.Network, runs int) (*Costs, error)
+diagnose: func Profile(ctx context.Context, n *nn.Network, runs int) (*Costs, error)
 diagnose: type: Costs struct {; Layers []LayerProfile `json:"layers"`; Time time.Duration `json:"time"`; Work int64 `json:"work"`; }
 diagnose: type: Finding struct {; Severity Severity `json:"severity"`; Kind string `json:"kind"`; Text string `json:"text"`; Advice string `json:"advice"`; }
 diagnose: type: Inspection struct {; Loss float64 `json:"loss"`; Layers []Layer `json:"layers"`; }
@@ -218,7 +219,7 @@ evaluation: func Regress(ctx context.Context, n *nn.Network, set data.Dataset) (
 evaluation: func Tag(ctx context.Context, n *nn.Network, set data.Dataset, threshold float64) (*MultiLabel, error)
 evaluation: func Temperature(ctx context.Context, n *nn.Network, set data.Dataset) (float64, error)
 evaluation: func TopK(k int) nn.Metric
-evaluation: func Uncertainty(n *nn.Network, x *tensor.Tensor, runs int, rng *rand.Rand) (mean, deviation []float64, err error)
+evaluation: func Uncertainty(ctx context.Context, n *nn.Network, x *tensor.Tensor, runs int, rng *rand.Rand) (mean, deviation []float64, err error)
 evaluation: func WordErrors(got, want []string) (float64, error)
 evaluation: type: CalibrationBin struct {; Low, High float64; Count int; Confidence, Accuracy float64; }
 evaluation: type: Classification struct {; Labels []string; Confusion [][]int; Actual, Predicted []int; Probabilities *tensor.Tensor; // contains filtered or unexported fields; }
@@ -263,12 +264,12 @@ explain: type: TSNEConfig struct {; Perplexity float64; Iterations int; Rand *ra
 generate: func (d *Diffusion) Sample(ctx context.Context, cfg SampleConfig) (*tensor.Tensor, error)
 generate: func (d *Diffusion) Save(path string) error
 generate: func (d *Diffusion) Shape() []int
-generate: func (g *GAN) Sample(count int, rng *rand.Rand) (*tensor.Tensor, error)
+generate: func (g *GAN) Sample(ctx context.Context, cfg SampleConfig) (*tensor.Tensor, error)
 generate: func (g *GAN) Save(path string) error
 generate: func (g *GAN) Shape() []int
 generate: func (v *VAE) Decode(codes *tensor.Tensor) (*tensor.Tensor, error)
 generate: func (v *VAE) Encode(x *tensor.Tensor) (*tensor.Tensor, error)
-generate: func (v *VAE) Sample(count int, rng *rand.Rand) (*tensor.Tensor, error)
+generate: func (v *VAE) Sample(ctx context.Context, cfg SampleConfig) (*tensor.Tensor, error)
 generate: func (v *VAE) Save(path string) error
 generate: func (v *VAE) Shape() []int
 generate: func LoadDiffusion(path string) (*Diffusion, error)
@@ -454,7 +455,7 @@ grad: type: Param struct {; Name string; Value *tensor.Tensor; Grad *tensor.Tens
 grad: type: Tape struct {; // contains filtered or unexported fields; }
 grad: type: Var struct {; // contains filtered or unexported fields; }
 grad: var: ErrNoGrad = errors.New("tape does not record gradients")
-grad: var: ErrShape = errors.New("shape mismatch")
+grad: var: ErrShape error = shapeError("shape mismatch")
 grad: var: ErrValue = errors.New("invalid value")
 grad: var: ErrVar = errors.New("variable does not belong to this tape")
 graphs: func (h *Neighborhoods) NewPairs(count int, rng *rand.Rand) (pairs [][2]int, classes []int, err error)
@@ -493,6 +494,7 @@ language: func (a *Adaptation) Fit(ctx context.Context, train, val data.Dataset,
 language: func (a *Adaptation) Model() *Model
 language: func (a *Adaptation) Prefer(ctx context.Context, train, val data.Dataset, beta float64, cfg nn.FitConfig) (*nn.History, error)
 language: func (a *Adaptation) Save(path string) error
+language: func (h *Handler) Drain()
 language: func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request)
 language: func (m *Model) Adapt(cfg AdaptConfig) (*Adaptation, error)
 language: func (m *Model) Chat(ctx context.Context, messages []Message, o Options) (Answer, error)
@@ -516,9 +518,9 @@ language: func (s *Session) Generate(ctx context.Context, prompt string, o Optio
 language: func (s *Session) Len() int
 language: func ChatML(messages []Message, answer bool) []Part
 language: func Llama3(messages []Message, answer bool) []Part
+language: func Load(path string, cfg Config) (*Model, error)
 language: func Mistral(messages []Message, answer bool) []Part
 language: func NewHandler(m *Model, cfg ServerConfig) (*Handler, error)
-language: func Open(path string, cfg Config) (*Model, error)
 language: func Plain(messages []Message, answer bool) []Part
 language: func Zephyr(messages []Message, answer bool) []Part
 language: type: AdaptConfig struct {; Rank int; Steps int; Layers []string; Recompute bool; Rand *rand.Rand; }
@@ -532,7 +534,7 @@ language: type: Model struct {; // contains filtered or unexported fields; }
 language: type: Options struct {; Tokens int; Temperature float64; Greedy bool; TopK int; TopP float64; Repeat float64; Stop []string; Rand *rand.Rand; OnText func(text string) bool; Draft *Model; Guesses int; }
 language: type: Part struct {; Text string; Control bool; }
 language: type: Preference struct {; Messages []Message; Chosen, Rejected string; }
-language: type: ServerConfig struct {; Models map[string]*Model; Sessions int; Waiting int; Tokens int; Options Options; }
+language: type: ServerConfig struct {; Models map[string]*Model; Sessions int; Queue int; MaxBody int64; Tokens int; Options Options; }
 language: type: Session struct {; Messages []Message; // contains filtered or unexported fields; }
 language: type: Template func(messages []Message, answer bool) []Part
 language: var: ErrModel = errors.New("language: unsupported model")
@@ -552,7 +554,7 @@ models: func DenseAutoencoder(input []int, code int) []nn.Layer
 models: func EfficientNet(classes int) []nn.Layer
 models: func EfficientNetNames(head bool) func(param string) string
 models: func GRU(outputs, hidden int) []nn.Layer
-models: func Generate(net *nn.Network, prompt []int, cfg GenerateConfig) ([]int, error)
+models: func Generate(ctx context.Context, net *nn.Network, prompt []int, cfg GenerateConfig) ([]int, error)
 models: func LanguageModel(entries int, cfg TransformerConfig) []nn.Layer
 models: func LiveTranscriber(entries, width int) []nn.Layer
 models: func MaskedLanguageModel(entries int, cfg TransformerConfig) []nn.Layer
@@ -574,8 +576,7 @@ models: func TextTransformer(entries, classes int, cfg TransformerConfig) []nn.L
 models: func Transcribe(net *nn.Network, x *tensor.Tensor, cfg TranscribeConfig) ([]int, error)
 models: func Transcriber(entries, width int) []nn.Layer
 models: func TransformerBlock(width, heads int, dropout float64, opts ...nn.AttentionOption) nn.Layer
-models: func Translate(net *nn.Network, source []int, start, end int) ([]int, error)
-models: func TranslateBeam(net *nn.Network, source []int, start, end, beams int) ([]int, error)
+models: func Translate(ctx context.Context, net *nn.Network, source []int, cfg TranslateConfig) ([]int, error)
 models: func Translator(entries, source, target int, cfg TransformerConfig) []nn.Layer
 models: func UNet(classes, width, levels int) []nn.Layer
 models: func Video(classes, width int) []nn.Layer
@@ -585,6 +586,7 @@ models: type: Listener struct {; // contains filtered or unexported fields; }
 models: type: NGram struct {; // contains filtered or unexported fields; }
 models: type: TranscribeConfig struct {; Beams int; Next func(text []int, token int) float64; Weight float64; }
 models: type: TransformerConfig struct {; Width int; Heads int; Blocks int; Dropout float64; Rotary bool; Padding int; }
+models: type: TranslateConfig struct {; Start, End int; Beams int; }
 nn: const: StopCallback StopReason = "stopped by a callback"
 nn: const: StopDiverged StopReason = "loss diverged (NaN or infinite)"
 nn: const: StopEpochs StopReason = "max epochs reached"
@@ -791,7 +793,7 @@ nn: var: ErrInt8 = errors.New("nn: a network with Int8 is for predictions only; 
 nn: var: ErrLoRA = errors.New("nn: network has LoRA adapters; call MergeLoRA first")
 nn: var: ErrNoLabels = errors.New("nn: network has no labels")
 nn: var: ErrNoStepper = errors.New("nn: the network cannot work step by step")
-nn: var: ErrShape = errors.New("nn: input shape mismatch")
+nn: var: ErrShape error = shapeError("nn: input shape mismatch")
 objects: const: Stride = 4
 objects: func (b Box) Overlap(o Box) float64
 objects: func (e *Evaluation) AP() float64
@@ -802,6 +804,7 @@ objects: func (s *Set) Boxes(i int) []Box
 objects: func (s *Set) Len() int
 objects: func (s *Set) Vary(rng *rand.Rand, c Changes) (*Set, error)
 objects: func Compare(found [][]Object, want [][]Box, classes int) (*Evaluation, error)
+objects: func Decode(out []float32, shape []int, score float64) ([]Object, error)
 objects: func Detector(classes, width int) []nn.Layer
 objects: func Draw(img image.Image, found []Object) image.Image
 objects: func Evaluate(ctx context.Context, net *nn.Network, set *Set) (*Evaluation, error)
@@ -809,7 +812,6 @@ objects: func Find(net *nn.Network, image *tensor.Tensor, score float64) ([]Obje
 objects: func Loss(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var
 objects: func NewSet(images data.Dataset, boxes [][]Box, classes int) (*Set, error)
 objects: func PhotoDetector(classes int) []nn.Layer
-objects: func Read(out []float32, shape []int, score float64) ([]Object, error)
 objects: func ReadCOCO(file, folder string, size data.ImageSize) (set *Set, labels []string, err error)
 objects: func ReadYOLO(images, texts string, classes int, size data.ImageSize) (*Set, error)
 objects: type: Box struct {; X, Y float64; Width, Height float64; Class int; }
@@ -819,7 +821,7 @@ objects: type: Evaluation struct {; Images, Things, Found int; Classes []ClassEv
 objects: type: Object struct {; Box; Score float64; }
 objects: type: Set struct {; // contains filtered or unexported fields; }
 objects: var: AP50 = nn.Metric{Name: "AP50", Higher: true, Value: func(out *tensor.Tensor, want data.Batch) (float64, error) {; if out == nil || want.Y == nil || out.Dims() != 4 || !slices.Equal(out.Shape(), want.Y.Shape()) || out.Dim(3) < 5 {; return 0, fmt.Errorf("%w: outputs %v and targets %v", ErrShape, out, want.Y); }; h, w, width := out.Dim(1), out.Dim(2), out.Dim(3); found, err := readAll(out, width-4); if err != nil {; return 0, err; }; things := make([][]Box, out.Dim(0)); for i, v := range want.Y.Data() {; if c := i % width; c < width-4 && v == 1 {; square := i / width; image, y, x := square/(h*w), square/w%h, square%w; things[image] = append(things[image], box(want.Y.Data()[i-c+width-4:], x, y, w, h, c)); }; }; e, err := Compare(found, things, width-4); if err != nil {; return 0, err; }; return e.AP50(), nil; }}
-objects: var: ErrShape = errors.New("objects: wrong shape")
+objects: var: ErrShape error = shapeError("objects: wrong shape")
 onnx: func Load(path string, c Config) (*nn.Network, error)
 onnx: func Read(r io.Reader, c Config) (*nn.Network, error)
 onnx: func Save(path string, n *nn.Network) (err error)
@@ -873,7 +875,7 @@ serve: func (h *Handler) Try(m Model, share float64) error
 serve: func (h *Handler) Version() string
 serve: func (l *Limits) Check(x *tensor.Tensor) error
 serve: func CorrectionSet(corrections []Correction, shape []int, labels []string) (data.Dataset, error)
-serve: func ListenAndServe(ctx context.Context, address string, h *Handler) error
+serve: func ListenAndServe(ctx context.Context, address string, h http.Handler) error
 serve: func NewBatcher(n *nn.Network, cfg Config) (*Batcher, error)
 serve: func NewDrift(set data.Dataset, window int) (*Drift, error)
 serve: func NewFeedback(keep int, w io.Writer) (*Feedback, error)
@@ -945,7 +947,6 @@ tune: func (t *Trial) Int(name string) int
 tune: func (t *Trial) OnEpoch(e nn.EpochStats) bool
 tune: func Append(path string, r Run) error
 tune: func Choice(v ...float64) Values
-tune: func Compare(w io.Writer, runs []Run, result string, higher bool) error
 tune: func CrossPredict(ctx context.Context, set data.Dataset, k int, rng *rand.Rand, train func(ctx context.Context, set data.Dataset) (*nn.Network, error)) (*evaluation.Classification, error)
 tune: func CrossValidate(ctx context.Context, set data.Dataset, k int, rng *rand.Rand, run func(ctx context.Context, fold int, f Fold) (float64, error)) (Score, error)
 tune: func Folds(set data.Dataset, k int, rng *rand.Rand) ([]Fold, error)
@@ -953,8 +954,9 @@ tune: func Log(low, high float64) Values
 tune: func Range(low, high float64) Values
 tune: func Runs(path string) ([]Run, error)
 tune: func Search(ctx context.Context, space Space, run func(ctx context.Context, t *Trial) (float64, error), cfg Config) (*Result, error)
+tune: func WriteRuns(w io.Writer, runs []Run, result string, higher bool) error
 tune: func WriteTensorBoard(dir string, h *nn.History) (err error)
-tune: type: Config struct {; Trials int; Higher bool; Workers int; Seed uint64; Patient int; OnTrial func(Trial); }
+tune: type: Config struct {; Trials int; Higher bool; Parallel int; Rand *rand.Rand; Patience int; OnTrial func(Trial) bool; }
 tune: type: Fold struct {; Train, Test data.Dataset; Indices []int; }
 tune: type: Result struct {; Trials []Trial; }
 tune: type: Run struct {; Name string `json:"name"`; Time time.Time `json:"time"`; Settings map[string]float64 `json:"settings,omitempty"`; Results map[string]float64 `json:"results,omitempty"`; History *nn.History `json:"history,omitempty"`; }

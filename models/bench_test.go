@@ -104,7 +104,7 @@ func BenchmarkGenerate(b *testing.B) {
 		b.Fatal(err)
 	}
 	for range b.N {
-		if _, err := Generate(n, []int{2}, GenerateConfig{Rand: synth.Rand(1)}); err != nil {
+		if _, err := Generate(context.Background(), n, []int{2}, GenerateConfig{Rand: synth.Rand(1)}); err != nil {
 			b.Fatal(err)
 		}
 	}

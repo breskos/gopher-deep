@@ -50,7 +50,7 @@ The rules are rough. A finding is a hint where to look, and no finding is no pro
 
 ```go
 r, err := diagnose.Inspect(ctx, net, val, nil)
-err = r.Write(os.Stdout)
+err = r.WriteSummary(os.Stdout)
 ```
 
 ```

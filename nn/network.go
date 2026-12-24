@@ -35,8 +35,8 @@ import (
 
 var (
 	// ErrShape is returned when an input does not have the shape the network
-	// expects.
-	ErrShape = errors.New("nn: input shape mismatch")
+	// expects. It matches tensor.ErrShape with errors.Is.
+	ErrShape error = shapeError("nn: input shape mismatch")
 	// ErrNoLabels is returned by Classify and Scores on a network without
 	// labels.
 	ErrNoLabels = errors.New("nn: network has no labels")
@@ -394,3 +394,10 @@ func ArgMax(x []float32) int {
 func (n *Network) String() string {
 	return fmt.Sprintf("network %v -> %v, %d parameters", n.input, n.output, n.NumParams())
 }
+
+// shapeError is a shape error that matches tensor.ErrShape with errors.Is.
+type shapeError string
+
+func (e shapeError) Error() string { return string(e) }
+
+func (shapeError) Is(target error) bool { return target == tensor.ErrShape }

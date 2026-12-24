@@ -168,7 +168,7 @@ func TestBoxesReturn(t *testing.T) {
 					raw.Data()[k] = float32(math.Log(max(float64(v), 1e-9)/max(1-float64(v), 1e-3))) + rare
 				}
 			}
-			found, err := Read(raw.Data(), raw.Shape()[1:], 0.995)
+			found, err := Decode(raw.Data(), raw.Shape()[1:], 0.995)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -226,7 +226,7 @@ func TestBoxesReturn(t *testing.T) {
 				raw.Data()[i] = 20
 			}
 		}
-		found, err := Read(raw.Data(), []int{8, 8, 5}, 0.9)
+		found, err := Decode(raw.Data(), []int{8, 8, 5}, 0.9)
 		if err != nil || len(found) != 1 || found[0].Overlap(seen) < 0.75 {
 			t.Errorf("found %v, the square is at %v, %v", found, seen, err)
 		}
@@ -350,7 +350,7 @@ func TestErrors(t *testing.T) {
 	if found, err := Find(n, y, 0); err != nil || len(found) == 0 {
 		t.Errorf("%v %v", found, err)
 	}
-	if _, err := Read(nil, []int{1, 2}, 0.5); err == nil {
+	if _, err := Decode(nil, []int{1, 2}, 0.5); err == nil {
 		t.Error("wrong shape")
 	}
 	ctx := context.Background()

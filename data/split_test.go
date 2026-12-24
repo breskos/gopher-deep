@@ -97,7 +97,7 @@ func TestLongPieces(t *testing.T) {
 func TestNewTokenizer(t *testing.T) {
 	check := func(v *Vocabulary, text string, want []int, back string) {
 		t.Helper()
-		got := v.Encode(text)
+		got := v.EncodeSpecial(text)
 		if !slices.Equal(got, want) {
 			t.Errorf("%q became %v, want %v", text, got, want)
 		}

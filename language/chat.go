@@ -107,7 +107,7 @@ var endNames = []string{"<|im_end|>", "<|eot_id|>", "<|eom_id|>", "<|end_of_text
 
 func (m *Model) prepareTexts(jinja string, ends []int) {
 	m.special = m.words.Special()
-	m.bos = m.words.Encode("")
+	m.bos = m.words.EncodeSpecial("")
 	if m.template = m.cfg.Template; m.template == nil {
 		m.template = recognize(jinja)
 	}

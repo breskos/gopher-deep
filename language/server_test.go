@@ -180,7 +180,7 @@ func TestBusyHandler(t *testing.T) {
 	m := tinyModel(t)
 	started, wait := make(chan bool, 9), make(chan bool)
 	var once sync.Once
-	h, err := NewHandler(m, ServerConfig{Waiting: 1, Options: Options{OnText: func(string) bool {
+	h, err := NewHandler(m, ServerConfig{Queue: 1, Options: Options{OnText: func(string) bool {
 		once.Do(func() { started <- true; <-wait })
 		return true
 	}}})
@@ -242,5 +242,38 @@ func TestBusyHandler(t *testing.T) {
 	_ = r.Body.Close()
 	if !strings.Contains(string(b), "server_error") {
 		t.Errorf("%s", b)
+	}
+}
+
+// A draining handler finishes nothing new, and a request may not be larger than MaxBody.
+func TestHandlerDrain(t *testing.T) {
+	m := tinyModel(t)
+	h, err := NewHandler(m, ServerConfig{Tokens: 4, MaxBody: 64})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(h)
+	defer server.Close()
+	long := `{"messages": [{"role": "user", "content": "` + strings.Repeat("a", 100) + `"}]}`
+	if status, _ := post(t, server.URL, long); status != http.StatusBadRequest {
+		t.Errorf("too large: %d", status)
+	}
+	if status, _ := post(t, server.URL, `{"messages": [{"role": "user", "content": "Hi"}]}`); status != 200 {
+		t.Errorf("before draining: %d", status)
+	}
+	h.Drain()
+	if status, _ := post(t, server.URL, `{"messages": [{"role": "user", "content": "Hi"}]}`); status != http.StatusServiceUnavailable {
+		t.Errorf("draining: %d", status)
+	}
+	r, err := http.Get(server.URL + "/health")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = r.Body.Close()
+	if r.StatusCode != http.StatusServiceUnavailable {
+		t.Errorf("health while draining: %d", r.StatusCode)
+	}
+	if _, err := NewHandler(m, ServerConfig{MaxBody: -1}); err == nil {
+		t.Error("negative MaxBody")
 	}
 }

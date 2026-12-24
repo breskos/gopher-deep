@@ -3,7 +3,23 @@ All notable changes to this project will be documented in this file.
 
 Nothing is published yet. The versions below are steps of the development; the first release contains them all.
 
-## [1.25.0]
+## [1.25.1]
+
+A consistent API and a faster card.
+
+### Changed
+- `data.Vocabulary.Encode` treats special tokens inside a text as ordinary text, so it is safe for texts of users, and still adds the tokens around a text; `EncodeSpecial` reads special tokens, `EncodeText` encodes a part of a larger text
+- `language.Open` is now `language.Load`, like the loading functions of the other packages
+- `models.Generate`, `models.Translate`, `evaluation.Uncertainty` and `diagnose.Profile` take a `context.Context`; `models.TranslateBeam` became `TranslateConfig.Beams`
+- `GAN.Sample` and `VAE.Sample` take a context and a `SampleConfig`, as `Diffusion.Sample` does
+- `tune.Config`: `Seed` became `Rand`, `Patient` became `Patience`, `Workers` became `Parallel`, and `OnTrial` can stop the search; `tune.Compare` became `WriteRuns`
+- `serve.Config.Workers` uses all cores when it is zero, as in the other packages
+- `serve.ListenAndServe` takes any handler, also that of package language, and drains it when it stops; `language.ServerConfig.Waiting` became `Queue`, with `MaxBody` and `Handler.Drain` added
+- `objects.Read` became `objects.Decode`; the tables of `diagnose` are written with `WriteSummary`
+- the shape errors of grad, nn and objects match `tensor.ErrShape` with `errors.Is`
+- the graphics card starts with the first kernels while the processor prepares the next ones: language models write twice as fast as before on the card, about twice as fast as on the processor, and a transformer trains about 20 % faster there; several tokens read at once share the weights
+
+
 
 Language models on Apple graphics cards. See [docs/language.md](docs/language.md#on-the-graphics-card).
 

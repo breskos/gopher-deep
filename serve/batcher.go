@@ -11,10 +11,12 @@
 package serve
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime"
 	"slices"
 	"sync"
 	"time"
@@ -45,7 +47,8 @@ type Config struct {
 	// Queue is the number of requests that may wait. Default 1024. Further ones
 	// get ErrBusy, so that a server does not fall behind without end.
 	Queue int
-	// Workers is the number of goroutines for one batch. Default 1.
+	// Workers is the number of goroutines that compute a batch. Zero uses GOMAXPROCS, as in
+	// the other packages.
 	Workers int
 	// Device computes on a graphics card, see the module gopher-deep/gpu. Nil uses
 	// the CPU.
@@ -157,7 +160,7 @@ func (b *Batcher) Close() {
 
 func (b *Batcher) run() {
 	defer close(b.done)
-	t := grad.NewTape(grad.NoGrad(), grad.Workers(max(b.cfg.Workers, 1)), grad.On(b.cfg.Device), grad.KeepParams())
+	t := grad.NewTape(grad.NoGrad(), grad.Workers(cmp.Or(b.cfg.Workers, runtime.GOMAXPROCS(0))), grad.On(b.cfg.Device), grad.KeepParams())
 	for first := range b.queue {
 		b.compute(t, b.collect(first))
 	}

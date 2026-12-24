@@ -15,7 +15,7 @@ func benchmarkModel(b *testing.B, typ gguf.Type) *Model {
 	n.fill()
 	v := n.settings()
 	v["llama.context_length"] = int64(4096)
-	m, err := Open(n.writeGGUF(b, typ, v), Config{})
+	m, err := Load(n.writeGGUF(b, typ, v), Config{})
 	if err != nil {
 		b.Fatal(err)
 	}

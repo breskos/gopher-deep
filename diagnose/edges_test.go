@@ -127,13 +127,13 @@ func TestReportWithGaps(t *testing.T) {
 }
 
 func TestProfileErrors(t *testing.T) {
-	if _, err := Profile(nil, 1); err == nil {
+	if _, err := Profile(context.Background(), nil, 1); err == nil {
 		t.Error("no error without a network")
 	}
 	now := false
 	n := network(t, []int{2}, refuses{&now})
 	now = true
-	if _, err := Profile(n, 1); !errors.Is(err, errDisk) {
+	if _, err := Profile(context.Background(), n, 1); !errors.Is(err, errDisk) {
 		t.Errorf("a layer that fails: %v", err)
 	}
 	for n, want := range map[int64]string{12: "12 ", 3500: "3.5 k", 2e6: "2 M", 5e12: "5e+03 G"} {

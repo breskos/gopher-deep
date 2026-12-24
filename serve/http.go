@@ -119,25 +119,34 @@ func (h *Handler) ready(w http.ResponseWriter, _ *http.Request) {
 // ServeHTTP answers a request.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) { h.mux.ServeHTTP(w, r) }
 
-// ListenAndServe answers requests at an address until ctx ends. Then it calls
-// Drain, answers the open requests for up to ten seconds and returns nil. It does
-// not close h.
-func ListenAndServe(ctx context.Context, address string, h *Handler) error {
+// ListenAndServe answers requests at an address until ctx ends, with a Handler or another
+// one such as that of package language. Then it calls the Drain method of h if it has one,
+// answers the open requests for up to ten seconds and returns nil. It does not close h.
+//
+// Answers of a Handler may take up to a minute; others have no limit, because language models
+// stream their answers.
+func ListenAndServe(ctx context.Context, address string, h http.Handler) error {
 	l, err := new(net.ListenConfig).Listen(ctx, "tcp", address)
 	if err != nil {
 		return err
 	}
-	server := &http.Server{Handler: h, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute}
+	server := &http.Server{Handler: h, ReadTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute}
+	log, attrs := slog.Default(), []any{"address", l.Addr().String()}
+	if s, ok := h.(*Handler); ok {
+		server.WriteTimeout, log, attrs = 60*time.Second, s.log, append(attrs, "version", s.Version())
+	}
 	failed := make(chan error, 1)
 	go func() { failed <- server.Serve(l) }()
-	h.log.Info("server started", "address", l.Addr().String(), "version", h.Version())
+	log.Info("server started", attrs...)
 	select {
 	case err := <-failed:
 		return err
 	case <-ctx.Done():
 	}
-	h.Drain()
-	h.log.Info("server stops")
+	if d, ok := h.(interface{ Drain() }); ok {
+		d.Drain()
+	}
+	log.Info("server stops")
 	wait, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	return server.Shutdown(wait)

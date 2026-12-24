@@ -20,7 +20,6 @@ import (
 	"fmt"
 	"log"
 	"math"
-	"net/http"
 	"os"
 	"os/signal"
 	"slices"
@@ -28,6 +27,7 @@ import (
 	"time"
 
 	"github.com/breskos/gopher-deep/language"
+	serving "github.com/breskos/gopher-deep/serve"
 )
 
 func main() {
@@ -43,14 +43,14 @@ func run(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	m, err := language.Open(args[1], language.Config{})
+	m, err := language.Load(args[1], language.Config{})
 	if err != nil {
 		return err
 	}
 	fmt.Println(m)
 	var o language.Options
 	if len(args) == 3 && args[0] != "classify" {
-		if o.Draft, err = language.Open(args[2], language.Config{}); err != nil {
+		if o.Draft, err = language.Load(args[2], language.Config{}); err != nil {
 			return err
 		}
 		fmt.Println("draft:", o.Draft)
@@ -89,16 +89,8 @@ func serve(ctx context.Context, m *language.Model, o language.Options) error {
 	if err != nil {
 		return err
 	}
-	server := &http.Server{Addr: "localhost:8080", Handler: h, ReadHeaderTimeout: 10 * time.Second}
-	go func() {
-		<-ctx.Done()
-		_ = server.Close()
-	}()
 	fmt.Println(`Try: curl localhost:8080/v1/chat/completions -d '{"messages": [{"role": "user", "content": "Hello!"}]}'`)
-	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
+	return serving.ListenAndServe(ctx, "localhost:8080", h)
 }
 
 func classify(ctx context.Context, m *language.Model, path string) error {

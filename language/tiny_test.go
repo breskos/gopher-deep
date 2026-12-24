@@ -541,7 +541,7 @@ func writeJSON(t *testing.T, path string, v any) {
 
 func open(t *testing.T, path string, cfg Config) *Model {
 	t.Helper()
-	m, err := Open(path, cfg)
+	m, err := Load(path, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,7 @@
 package diagnose_test
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/breskos/gopher-deep/diagnose"
@@ -14,7 +15,7 @@ func ExampleProfile() {
 	if err != nil {
 		panic(err)
 	}
-	costs, err := diagnose.Profile(net, 1)
+	costs, err := diagnose.Profile(context.Background(), net, 1)
 	if err != nil {
 		panic(err)
 	}

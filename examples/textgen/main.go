@@ -79,7 +79,7 @@ func run(ctx context.Context, file, prompt string, epochs, length int) error {
 		return err
 	}
 	fmt.Printf("\n%s", prompt)
-	_, err = models.Generate(net, v.Encode(prompt), models.GenerateConfig{
+	_, err = models.Generate(context.Background(), net, v.Encode(prompt), models.GenerateConfig{
 		Tokens:      length,
 		Temperature: 0.6,
 		Rand:        rng,

@@ -63,7 +63,7 @@ func TestInspect(t *testing.T) {
 		}
 	}
 	var b strings.Builder
-	if err := r.Write(&b); err != nil || !strings.Contains(b.String(), "1 relu") {
+	if err := r.WriteSummary(&b); err != nil || !strings.Contains(b.String(), "1 relu") {
 		t.Errorf("%v\n%s", err, b.String())
 	}
 
@@ -198,7 +198,7 @@ func TestProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := Profile(n, 1)
+	c, err := Profile(context.Background(), n, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,10 +206,10 @@ func TestProfile(t *testing.T) {
 		t.Errorf("work %d, time %v, second layer %+v", c.Work, c.Time, c.Layers[1])
 	}
 	var b strings.Builder
-	if err := c.Write(&b); err != nil || !strings.Contains(b.String(), "1.81 G") && !strings.Contains(b.String(), "1.82 G") {
+	if err := c.WriteSummary(&b); err != nil || !strings.Contains(b.String(), "1.81 G") && !strings.Contains(b.String(), "1.82 G") {
 		t.Errorf("%v\n%s", err, b.String())
 	}
-	if _, err := Profile(nil, 1); err == nil {
+	if _, err := Profile(context.Background(), nil, 1); err == nil {
 		t.Error("no error without a network")
 	}
 }

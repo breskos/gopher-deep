@@ -193,7 +193,7 @@ func (m *mixtures) Batch(indices []int) (data.Batch, error) {
 	return data.Batch{X: x, Y: y}, nil
 }
 
-// SampleConfig says what to generate.
+// SampleConfig says what to generate. GAN and VAE use only Count and Rand.
 type SampleConfig struct {
 	// Count is the number of samples. Default 1, or the number of Classes.
 	Count int

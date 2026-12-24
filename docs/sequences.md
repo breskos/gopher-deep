@@ -38,7 +38,7 @@ label, err := net.Classify(x)
 - **Different lengths:** shorter texts get `PadToken` in front, longer ones lose their end. The network learns to ignore the padding; [transformers](transformers.md) leave it out.
 - **Unknown words** become `UnknownToken`. It does not occur in training unless the size of the vocabulary is limited, so limit it a little.
 - **`Subwords`** divides rare words into parts, so that almost nothing is unknown.
-- **Tokenizers of other models:** `data.ReadTokenizer("tokenizer.json")` reads WordPiece (BERT), byte-level BPE (GPT-2, RoBERTa, Llama 3, Qwen) and SentencePiece (XLM-RoBERTa, Llama 2, Mistral) from the Hugging Face hub and returns a `Vocabulary`, too.
+- **Tokenizers of other models:** `data.ReadTokenizer("tokenizer.json")` reads WordPiece (BERT), byte-level BPE (GPT-2, RoBERTa, Llama 3, Qwen) and SentencePiece (XLM-RoBERTa, Llama 2, Mistral) from the Hugging Face hub and returns a `Vocabulary`, too. `Encode` adds the tokens that the model puts around every text, such as `[CLS]` and `[SEP]`, but treats whatever looks like a special token inside the text, such as `<|im_start|>`, as ordinary text, so it is safe for texts of users. `EncodeSpecial` reads such tokens, for texts of your own, and `EncodeText` encodes a part of a larger text without the tokens around it.
 - **Save the vocabulary** with `json.Marshal` next to the model.
 
 For a few hundred to a few thousand texts, pretrained embeddings are usually better than a network trained from scratch, see [gopher-embed](https://github.com/breskos/gopher-embed).

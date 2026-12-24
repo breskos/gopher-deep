@@ -56,7 +56,7 @@ for _, o := range found {
 picture := objects.Draw(photo, found) // with a frame around everything
 ```
 
-A lower score finds more things and raises more false alarms. `objects.Read` does the same with outputs from elsewhere, for example of an `nn.Predictor`.
+A lower score finds more things and raises more false alarms. `objects.Decode` does the same with outputs from elsewhere, for example of an `nn.Predictor`.
 
 ## Is it good?
 

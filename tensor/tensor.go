@@ -13,7 +13,9 @@ import (
 	"slices"
 )
 
-// ErrShape is returned when a shape is invalid or does not fit the data.
+// ErrShape is returned when a shape is invalid or does not fit the data. The shape errors of
+// the other packages, such as grad.ErrShape and nn.ErrShape, match it with errors.Is, so one
+// check finds them all.
 var ErrShape = errors.New("tensor: invalid shape")
 
 // Tensor is a dense, row-major array of float32 values. Create it with New,

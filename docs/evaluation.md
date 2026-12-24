@@ -128,7 +128,7 @@ It compares the accuracy, or the mean absolute error if the targets are values. 
 A network answers even if the input is nothing like its training data. With `Dropout` layers, you can ask it several times, with other values dropped each time:
 
 ```go
-mean, deviation, err := evaluation.Uncertainty(net, x, 30, rng)
+mean, deviation, err := evaluation.Uncertainty(ctx, net, x, 30, rng)
 ```
 
 A large deviation means: do not rely on this answer. Values that never occurred in training are found faster with [`serve.NewLimits`](operation.md#reject-strange-inputs).

@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"math/rand/v2"
 	"slices"
 
 	"github.com/breskos/gopher-deep/data"
@@ -135,10 +134,10 @@ func judge(shape []int, width int) []nn.Layer {
 // Shape returns the shape of one sample.
 func (g *GAN) Shape() []int { return slices.Clone(g.shape) }
 
-// Sample generates count samples from random codes. The same seed gives the same
-// samples; a nil rng uses a random one.
-func (g *GAN) Sample(count int, rng *rand.Rand) (*tensor.Tensor, error) {
-	return drawRandom(g.net, g.scale, g.shape, g.code, count, rng)
+// Sample generates samples [Count, ...] from random codes. It uses Count and Rand of cfg: the
+// same seed gives the same samples.
+func (g *GAN) Sample(ctx context.Context, cfg SampleConfig) (*tensor.Tensor, error) {
+	return drawRandom(ctx, g.net, g.scale, g.shape, g.code, cfg)
 }
 
 // Save writes the generator to one file, a model of package persist.
