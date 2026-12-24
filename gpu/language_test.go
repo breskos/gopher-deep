@@ -114,6 +114,15 @@ func TestLanguage(t *testing.T) {
 	if got.Tokens != want.Tokens {
 		t.Errorf("%d tokens, want %d", got.Tokens, want.Tokens)
 	}
+	// With a memory of 8 bits, the keys stay on the processor and the weights on the card.
+	small, err := language.Load(path, language.Config{Device: card(t), MemoryBits: 8})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := small.NewSession()
+	if a, err := s.Generate(context.Background(), "ab", o); err != nil || a.Tokens != want.Tokens || s.Bytes() == 0 {
+		t.Errorf("8 bits: %+v, %v, %d bytes", a, err, s.Bytes())
+	}
 }
 
 // BenchmarkLanguage writes with a model of about 700 million weights of 4 bits, on the

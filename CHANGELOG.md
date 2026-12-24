@@ -3,6 +3,18 @@ All notable changes to this project will be documented in this file.
 
 Nothing is published yet. The versions below are steps of the development; the first release contains them all.
 
+## [1.26.0]
+
+A server for language models that programs for the OpenAI API can use. See [docs/language.md](docs/language.md#answers-in-json). Checked with small models with random weights; a published model and the official client of OpenAI are still open, see [open checks](CHECKS.md).
+
+### Added
+- `language.Schema` and `Options.Schema`: answers that are always JSON of a JSON Schema; the model can only write tokens that keep the answer valid. Finding those takes about 0.3 ms per token for a vocabulary of 150,000 tokens
+- `Options.Tools` and `ToolChoice`: the model calls functions, in the form that Qwen, Hermes and Llama 3.1 have learned, and the arguments always fit the parameters; `Answer.Calls`, `Message.Calls` and messages with the role `tool` carry the calls and their results
+- `Model.Embed`: a vector for the meaning of a text, joined as the file of the model says (mean, first or last token), for models such as Qwen3-Embedding
+- the server knows `tools`, `tool_choice`, `response_format` with `json_object` and `json_schema`, and `POST /v1/embeddings` with `ServerConfig.Embedders` for other models of vectors
+- the server copies the beginning that a new conversation shares with another, such as long instructions, instead of reading it again; `Session.Copy` does the same for your own sessions
+- `Config.MemoryBits`: 8 keeps what a conversation remembers in 8 bits, a quarter of the memory, for long conversations and many users
+
 ## [1.25.1]
 
 A consistent API and a faster card.
@@ -20,6 +32,7 @@ A consistent API and a faster card.
 - the graphics card starts with the first kernels while the processor prepares the next ones: language models write twice as fast as before on the card, about twice as fast as on the processor, and a transformer trains about 20 % faster there; several tokens read at once share the weights
 
 
+## [1.25.0]
 
 Language models on Apple graphics cards. See [docs/language.md](docs/language.md#on-the-graphics-card).
 
@@ -29,6 +42,7 @@ Language models on Apple graphics cards. See [docs/language.md](docs/language.md
 - `LinearPacked` and `AttentionCached` on devices, and `RMSNorm` in one step for predictions
 
 
+## [1.24.0]
 
 Mathematics. See [docs/grad.md](docs/grad.md#derivatives-forward-jacobian-and-hessian).
 

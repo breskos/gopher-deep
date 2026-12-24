@@ -132,6 +132,15 @@ func (f *folder) open(path string, cfg Config) error {
 		context: c.Context, epsilon: c.Epsilon, apart: true, ends: c.Ends,
 	}
 	set := &f.set
+	// Sentence Transformers describe how the tokens are joined in a folder of their own.
+	var pool struct {
+		CLS  bool `json:"pooling_mode_cls_token"`
+		Mean bool `json:"pooling_mode_mean_tokens"`
+		Last bool `json:"pooling_mode_lasttoken"`
+	}
+	if readJSON(filepath.Join(path, "1_Pooling", "config.json"), &pool) == nil {
+		set.pooling = map[bool]string{pool.CLS: "first", pool.Mean: "mean", pool.Last: "last"}[true]
+	}
 	set.architecture = strings.ReplaceAll(set.architecture, "_moe", "moe")
 	set.limit(c.Window)
 	if set.architecture == "gemma3_text" {

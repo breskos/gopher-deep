@@ -46,6 +46,8 @@ func (s *ggufSource) read(cfg Config) error {
 		epsilon: s.Float(key("attention.layer_norm_rms_epsilon"), 0), apart: arch != "llama", template: s.Text("tokenizer.chat_template"),
 	}
 	set := &s.set
+	// As llama.cpp numbers them.
+	set.pooling = map[int]string{1: "mean", 2: "first", 3: "last"}[s.Int(key("pooling_type"), 0)]
 	set.count, set.used = s.Int(key("expert_count"), 0), s.Int(key("expert_used_count"), 0)
 	set.normTop = s.Bool(key("expert_weights_norm"), arch != "qwen2moe")
 	if heads > 0 {

@@ -539,7 +539,7 @@ func writeJSON(t *testing.T, path string, v any) {
 	}
 }
 
-func open(t *testing.T, path string, cfg Config) *Model {
+func open(t testing.TB, path string, cfg Config) *Model {
 	t.Helper()
 	m, err := Load(path, cfg)
 	if err != nil {

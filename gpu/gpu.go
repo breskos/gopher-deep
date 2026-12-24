@@ -2,6 +2,9 @@
 // DirectX 12.
 //
 //	card, err := gpu.Open()
+//	if err != nil {
+//		return err // ErrNoCard without a card
+//	}
 //	defer card.Close()
 //	history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{Device: card})
 //

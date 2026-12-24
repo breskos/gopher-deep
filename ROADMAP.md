@@ -39,6 +39,7 @@ gopher-deep covers all disciplines of deep learning with networks that an ordina
 | Speed in the core | The matrix unit of Apple's M4 for all products, attention in tiles that keeps no weights | 1.23 |
 | Mathematics | Derivatives forward, Jacobian and Hessian matrices, gradients per sample, complex values and the Fourier transform with gradients | 1.24 |
 | Language models on graphics cards | Weights with 4 and 8 bits and the kept keys on the card; on an M4 it writes faster than the processor | 1.25 |
+| Language model server | Answers in JSON of a schema, calls of tools, vectors for search, beginnings shared by several users, a memory of 8 bits for long conversations | 1.26 |
 
 The [changelog](CHANGELOG.md) has the details of every step. Nothing is published yet.
 
@@ -48,7 +49,6 @@ All planned disciplines are there. The next steps make them faster, more complet
 
 | Version | Theme | Contents | Done when |
 | --- | --- | --- | --- |
-| 1.26 | Language model server | Answers that follow a JSON schema, calls of tools, a service for embeddings, beginnings shared by several users, a memory of 8 bits for long conversations | Programs for the OpenAI API use these functions unchanged |
 | 1.27 | More kinds of models | Speech recognition, search of images by text, models that read images and text, speech from text, more architectures of language models | Checked with published weights and real photos and recordings |
 | later | Large models on several computers | One model divided among computers when it does not fit into one; ONNX files whose shapes are only known when they run | Planned, not started |
 
@@ -60,6 +60,7 @@ Some things are written but not yet measured everywhere; [open checks](CHECKS.md
 - time and memory on small devices such as a Raspberry Pi
 - ResNet-34, ResNet-50 and MobileNet with their published weights
 - spoken words of real people
+- the server for language models with a published model and the official client of OpenAI
 
 Is something missing for your task? Open an [issue](https://github.com/breskos/gopher-deep/issues) and describe the task, not only the feature.
 

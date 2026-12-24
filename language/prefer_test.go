@@ -13,8 +13,8 @@ import (
 func TestPrefer(t *testing.T) {
 	ctx, m := context.Background(), tinyModel(t)
 	examples := []Preference{
-		{Messages: []Message{{"user", "red"}}, Chosen: "stop", Rejected: "go"},
-		{Messages: []Message{{"user", "green"}}, Chosen: "go", Rejected: "stop"},
+		{Messages: []Message{{Role: "user", Text: "red"}}, Chosen: "stop", Rejected: "go"},
+		{Messages: []Message{{Role: "user", Text: "green"}}, Chosen: "go", Rejected: "stop"},
 	}
 	set, err := m.Preferences(ctx, examples, 32)
 	if err != nil {
@@ -53,7 +53,7 @@ func TestPrefer(t *testing.T) {
 
 func TestPreferErrors(t *testing.T) {
 	ctx, m := context.Background(), tinyModel(t)
-	one := []Preference{{Messages: []Message{{"user", "red"}}, Chosen: "stop", Rejected: "go"}}
+	one := []Preference{{Messages: []Message{{Role: "user", Text: "red"}}, Chosen: "stop", Rejected: "go"}}
 	for name, f := range map[string]func() error{
 		"no steps": func() error { _, err := m.Preferences(ctx, one, 0); return err },
 		"same":     func() error { _, err := m.Preferences(ctx, []Preference{{Chosen: "a", Rejected: "a"}}, 8); return err },
@@ -83,7 +83,7 @@ func TestPreferErrors(t *testing.T) {
 	if _, err := a.Prefer(ctx, set, nil, -1, nn.FitConfig{Epochs: 1}); err == nil {
 		t.Error("negative beta")
 	}
-	conversations, err := m.Conversations([][]Message{{{"user", "red"}, {"assistant", "stop"}}}, 32)
+	conversations, err := m.Conversations([][]Message{{{Role: "user", Text: "red"}, {Role: "assistant", Text: "stop"}}}, 32)
 	if err != nil {
 		t.Fatal(err)
 	}

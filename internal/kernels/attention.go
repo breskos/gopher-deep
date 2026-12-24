@@ -372,7 +372,9 @@ func Rotate[T Float](y, x []T, size int, a *Angles, back bool) {
 type KeyCache struct {
 	n            int // steps
 	keys, values [][]float32
-	card         any // the keys and values on a device, see CardOf
+	card         any     // the keys and values on a device, see CardOf
+	small        *small8 // keys and values in 8 bits instead of keys and values, see Use8Bits
+	d            int     // values per head
 }
 
 // Len returns the number of steps.
@@ -385,6 +387,9 @@ func (c *KeyCache) Cut(n int) {
 
 // Bytes returns the size of the memory.
 func (c *KeyCache) Bytes() (n int) {
+	if c.small != nil {
+		return c.small.bytes()
+	}
 	for h := range c.keys {
 		n += 4 * (cap(c.keys[h]) + cap(c.values[h]))
 	}
@@ -394,6 +399,12 @@ func (c *KeyCache) Bytes() (n int) {
 // add appends new rows of keys and values [steps, KeySize].
 func (c *KeyCache) add(a Attention, k, v []float32) {
 	d, size := a.Size/a.Heads, a.KeySize()
+	c.d = d
+	if c.small != nil {
+		c.small.add(c.n, d, size, k, v)
+		c.n += len(k) / size
+		return
+	}
 	if c.keys == nil {
 		c.keys, c.values = make([][]float32, size/d), make([][]float32, size/d)
 	}
@@ -418,10 +429,14 @@ func AttentionCached(run Workers, a Attention, y, q, k, v []float32, c *KeyCache
 	c.add(a, k, v)
 	d, keys := a.Size/a.Heads, c.n
 	scale := float32(a.scale(d))
+	extra := 0
+	if c.small != nil {
+		extra = smallBlock * (d + a.Steps)
+	}
 	work := func(lo, hi int) {
 		s := keySpaces.Get().(*[]float32)
 		defer keySpaces.Put(s)
-		if n := a.Steps * (2*d + keys); cap(*s) < n {
+		if n := a.Steps*(2*d+keys) + extra; cap(*s) < n {
 			*s = make([]float32, n+n/2)
 		}
 		scratch := (*s)[:cap(*s)]
@@ -434,7 +449,11 @@ func AttentionCached(run Workers, a Attention, y, q, k, v []float32, c *KeyCache
 			}
 			from, _ := a.share(h)
 			clear(w)
-			MatMulT(w, qh, c.keys[from][:keys*d], a.Steps, keys, d)
+			if c.small != nil {
+				c.small.scores(w, qh, scratch, from, a.Steps, keys, d)
+			} else {
+				MatMulT(w, qh, c.keys[from][:keys*d], a.Steps, keys, d)
+			}
 			for i := range a.Steps {
 				row := w[i*keys : (i+1)*keys]
 				seen, first := past+i+1, 0
@@ -446,7 +465,11 @@ func AttentionCached(run Workers, a Attention, y, q, k, v []float32, c *KeyCache
 				clear(row[seen:])
 			}
 			clear(yh)
-			MatMul(yh, w, c.values[from][:keys*d], a.Steps, keys, d)
+			if c.small != nil {
+				c.small.mix(yh, w, scratch, from, a.Steps, keys, d)
+			} else {
+				MatMul(yh, w, c.values[from][:keys*d], a.Steps, keys, d)
+			}
 			for i, o := 0, h*d; o < len(y); i, o = i+d, o+a.Size {
 				copy(y[o:o+d], yh[i:i+d])
 			}

@@ -1,6 +1,7 @@
 package language
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"strings"
@@ -52,6 +53,8 @@ type settings struct {
 	localBase, scale float64
 	// shift is added to the gains of the norms, which Gemma stores without the 1.
 	shift float32
+	// pooling tells how Embed joins the tokens, as Info.Pooling; empty is "mean".
+	pooling string
 }
 
 // architectures tells which networks forward can compute.
@@ -167,7 +170,7 @@ func load(s source, cfg Config) (*Model, error) {
 	if l.err != nil {
 		return nil, l.err
 	}
-	m.info = Info{Name: l.name, Architecture: l.architecture, Blocks: l.blocks, Width: l.width, Context: l.context, Weights: l.weights, Bytes: l.bytes}
+	m.info = Info{Name: l.name, Architecture: l.architecture, Blocks: l.blocks, Width: l.width, Context: l.context, Weights: l.weights, Bytes: l.bytes, Pooling: cmp.Or(l.pooling, "mean")}
 	m.prepareTexts(l.template, l.ends)
 	return m, nil
 }

@@ -33,17 +33,29 @@ type ServerConfig struct {
 	Tokens int
 	// Options are used for everything that a request leaves open.
 	Options Options
+	// Embedders answer /v1/embeddings under their names, next to the language models, whose
+	// Model.Embed works best for models made for it. A *Model is an Embedder.
+	Embedders map[string]Embedder
+}
+
+// Embedder turns a text into a vector, for /v1/embeddings.
+type Embedder interface {
+	Embed(ctx context.Context, text string) ([]float32, error)
 }
 
 // Handler answers over HTTP in the format of the API of OpenAI, which many programs can use:
 //
 //	POST /v1/chat/completions   {"messages": [{"role": "user", "content": "Hello!"}], "stream": true}
+//	POST /v1/embeddings         {"input": ["a text", "another"]}
 //	GET  /v1/models             the names of the models
 //	GET  /health                200 while the program works
 //
-// It knows model, messages, stream, max_tokens, max_completion_tokens, temperature, top_p, stop
-// and seed, and ignores other fields. A conversation that grows from request to request is not
-// read again from the beginning.
+// For answers, it knows model, messages (also with tool_calls and the role tool), stream,
+// max_tokens, max_completion_tokens, temperature, top_p, stop, seed, tools, tool_choice and
+// response_format with json_object or json_schema, and ignores other fields. For embeddings,
+// it knows model, input as a text or a list of texts, encoding_format and dimensions. A
+// conversation that grows from request to request is not read again from the beginning, and a
+// new one copies the beginning that it shares with another, such as the instructions.
 //
 // It has no login and no encryption. Put it behind a server that has, before you open it to
 // the internet.
@@ -92,9 +104,16 @@ func NewHandler(m *Model, cfg ServerConfig) (*Handler, error) {
 		}
 		h.names = append(h.names, name)
 	}
+	for name, e := range cfg.Embedders {
+		if e == nil || h.models[name] != nil {
+			return nil, fmt.Errorf("language: embedder %q is nil or has the name of a model", name)
+		}
+		h.names = append(h.names, name)
+	}
 	slices.Sort(h.names)
 	h.models[""] = m
 	h.mux.HandleFunc("POST /v1/chat/completions", h.chat)
+	h.mux.HandleFunc("POST /v1/embeddings", h.embeddings)
 	h.mux.HandleFunc("GET /v1/models", h.list)
 	h.mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		if h.draining.Load() {
@@ -173,12 +192,36 @@ func (t *texts) UnmarshalJSON(b []byte) error {
 	return json.Unmarshal(b, (*[]string)(t))
 }
 
+// toolCall is a call of a tool in the format of OpenAI.
+type toolCall struct {
+	Index    *int   `json:"index,omitempty"`
+	ID       string `json:"id"`
+	Type     string `json:"type"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
+}
+
 type request struct {
 	Model    string `json:"model"`
 	Messages []struct {
-		Role    string  `json:"role"`
-		Content content `json:"content"`
+		Role      string     `json:"role"`
+		Content   content    `json:"content"`
+		ToolCalls []toolCall `json:"tool_calls"`
+		CallID    string     `json:"tool_call_id"`
 	} `json:"messages"`
+	Tools []struct {
+		Type     string `json:"type"`
+		Function Tool   `json:"function"`
+	} `json:"tools"`
+	ToolChoice json.RawMessage `json:"tool_choice"`
+	Format     *struct {
+		Type   string `json:"type"`
+		Schema *struct {
+			Schema json.RawMessage `json:"schema"`
+		} `json:"json_schema"`
+	} `json:"response_format"`
 	Stream      bool     `json:"stream"`
 	MaxTokens   int      `json:"max_tokens"`
 	MaxNew      int      `json:"max_completion_tokens"`
@@ -215,6 +258,49 @@ func (h *Handler) options(r *request) Options {
 	return o
 }
 
+// shape reads tools, tool_choice and response_format.
+func (r *request) shape(o *Options) error {
+	for _, t := range r.Tools {
+		if t.Type != "function" {
+			return fmt.Errorf("tools of type %q are not possible, only function", t.Type)
+		}
+		o.Tools = append(o.Tools, t.Function)
+	}
+	if len(r.ToolChoice) > 0 && string(r.ToolChoice) != "null" {
+		var choice struct {
+			Function struct {
+				Name string `json:"name"`
+			} `json:"function"`
+		}
+		if json.Unmarshal(r.ToolChoice, &o.ToolChoice) != nil {
+			if err := json.Unmarshal(r.ToolChoice, &choice); err != nil || choice.Function.Name == "" {
+				return errors.New("tool_choice must be auto, none, required or a function")
+			}
+			o.ToolChoice = choice.Function.Name
+		}
+	}
+	if r.Format == nil {
+		return nil
+	}
+	switch r.Format.Type {
+	case "text":
+	case "json_object":
+		o.Schema = mustSchema(map[string]any{"type": "object"})
+	case "json_schema":
+		if r.Format.Schema == nil || len(r.Format.Schema.Schema) == 0 {
+			return errors.New("response_format json_schema needs a schema")
+		}
+		s, err := NewSchema(r.Format.Schema.Schema)
+		if err != nil {
+			return err
+		}
+		o.Schema = s
+	default:
+		return fmt.Errorf("response_format %q is not possible", r.Format.Type)
+	}
+	return nil
+}
+
 func (h *Handler) chat(w http.ResponseWriter, r *http.Request) {
 	var q request
 	if h.draining.Load() {
@@ -232,21 +318,30 @@ func (h *Handler) chat(w http.ResponseWriter, r *http.Request) {
 	}
 	messages := make([]Message, len(q.Messages))
 	for i, msg := range q.Messages {
-		messages[i] = Message{msg.Role, string(msg.Content)}
+		messages[i] = Message{Role: msg.Role, Text: string(msg.Content), CallID: msg.CallID}
 		if msg.Role == "developer" {
 			messages[i].Role = "system"
+		}
+		for _, c := range msg.ToolCalls {
+			messages[i].Calls = append(messages[i].Calls, Call{ID: c.ID, Name: c.Function.Name, Arguments: json.RawMessage(c.Function.Arguments)})
 		}
 	}
 	// Mistakes must be known before the answer begins.
 	o := h.options(&q)
-	check := o
-	err := check.prepare()
+	err := q.shape(&o)
+	if err == nil {
+		check := o
+		err = check.prepare()
+	}
+	if err == nil {
+		_, err = checkTools(o.Tools, o.ToolChoice, m.toolStyle())
+	}
 	var tokens []int
 	if err == nil && len(messages) == 0 {
 		err = errors.New("messages is empty")
 	}
 	if err == nil {
-		tokens, err = m.Tokens(messages, true)
+		tokens, err = m.tokens(messages, o.Tools, true)
 	}
 	if err == nil && len(tokens) > m.info.Context {
 		err = fmt.Errorf("%w: %d tokens do not fit in %d", ErrTooLong, len(tokens), m.info.Context)
@@ -256,19 +351,11 @@ func (h *Handler) chat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if h.waiting.Add(1) > int64(h.cfg.Sessions+h.cfg.Queue) {
-		h.waiting.Add(-1)
-		w.Header().Set("Retry-After", "5")
-		refuse(w, http.StatusServiceUnavailable, errors.New("too many requests at the same time"))
+	leave, ok := h.enter(w, r)
+	if !ok {
 		return
 	}
-	defer h.waiting.Add(-1)
-	select {
-	case h.slots <- struct{}{}:
-	case <-r.Context().Done():
-		return
-	}
-	defer func() { <-h.slots }()
+	defer leave()
 	s := h.take(m, tokens)
 	defer h.give(s)
 
@@ -289,9 +376,47 @@ func (h *Handler) chat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply.Object = "chat.completion"
-	reply.Choices = []choiceOf{{Message: &Message{"assistant", a.Text}, Reason: reason(a)}}
+	message := &said{Role: "assistant", Text: &a.Text, Calls: calls(a.Calls, false)}
+	if a.Text == "" && len(a.Calls) > 0 {
+		message.Text = nil
+	}
+	reply.Choices = []choiceOf{{Message: message, Reason: reason(a)}}
 	reply.Usage = &usage{len(tokens), a.Tokens, len(tokens) + a.Tokens}
 	answer(w, http.StatusOK, reply)
+}
+
+// enter waits for a free session. It returns false if the request is refused or given up.
+func (h *Handler) enter(w http.ResponseWriter, r *http.Request) (leave func(), ok bool) {
+	if h.waiting.Add(1) > int64(h.cfg.Sessions+h.cfg.Queue) {
+		h.waiting.Add(-1)
+		w.Header().Set("Retry-After", "5")
+		refuse(w, http.StatusServiceUnavailable, errors.New("too many requests at the same time"))
+		return nil, false
+	}
+	select {
+	case h.slots <- struct{}{}:
+	case <-r.Context().Done():
+		h.waiting.Add(-1)
+		return nil, false
+	}
+	return func() {
+		<-h.slots
+		h.waiting.Add(-1)
+	}, true
+}
+
+// calls turns calls into the format of OpenAI; a stream numbers them.
+func calls(list []Call, numbered bool) []toolCall {
+	var out []toolCall
+	for i, c := range list {
+		t := toolCall{ID: c.ID, Type: "function"}
+		t.Function.Name, t.Function.Arguments = c.Name, string(c.Arguments)
+		if numbered {
+			t.Index = &i
+		}
+		out = append(out, t)
+	}
+	return out
 }
 
 // take returns the idle session that knows most of a text, or a new one.
@@ -304,15 +429,23 @@ func (h *Handler) take(m *Model, tokens []int) *Session {
 			best, known = i, n
 		}
 	}
-	// A session that shares only the instructions at the start stays for its own
-	// conversation, as long as there is space for others.
+	// A session that shares only a beginning, such as the instructions, stays for its own
+	// conversation as long as there is space for others; the new one gets a copy of what
+	// they share, so that it does not read it again.
 	if best >= 0 && (known >= len(h.idle[best].tokens)*3/4 || len(h.idle) >= h.cfg.Sessions) {
 		s := h.idle[best]
 		h.idle = slices.Delete(h.idle, best, best+1)
 		return s
 	}
+	if best >= 0 && known >= shareFrom {
+		return h.idle[best].copyOf(known)
+	}
 	return m.NewSession()
 }
+
+// shareFrom is the smallest number of tokens at the start that a new session copies from
+// another instead of reading them.
+const shareFrom = 16
 
 // give keeps a session for the next request and forgets the oldest if there are too many.
 func (h *Handler) give(s *Session) {
@@ -331,15 +464,23 @@ type usage struct {
 }
 
 type choiceOf struct {
-	Index   int      `json:"index"`
-	Message *Message `json:"message,omitempty"`
-	Delta   *delta   `json:"delta,omitempty"`
-	Reason  *string  `json:"finish_reason"`
+	Index   int     `json:"index"`
+	Message *said   `json:"message,omitempty"`
+	Delta   *delta  `json:"delta,omitempty"`
+	Reason  *string `json:"finish_reason"`
+}
+
+// said is an answer in the format of OpenAI.
+type said struct {
+	Role  string     `json:"role"`
+	Text  *string    `json:"content"`
+	Calls []toolCall `json:"tool_calls,omitempty"`
 }
 
 type delta struct {
-	Role string `json:"role,omitempty"`
-	Text string `json:"content,omitempty"`
+	Role  string     `json:"role,omitempty"`
+	Text  string     `json:"content,omitempty"`
+	Calls []toolCall `json:"tool_calls,omitempty"`
 }
 
 type reply struct {
@@ -354,7 +495,10 @@ type reply struct {
 
 func reason(a Answer) *string {
 	s := "length"
-	if a.Complete {
+	switch {
+	case len(a.Calls) > 0:
+		s = "tool_calls"
+	case a.Complete:
 		s = "stop"
 	}
 	return &s
@@ -388,6 +532,9 @@ func (r reply) stream(ctx context.Context, s *Session, tokens []int, o Options) 
 	a, err := s.write(ctx, tokens, o, true)
 	if err != nil {
 		send(map[string]any{"error": map[string]any{"message": err.Error(), "type": "server_error"}})
+		return
+	}
+	if len(a.Calls) > 0 && !piece(delta{Calls: calls(a.Calls, true)}, nil) {
 		return
 	}
 	r.Usage = &usage{len(tokens), a.Tokens, len(tokens) + a.Tokens}

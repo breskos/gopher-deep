@@ -59,8 +59,69 @@ When the conversation no longer fits, `Ask` forgets the oldest questions. If you
 | `Repeat` | 1.1 helps small models that repeat themselves |
 | `Stop` | Ends the answer before a text such as `"\n"` |
 | `Draft`, `Guesses` | A small model guesses, the large one checks, see [faster with a helper](#faster-with-a-helper) |
+| `Schema` | The answer is JSON of a schema, see [answers in JSON](#answers-in-json) |
+| `Tools`, `ToolChoice` | The model calls functions, see [call tools](#call-tools) |
 
 What users write cannot pretend to be an instruction of the system: names such as `<|im_start|>` are ordinary text in their messages. But a model can still be talked into things. Do not let its answers trigger anything that you would not let the user do.
+
+## Answers in JSON
+
+A program that reads the answer needs it in a form that it can parse. A schema in the language [JSON Schema](https://json-schema.org) makes sure of it: at every step the model can only choose tokens that keep the answer valid, so it is always complete JSON of the schema, unless `Tokens` ends it before:
+
+```go
+schema, err := language.NewSchema([]byte(`{
+	"type": "object",
+	"properties": {
+		"order":   {"type": "integer"},
+		"problem": {"enum": ["broken", "missing", "late"]}
+	},
+	"required": ["order", "problem"]
+}`))
+a, err := m.Chat(ctx, []language.Message{
+	{Role: "system", Text: "Read the complaint and answer in JSON."},
+	{Role: "user", Text: mail},
+}, language.Options{Schema: schema})
+var complaint struct {
+	Order   int
+	Problem string
+}
+err = json.Unmarshal([]byte(a.Text), &complaint)
+```
+
+The schema only shapes the answer; tell the model in the messages what it should write, or it fills the form with whatever fits. Objects with `properties` get only those, in any order; strings, arrays, `enum`, `const`, `anyOf` and references with `$ref` are kept, `pattern`, `format`, `minimum` and `maximum` are not. Finding the allowed tokens costs about 0.3 ms per token with a vocabulary of 150,000 tokens, little against the time of the token itself. `Draft` is not used then.
+
+## Call tools
+
+A model can ask your program to do something: look up an order, compute, search. Describe the functions, and the answer holds calls instead of a text:
+
+```go
+tools := []language.Tool{{
+	Name:        "order_status",
+	Description: "The status of an order",
+	Parameters:  json.RawMessage(`{"type": "object", "properties": {"order": {"type": "integer"}}, "required": ["order"]}`),
+}}
+s := m.NewSession("You help customers of a bicycle shop.")
+a, err := s.Ask(ctx, "Where is my order 1234?", language.Options{Tools: tools})
+for _, c := range a.Calls {
+	result := run(c.Name, c.Arguments) // your function
+	s.Messages = append(s.Messages, language.Message{Role: "tool", Text: result, CallID: c.ID})
+}
+a, err = s.Chat(ctx, s.Messages, language.Options{Tools: tools}) // the answer with the result
+s.Messages = append(s.Messages, language.Message{Role: "assistant", Text: a.Text, Calls: a.Calls})
+```
+
+The tools are written into the conversation in the form that the model has learned: Qwen, Hermes and most others between `<tool_call>` tags, Llama 3.1 and later as a JSON object. When a call begins, the arguments are guided by the parameters as with `Schema`, so they always fit. `ToolChoice` is `language.ToolsAuto` (the model decides), `ToolsNone`, `ToolsRequired` or the name of a tool that must be called. Whether a model calls tools well depends on its training: use one made for it, such as Qwen2.5-Instruct, and check what it calls before your program runs it.
+
+## Vectors for search
+
+`Embed` turns a text into a vector of length 1 that describes its meaning; texts that mean the same have a dot product near 1:
+
+```go
+e, err := language.Load("qwen3-embedding-0.6b-q8_0.gguf", language.Config{})
+v, err := e.Embed(ctx, "How do I fix a flat tire?")
+```
+
+Models made for it, such as Qwen3-Embedding, give good vectors and tell in their file how the tokens are joined (`Info().Pooling`: the mean, the first or the last token). Most of them want an instruction before a question that searches, as their card describes, and none before the texts that are found. Chat models give vectors too, but poorer ones. To search, put the vectors into an `explain.NewIndex`, see [find similar things](similarity.md#find-similar-things).
 
 ## Sort texts without training
 
@@ -128,7 +189,17 @@ err = serve.ListenAndServe(ctx, "localhost:8080", h) // until ctx ends
 
 When ctx ends, the handler drains: new requests get status 503 and `/health` says so, answers that are being written finish. `ServerConfig.Queue` limits the requests that wait and `MaxBody` their size.
 
-The handler speaks the format of the OpenAI API, `POST /v1/chat/completions`, also word by word with `"stream": true`. Programs for that API work with it once you change their address. A conversation that goes on is not read again from the beginning. There is no login: put it behind a server that has one.
+The handler speaks the format of the OpenAI API: `POST /v1/chat/completions`, also word by word with `"stream": true`, with `tools`, `tool_choice` and `response_format` (`json_object` or `json_schema`), and `POST /v1/embeddings`. Programs for that API should work with it once you change their address; that has only been tried with requests written by hand so far. A conversation that goes on is not read again from the beginning, and a new one copies the beginning that it shares with another, such as long instructions. There is no login: put it behind a server that has one.
+
+For vectors, every language model of the handler answers `/v1/embeddings`; better, give a model made for it:
+
+```go
+h, err := language.NewHandler(chat, language.ServerConfig{
+	Embedders: map[string]language.Embedder{"embedding": e}, // e from language.Load
+})
+```
+
+`ServerConfig.Embedders` takes anything with a method `Embed`, also a text encoder of your own.
 
 **Several users:** `ServerConfig.Sessions` answers that many requests at the same time. Their next tokens are computed in one pass, which reads the weights once for all, so several answers take not much longer than one. With a model of 110 million weights and 4 bits, larger than the caches of the processor, an M4 wrote 279 tokens per second for one user, 562 for four and 711 for eight. The larger the model, the more it gains. Sessions in goroutines of your own are computed together just the same.
 
@@ -155,6 +226,10 @@ A token is about three quarters of an English word. The speed grows about as fas
 
 Reading is much faster than writing, because many words are computed at once. Writing is limited by the speed of the memory: every word needs all weights.
 
+**Long conversations.** Every token that a conversation remembers needs memory: for a model with 28 blocks and 4 heads of keys of 128 values, 112 KB. With `Config{MemoryBits: 8}` the keys and values are kept in 8 bits, a quarter of that, so four times as many tokens or users fit; the scores change in about the third digit. They stay on the processor then, also with a `Device`.
+
+**One beginning, many questions.** `Session.Copy` returns a session that remembers the same without reading it again: read a long document once, then ask about it in several copies, in goroutines of their own if you like.
+
 Go frees memory only after it has grown to about twice of what is needed. If a large model barely fits, set the limit that your computer can afford, for example `GOMEMLIMIT=10GiB`.
 
 ### On the graphics card
@@ -179,7 +254,7 @@ The weights move to the card with the first answer and stay there, packed with 4
 
 Writing, where every token needs all weights, is the card's strength. Reading a long question is faster on the processor, whose matrix unit computes many tokens at once; for short questions and long answers the card wins. The card computes the weights exactly as packed, the processor rounds the inputs to 8 bits first, so the scores differ in the last digits; with `Greedy` the answers were the same. `cd gpu && go test -run='^$' -bench=Language .` measures it, and `cd gpu && go run ./examples/write model.gguf "a question"` compares both with your model.
 
-On the card: the packed products, RMS normalization, the turning of positions, attention over the kept keys and the functions in between. Embeddings, choosing the next token, adapting with `Adapt` and learning from preferences stay on the processor. Several sessions share a card as they share a processor. A conversation stays on the device where it began; after `Session` cuts it back to the start, it may move.
+On the card: the packed products, RMS normalization, the turning of positions, attention over the kept keys and the functions in between. The embedding table of the tokens, choosing the next token, adapting with `Adapt` and learning from preferences stay on the processor. `Embed` computes on the card as well. Several sessions share a card as they share a processor. A conversation stays on the device where it began; after `Session` cuts it back to the start, it may move.
 
 ## Other models
 

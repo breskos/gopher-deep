@@ -58,7 +58,7 @@ type cardCache struct {
 func (o *onDevice) attentionCached(t *Tape, q, k, v *Var, cache *KeyCache, a kernels.Attention, scale float64) *Var {
 	place := kernels.CardOf(cache)
 	held, _ := (*place).(*cardCache)
-	if cache.OnHost() && cache.Len() > 0 {
+	if cache.OnHost() && cache.Len() > 0 || cache.Bits() == 8 {
 		return nil
 	}
 	if held != nil && held.dev != o.dev && cache.Len() > 0 {

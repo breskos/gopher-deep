@@ -47,6 +47,15 @@ type Options struct {
 	Draft *Model
 	// Guesses is the number of tokens that Draft guesses at a time. Default 4.
 	Guesses int
+	// Schema makes the answer a JSON value that fits it: the model can only write tokens
+	// that keep the answer valid. It writes without Draft then.
+	Schema *Schema
+	// Tools are functions that the model may call in Chat and Ask: Answer.Calls holds the
+	// calls, whose arguments always fit the parameters of the tools.
+	Tools []Tool
+	// ToolChoice is ToolsAuto (the default), ToolsNone, ToolsRequired or the name of the tool
+	// that must be called.
+	ToolChoice string
 }
 
 // Answer is what a model has written. If a context.Context ends the work early, it holds the
@@ -59,9 +68,15 @@ type Answer struct {
 	// Complete tells that the model or a text of Options.Stop has ended the answer, not a
 	// limit or OnText.
 	Complete bool
+	// Calls are the calls of Options.Tools that the model has written; Text is then what it
+	// wrote besides them.
+	Calls []Call
 }
 
 func (o *Options) prepare() error {
+	if o.Schema != nil && len(o.Tools) > 0 && o.ToolChoice != ToolsNone {
+		return errors.New("language: Schema and Tools do not go together")
+	}
 	if o.Tokens < 0 || !(o.Temperature >= 0) || o.TopK < 0 || !(o.TopP >= 0 && o.TopP <= 1) || !(o.Repeat >= 0) || slices.Contains(o.Stop, "") || o.Guesses < 0 {
 		return fmt.Errorf("language: these options are not possible: Tokens %d, Temperature %v, TopK %d, TopP %v, Repeat %v, Stop %q, Guesses %d", o.Tokens, o.Temperature, o.TopK, o.TopP, o.Repeat, o.Stop, o.Guesses)
 	}
@@ -110,10 +125,42 @@ func (m *Model) NewSession(system ...string) *Session {
 		m: m, caches: make([]grad.KeyCache, len(m.blocks)), tape: grad.NewTape(m.writing()...),
 		turns: m.newTurns(0, 0),
 	}
+	if m.cfg.MemoryBits == 8 {
+		for i := range s.caches {
+			s.caches[i].Use8Bits()
+		}
+	}
 	for _, text := range system {
-		s.Messages = append(s.Messages, Message{"system", text})
+		s.Messages = append(s.Messages, Message{Role: "system", Text: text})
 	}
 	return s
+}
+
+// Copy returns a new session that remembers the same, without reading it again, and has a
+// copy of Messages: for example to ask several questions about a long document that the model
+// has read once. The memory is copied, so that both sessions can go on independently. A
+// session whose memory a Device keeps is not copied; then the new one reads again what it
+// needs.
+func (s *Session) Copy() *Session {
+	out := s.copyOf(len(s.tokens))
+	out.Messages = slices.Clone(s.Messages)
+	return out
+}
+
+// copyOf returns a new session that remembers the first n tokens.
+func (s *Session) copyOf(n int) *Session {
+	out := s.m.NewSession()
+	n = min(n, len(s.tokens))
+	caches := make([]grad.KeyCache, len(s.caches))
+	for i := range s.caches {
+		c, ok := s.caches[i].Clone(n)
+		if !ok {
+			return out
+		}
+		caches[i] = c
+	}
+	out.caches, out.tokens = caches, slices.Clone(s.tokens[:n])
+	return out
 }
 
 // Len returns the number of tokens that the session remembers.
@@ -219,9 +266,9 @@ func shared(a, b []int) int {
 // Ask answers a question and adds both to Messages. If the conversation no longer fits in
 // the context of the model, Ask forgets the oldest messages after those of the system.
 func (s *Session) Ask(ctx context.Context, question string, o Options) (Answer, error) {
-	messages := append(slices.Clone(s.Messages), Message{"user", question})
+	messages := append(slices.Clone(s.Messages), Message{Role: "user", Text: question})
 	for {
-		tokens, err := s.m.Tokens(messages, true)
+		tokens, err := s.m.tokens(messages, o.Tools, true)
 		if err != nil {
 			return Answer{}, err
 		}
@@ -241,7 +288,7 @@ func (s *Session) Ask(ctx context.Context, question string, o Options) (Answer, 
 	}
 	a, err := s.Chat(ctx, messages, o)
 	if err == nil {
-		s.Messages = append(messages, Message{"assistant", a.Text})
+		s.Messages = append(messages, Message{Role: "assistant", Text: a.Text, Calls: a.Calls})
 	}
 	return a, err
 }
@@ -252,7 +299,7 @@ func (s *Session) Chat(ctx context.Context, messages []Message, o Options) (Answ
 	if len(messages) == 0 {
 		return Answer{}, errors.New("language: no messages")
 	}
-	tokens, err := s.m.Tokens(messages, true)
+	tokens, err := s.m.tokens(messages, o.Tools, true)
 	if err != nil {
 		return Answer{}, err
 	}
@@ -269,6 +316,17 @@ func (s *Session) write(ctx context.Context, tokens []int, o Options, trim bool)
 	if err := o.prepare(); err != nil {
 		return Answer{}, err
 	}
+	call, err := checkTools(o.Tools, o.ToolChoice, s.m.toolStyle())
+	if err != nil {
+		return Answer{}, err
+	}
+	g := s.m.toolGuide(call, o.ToolChoice)
+	if o.Schema != nil {
+		g = newGuide(s.m, o.Schema, "", "")
+	}
+	if g != nil {
+		o.Draft = nil
+	}
 	scores, read, err := s.follow(ctx, tokens)
 	if err != nil {
 		return Answer{}, err
@@ -282,6 +340,13 @@ func (s *Session) write(ctx context.Context, tokens []int, o Options, trim bool)
 	}()
 	c := choice.Chooser{Temperature: o.Temperature, TopK: o.TopK, TopP: o.TopP, Rand: o.Rand}
 	w := writer{stop: o.Stop, trim: trim, on: o.OnText}
+	if call != nil && o.ToolChoice != ToolsNone {
+		// Calls are not shown piece by piece.
+		w.quiet = callStart
+		if s.m.toolStyle() == llamaStyle {
+			w.quiet, w.quietFirst = "{", true
+		}
+	}
 	recent := slices.Clone(tokens[max(0, len(tokens)-64):])
 	if o.Draft != nil && (s.draft == nil || s.draft.m != o.Draft) {
 		if !sameTokens(s.m, o.Draft) {
@@ -297,7 +362,13 @@ func (s *Session) write(ctx context.Context, tokens []int, o Options, trim bool)
 			next, err = s.guess(ctx, &c, o, scores, recent, min(o.Guesses, room-1))
 		} else {
 			var token int
-			token, err = c.Choose(s.prepare(scores, recent, o))
+			p := s.prepare(scores, recent, o)
+			if g != nil {
+				err = g.allow(p)
+			}
+			if err == nil {
+				token, err = c.Choose(p)
+			}
 			next = []int{token}
 		}
 		if err != nil {
@@ -311,6 +382,9 @@ func (s *Session) write(ctx context.Context, tokens []int, o Options, trim bool)
 			}
 			a.Tokens++
 			recent = append(recent, token)
+			if g != nil {
+				g.take(s.m.words.Bytes(token))
+			}
 			if !w.add(s.m.words.Bytes(token)) {
 				a.Complete, ended = w.stopped, true
 				break
@@ -325,6 +399,9 @@ func (s *Session) write(ctx context.Context, tokens []int, o Options, trim bool)
 	}
 	w.finish()
 	a.Text = w.text.String()
+	if call != nil && o.ToolChoice != ToolsNone {
+		a.Text, a.Calls = s.m.calls(a.Text, o.Rand)
+	}
 	return a, err
 }
 
@@ -361,6 +438,11 @@ type writer struct {
 	text    strings.Builder
 	waiting []byte
 	stopped bool // one of stop was there
+	// From quiet on, the text is no longer given to on; with quietFirst, only if the text
+	// starts with it.
+	quiet      string
+	quietFirst bool
+	silent     bool
 }
 
 // add returns false at the end of the answer.
@@ -379,7 +461,11 @@ func (w *writer) add(b []byte) bool {
 		w.waiting = w.waiting[:end]
 		return false
 	}
-	for _, s := range w.stop {
+	hold := w.stop
+	if w.quiet != "" && !w.silent {
+		hold = append(slices.Clip(hold), w.quiet)
+	}
+	for _, s := range hold {
 		for n := min(len(s)-1, len(w.waiting)); n > 0; n-- {
 			if bytes.HasSuffix(w.waiting, []byte(s[:n])) {
 				end = min(end, len(w.waiting)-n)
@@ -405,8 +491,17 @@ func (w *writer) emit(n int) bool {
 	}
 	s := strings.ToValidUTF8(string(w.waiting[:n]), "\uFFFD")
 	w.waiting = w.waiting[n:]
+	before := w.text.Len()
 	w.text.WriteString(s)
-	return w.on == nil || w.on(s)
+	if w.silent {
+		s = ""
+	} else if w.quiet != "" {
+		from := max(0, before-len(w.quiet))
+		if i := strings.Index(w.text.String()[from:], w.quiet); i >= 0 && (!w.quietFirst || from+i == 0) {
+			w.silent, s = true, w.text.String()[before:max(before, from+i)]
+		}
+	}
+	return w.on == nil || s == "" || w.on(s)
 }
 
 func (w *writer) finish() { w.emit(len(w.waiting)) }
@@ -425,7 +520,7 @@ func (s *Session) Choose(ctx context.Context, messages []Message, options []stri
 	texts := make([][]int, len(options))
 	for i, o := range options {
 		var err error
-		if texts[i], err = m.Tokens(append(slices.Clone(messages), Message{"assistant", o}), false); err != nil {
+		if texts[i], err = m.Tokens(append(slices.Clone(messages), Message{Role: "assistant", Text: o}), false); err != nil {
 			return nil, err
 		}
 		if slices.ContainsFunc(texts[:i], func(t []int) bool { return slices.Equal(t, texts[i]) }) {

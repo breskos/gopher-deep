@@ -201,6 +201,7 @@ Talks with a language model, serves it over HTTP, or lets it sort texts without 
 
 ```
 go run ./examples/language chat model.gguf
+go run ./examples/language serve model.gguf
 go run ./examples/language classify model.gguf reviews.csv
 ```
 
@@ -225,7 +226,7 @@ go run ./examples/compare -network resnet18
 
 ## A language model on the graphics card
 
-Lets a language model answer the same question on the processor and on the card and tells how long each one takes. It needs a GGUF file and also belongs to the module for [graphics cards](../docs/gpu.md#predictions).
+Lets a language model answer the same question on the processor and on the card and tells how long each one takes. It needs a GGUF file and also belongs to the module for [graphics cards](../docs/language.md#on-the-graphics-card).
 
 ```
 cd gpu

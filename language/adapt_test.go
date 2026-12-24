@@ -18,9 +18,9 @@ import (
 func TestAdapt(t *testing.T) {
 	ctx, m := context.Background(), tinyModel(t)
 	examples := [][]Message{
-		{{"user", "red"}, {"assistant", "stop"}},
-		{{"user", "green"}, {"assistant", "go"}},
-		{{"user", "red"}, {"assistant", "stop"}, {"user", "green"}, {"assistant", "go"}},
+		{{Role: "user", Text: "red"}, {Role: "assistant", Text: "stop"}},
+		{{Role: "user", Text: "green"}, {Role: "assistant", Text: "go"}},
+		{{Role: "user", Text: "red"}, {Role: "assistant", Text: "stop"}, {Role: "user", Text: "green"}, {Role: "assistant", Text: "go"}},
 	}
 	set, err := m.Conversations(examples, 48)
 	if err != nil {
@@ -155,7 +155,7 @@ func TestConversations(t *testing.T) {
 		examples [][]Message
 		steps    int
 	}{
-		"steps": {[][]Message{messages}, 0}, "nothing": {nil, 5}, "role": {[][]Message{{{"x", ""}}}, 5}, "short": {[][]Message{messages}, 9},
+		"steps": {[][]Message{messages}, 0}, "nothing": {nil, 5}, "role": {[][]Message{{{Role: "x", Text: ""}}}, 5}, "short": {[][]Message{messages}, 9},
 	} {
 		if _, err := m.Conversations(c.examples, c.steps); err == nil {
 			t.Errorf("%s: no error", name)

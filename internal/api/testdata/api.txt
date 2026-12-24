@@ -490,6 +490,9 @@ hub: type: TextConfig struct {; Config; persist.TextEncoderConfig; }
 hub: var: ErrHash = errors.New("hub: wrong checksum")
 hub: var: ErrOffline = errors.New("hub: the file is not on this computer")
 hub: var: ErrUnknown = errors.New("hub: unknown model")
+language: const: ToolsAuto = "auto"
+language: const: ToolsNone = "none"
+language: const: ToolsRequired = "required"
 language: func (a *Adaptation) Fit(ctx context.Context, train, val data.Dataset, cfg nn.FitConfig) (*nn.History, error)
 language: func (a *Adaptation) Model() *Model
 language: func (a *Adaptation) Prefer(ctx context.Context, train, val data.Dataset, beta float64, cfg nn.FitConfig) (*nn.History, error)
@@ -500,6 +503,7 @@ language: func (m *Model) Adapt(cfg AdaptConfig) (*Adaptation, error)
 language: func (m *Model) Chat(ctx context.Context, messages []Message, o Options) (Answer, error)
 language: func (m *Model) Choose(ctx context.Context, messages []Message, options []string) ([]float64, error)
 language: func (m *Model) Conversations(examples [][]Message, steps int) (data.Dataset, error)
+language: func (m *Model) Embed(ctx context.Context, text string) ([]float32, error)
 language: func (m *Model) Generate(ctx context.Context, prompt string, o Options) (Answer, error)
 language: func (m *Model) Info() Info
 language: func (m *Model) NewSession(system ...string) *Session
@@ -514,6 +518,7 @@ language: func (s *Session) Ask(ctx context.Context, question string, o Options)
 language: func (s *Session) Bytes() (n int)
 language: func (s *Session) Chat(ctx context.Context, messages []Message, o Options) (Answer, error)
 language: func (s *Session) Choose(ctx context.Context, messages []Message, options []string) ([]float64, error)
+language: func (s *Session) Copy() *Session
 language: func (s *Session) Generate(ctx context.Context, prompt string, o Options) (Answer, error)
 language: func (s *Session) Len() int
 language: func ChatML(messages []Message, answer bool) []Part
@@ -521,23 +526,29 @@ language: func Llama3(messages []Message, answer bool) []Part
 language: func Load(path string, cfg Config) (*Model, error)
 language: func Mistral(messages []Message, answer bool) []Part
 language: func NewHandler(m *Model, cfg ServerConfig) (*Handler, error)
+language: func NewSchema(schema []byte) (*Schema, error)
 language: func Plain(messages []Message, answer bool) []Part
 language: func Zephyr(messages []Message, answer bool) []Part
 language: type: AdaptConfig struct {; Rank int; Steps int; Layers []string; Recompute bool; Rand *rand.Rand; }
 language: type: Adaptation struct {; Net *nn.Network; // contains filtered or unexported fields; }
-language: type: Answer struct {; Text string; Tokens, Read int; Complete bool; }
-language: type: Config struct {; Bits int; Context int; Template Template; Tokenizer *data.Vocabulary; Workers int; Device grad.Device; }
+language: type: Answer struct {; Text string; Tokens, Read int; Complete bool; Calls []Call; }
+language: type: Call struct {; ID string `json:"id"`; Name string `json:"name"`; Arguments json.RawMessage `json:"arguments"`; }
+language: type: Config struct {; Bits int; Context int; Template Template; Tokenizer *data.Vocabulary; Workers int; Device grad.Device; MemoryBits int; }
+language: type: Embedder interface {; Embed(ctx context.Context, text string) ([]float32, error); }
 language: type: Handler struct {; // contains filtered or unexported fields; }
-language: type: Info struct {; Name string; Architecture string; Blocks int; Width int; Context int; Weights int; Bytes int; }
-language: type: Message struct {; Role string `json:"role"`; Text string `json:"content"`; }
+language: type: Info struct {; Name string; Architecture string; Blocks int; Width int; Context int; Weights int; Bytes int; Pooling string; }
+language: type: Message struct {; Role string `json:"role"`; Text string `json:"content"`; Calls []Call `json:"tool_calls,omitempty"`; CallID string `json:"tool_call_id,omitempty"`; }
 language: type: Model struct {; // contains filtered or unexported fields; }
-language: type: Options struct {; Tokens int; Temperature float64; Greedy bool; TopK int; TopP float64; Repeat float64; Stop []string; Rand *rand.Rand; OnText func(text string) bool; Draft *Model; Guesses int; }
+language: type: Options struct {; Tokens int; Temperature float64; Greedy bool; TopK int; TopP float64; Repeat float64; Stop []string; Rand *rand.Rand; OnText func(text string) bool; Draft *Model; Guesses int; Schema *Schema; Tools []Tool; ToolChoice string; }
 language: type: Part struct {; Text string; Control bool; }
 language: type: Preference struct {; Messages []Message; Chosen, Rejected string; }
-language: type: ServerConfig struct {; Models map[string]*Model; Sessions int; Queue int; MaxBody int64; Tokens int; Options Options; }
+language: type: Schema struct {; // contains filtered or unexported fields; }
+language: type: ServerConfig struct {; Models map[string]*Model; Sessions int; Queue int; MaxBody int64; Tokens int; Options Options; Embedders map[string]Embedder; }
 language: type: Session struct {; Messages []Message; // contains filtered or unexported fields; }
 language: type: Template func(messages []Message, answer bool) []Part
+language: type: Tool struct {; Name string `json:"name"`; Description string `json:"description,omitempty"`; Parameters json.RawMessage `json:"parameters,omitempty"`; }
 language: var: ErrModel = errors.New("language: unsupported model")
+language: var: ErrSchema = errors.New("language: schema")
 language: var: ErrTemplate = errors.New("language: no known template for conversations; set Config.Template, or use Generate if the model only continues texts")
 language: var: ErrTooLong = errors.New("language: text too long")
 models: const: AutoencoderCode = "5"

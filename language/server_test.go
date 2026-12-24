@@ -42,7 +42,7 @@ func TestHandler(t *testing.T) {
 	server := httptest.NewServer(h)
 	defer server.Close()
 
-	want, err := m.Chat(context.Background(), []Message{{"system", "S"}, {"user", "Hi"}}, Options{Greedy: true, Tokens: 12})
+	want, err := m.Chat(context.Background(), []Message{{Role: "system", Text: "S"}, {Role: "user", Text: "Hi"}}, Options{Greedy: true, Tokens: 12})
 	if err != nil {
 		t.Fatal(err)
 	}

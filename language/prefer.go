@@ -45,7 +45,7 @@ func (m *Model) Preferences(ctx context.Context, examples []Preference, steps in
 			return nil, fmt.Errorf("language: preference %d has the same answer twice", i)
 		}
 		for _, answer := range []string{e.Chosen, e.Rejected} {
-			tokens, classes, err := m.answered(append(slices.Clone(e.Messages), Message{"assistant", answer}), steps)
+			tokens, classes, err := m.answered(append(slices.Clone(e.Messages), Message{Role: "assistant", Text: answer}), steps)
 			if err != nil {
 				return nil, fmt.Errorf("preference %d: %w", i, err)
 			}

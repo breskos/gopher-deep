@@ -60,8 +60,8 @@ fmt.Println(letters.Decode(text))
 This takes the most likely letter of every step. It is better to follow several beginnings at once, and to know which letters often follow each other:
 
 ```go
-language, err := models.NewNGram(tokens, 4, letters.Len()) // learns in a moment
-text, err := models.Transcribe(net, x, models.TranscribeConfig{Beams: 16, Next: language.Score, Weight: 0.4})
+ngram, err := models.NewNGram(tokens, 4, letters.Len()) // learns in a moment
+text, err := models.Transcribe(net, x, models.TranscribeConfig{Beams: 16, Next: ngram.Score, Weight: 0.4})
 ```
 
 `NewNGram` needs only texts, no recordings, so you can give it many more of them. It helps where people say what others have said before. Words that never occurred in its texts become less likely, for example names.

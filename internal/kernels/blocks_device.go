@@ -75,10 +75,15 @@ func CardOf(c *KeyCache) *any { return &c.card }
 func (c *KeyCache) SetLen(n int) { c.n = n }
 
 // OnHost reports whether the cache holds keys on the processor.
-func (c *KeyCache) OnHost() bool { return c.keys != nil }
+func (c *KeyCache) OnHost() bool { return c.keys != nil || c.small != nil && c.small.keys != nil }
 
 // DropHost forgets the keys and values on the processor, for a cache that moves to a device.
-func (c *KeyCache) DropHost() { c.keys, c.values = nil, nil }
+func (c *KeyCache) DropHost() {
+	c.keys, c.values = nil, nil
+	if c.small != nil {
+		*c.small = small8{}
+	}
+}
 
 // AttendWords computes attention over a cache of keys and values that a device keeps: y
 // [steps, heads·d] from q [steps, heads·d], keys and values [≥ past+steps, keyHeads·d]. The

@@ -8,8 +8,14 @@ import (
 
 // Message is a part of a conversation.
 type Message struct {
-	Role string `json:"role"` // "system", "user" or "assistant"
+	// Role is "system" for instructions, "user", "assistant", or "tool" for the result of a
+	// call.
+	Role string `json:"role"`
 	Text string `json:"content"`
+	// Calls are the calls of tools in a message of the assistant.
+	Calls []Call `json:"tool_calls,omitempty"`
+	// CallID tells to which call the result in a message of a tool belongs.
+	CallID string `json:"tool_call_id,omitempty"`
 }
 
 // Part is a piece of a conversation as a model reads it. In parts with Control, names such as
@@ -107,6 +113,7 @@ var endNames = []string{"<|im_end|>", "<|eot_id|>", "<|eom_id|>", "<|end_of_text
 
 func (m *Model) prepareTexts(jinja string, ends []int) {
 	m.special = m.words.Special()
+	m.texts = &tokenTexts{}
 	m.bos = m.words.EncodeSpecial("")
 	if m.template = m.cfg.Template; m.template == nil {
 		m.template = recognize(jinja)
@@ -122,13 +129,22 @@ func (m *Model) prepareTexts(jinja string, ends []int) {
 // Tokens returns the numbers of the tokens with which the model reads a conversation. With
 // answer, they end where the assistant starts to speak.
 func (m *Model) Tokens(messages []Message, answer bool) ([]int, error) {
+	return m.tokens(messages, nil, answer)
+}
+
+// tokens is Tokens with tools that the model may call.
+func (m *Model) tokens(messages []Message, tools []Tool, answer bool) ([]int, error) {
 	if m.template == nil {
 		return nil, ErrTemplate
 	}
 	for i, msg := range messages {
-		if msg.Role != "user" && msg.Role != "assistant" && msg.Role != "system" {
-			return nil, fmt.Errorf("language: message %d has the role %q; it must be system, user or assistant", i, msg.Role)
+		if !slices.Contains([]string{"system", "user", "assistant", "tool"}, msg.Role) {
+			return nil, fmt.Errorf("language: message %d has the role %q; it must be system, user, assistant or tool", i, msg.Role)
 		}
+	}
+	messages, err := m.withTools(messages, tools)
+	if err != nil {
+		return nil, err
 	}
 	out := slices.Clone(m.bos)
 	var text strings.Builder // up to the next special token

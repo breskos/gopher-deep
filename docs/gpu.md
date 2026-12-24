@@ -26,13 +26,13 @@ A card is fast when it gets much work at a time. Measured on an Apple M4, whose 
 | --- | ---: | ---: | ---: | ---: | ---: |
 | `models.ResNet18`, photos of 224×224 | 16 | 21/s | **61/s** | 82/s | **197/s** |
 | `models.MobileNet`, photos of 224×224 | 16 | 44/s | **85/s** | 250/s | **340/s** |
-| `models.LanguageModel`, width 256, four blocks, 128 tokens | 32 | 102/s | **177/s** | 357/s | **810/s** |
+| `models.LanguageModel`, width 256, four blocks, 128 tokens | 32 | 120/s | **202/s** | 357/s | **810/s** |
 | Three dense layers, 1024 wide | 256 | 22,000/s | **42,000/s** | 46,000/s | **183,000/s** |
 | `models.CNN`, small images of 32×32 | 128 | 35,000/s | 39,000/s | 95,000/s | 117,000/s |
 
-The rows are samples per second. In short:
+The rows are samples per second. The trainings were measured again for 1.26: the other rows held, the transformer was faster on both. In short:
 
-- **Photos, transformers and wide layers:** two to three times as fast here. A card of its own has much more computing power, but we have not measured one yet.
+- **Photos and wide layers:** two to three times as fast here, transformers 1.7 times. A card of its own has much more computing power, but we have not measured one yet.
 - **Small images, tables, short sequences:** hardly any gain, or a loss. Stay on the processor.
 - **One sample at a time:** the processor usually wins.
 

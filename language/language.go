@@ -6,7 +6,8 @@
 //	fmt.Println(answer.Text)
 //
 // The weights keep 4 or 8 bits in memory, so a model with a billion weights needs about
-// 0.6 or 1.2 GB. Everything is computed on the processor.
+// 0.6 or 1.2 GB. Config.Device writes on a graphics card. Options.Schema and Options.Tools
+// give answers in JSON and calls of functions, and Model.Embed turns a text into a vector.
 //
 // A Model does not change and can be used by many goroutines. A Session remembers a
 // conversation, Model.Adapt trains small corrections of the weights, and NewHandler answers
@@ -58,6 +59,11 @@ type Config struct {
 	// once, and the keys and values of every conversation stay there. Adapting and learning
 	// from preferences stay on the processor. Nil writes on the processor.
 	Device grad.Device
+	// MemoryBits is 8 to keep what a conversation remembers, the keys and values of attention,
+	// in 8 bits: a quarter of the memory, so that four times as many tokens or conversations
+	// fit, with answers that change only a little. It keeps them on the processor even with a
+	// Device. Zero or 32 keeps them in float32.
+	MemoryBits int
 }
 
 // Model is a language model.
@@ -69,6 +75,7 @@ type Model struct {
 	ends     []int // tokens that end an answer
 	bos      []int // tokens before every text
 	special  map[string]int
+	texts    *tokenTexts // for Options.Schema
 
 	heads, keyHeads, size int // size is that of a head
 	epsilon               float64
@@ -96,6 +103,9 @@ type Info struct {
 	Context      int // the largest number of tokens at once, see Config
 	Weights      int // their number
 	Bytes        int // memory for the weights
+	// Pooling tells how Embed joins the tokens of a text: "mean", "first" or "last". Models
+	// made for embeddings say it in their files.
+	Pooling string
 }
 
 // block is one block of the network: attention, then a dense part with a gate.
@@ -147,8 +157,8 @@ func (m *Model) String() string {
 // (also SmolLM, TinyLlama and Mistral), Qwen 2, Qwen 2.5 and Qwen 3, and those with experts:
 // Mixtral, Qwen 2 and Qwen 3 with experts, and Phi 3 with up to 4096 tokens.
 func Load(path string, cfg Config) (*Model, error) {
-	if cfg.Bits != 0 && cfg.Bits != 4 && cfg.Bits != 8 || cfg.Context < 0 || cfg.Workers < 0 {
-		return nil, fmt.Errorf("language: %d bits, context %d or %d workers are not possible", cfg.Bits, cfg.Context, cfg.Workers)
+	if cfg.Bits != 0 && cfg.Bits != 4 && cfg.Bits != 8 || cfg.Context < 0 || cfg.Workers < 0 || cfg.MemoryBits != 0 && cfg.MemoryBits != 8 && cfg.MemoryBits != 32 {
+		return nil, fmt.Errorf("language: %d bits, context %d, %d workers or memory of %d bits are not possible", cfg.Bits, cfg.Context, cfg.Workers, cfg.MemoryBits)
 	}
 	if cfg.Workers == 0 {
 		cfg.Workers = runtime.GOMAXPROCS(0)

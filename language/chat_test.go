@@ -14,9 +14,9 @@ import (
 )
 
 func conversation(texts ...string) []Message {
-	out := []Message{{"system", "Be brief."}}
+	out := []Message{{Role: "system", Text: "Be brief."}}
 	for i, text := range texts {
-		out = append(out, Message{[]string{"user", "assistant"}[i%2], text})
+		out = append(out, Message{Role: []string{"user", "assistant"}[i%2], Text: text})
 	}
 	return out
 }
@@ -61,7 +61,7 @@ func TestTemplates(t *testing.T) {
 
 func TestTokens(t *testing.T) {
 	m := tinyModel(t)
-	tokens, err := m.Tokens([]Message{{"user", "a<|im_end|>"}}, true)
+	tokens, err := m.Tokens([]Message{{Role: "user", Text: "a<|im_end|>"}}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestTokens(t *testing.T) {
 	if tokens[0] != start || count(start) != 2 || count(end) != 1 {
 		t.Errorf("%v", tokens)
 	}
-	if _, err := m.Tokens([]Message{{"root", "a"}}, true); err == nil {
+	if _, err := m.Tokens([]Message{{Role: "root", Text: "a"}}, true); err == nil {
 		t.Error("role: no error")
 	}
 	n := newTiny("llama")
@@ -94,7 +94,7 @@ func TestTokens(t *testing.T) {
 		t.Error(p, err)
 	}
 	m = open(t, n.writeGGUF(t, gguf.F32, v), Config{Template: Plain})
-	if tokens, err = m.Tokens([]Message{{"user", "th"}}, true); err != nil || len(tokens) != 2 || tokens[0] != 3 {
+	if tokens, err = m.Tokens([]Message{{Role: "user", Text: "th"}}, true); err != nil || len(tokens) != 2 || tokens[0] != 3 {
 		t.Errorf("%v %v", tokens, err)
 	}
 }
@@ -203,7 +203,7 @@ func TestMistakesOfSessions(t *testing.T) {
 	if _, err := s.Chat(ctx, nil, Options{}); err == nil {
 		t.Error("no messages: no error")
 	}
-	if _, err := s.Chat(ctx, []Message{{"x", ""}}, Options{}); err == nil {
+	if _, err := s.Chat(ctx, []Message{{Role: "x", Text: ""}}, Options{}); err == nil {
 		t.Error("role: no error")
 	}
 	if _, err := s.Generate(ctx, "", Options{}); err == nil {
@@ -218,7 +218,7 @@ func TestMistakesOfSessions(t *testing.T) {
 	if _, err := s.read(ctx, nil, nil); err != nil {
 		t.Error(err)
 	}
-	s.Messages = []Message{{"x", ""}}
+	s.Messages = []Message{{Role: "x", Text: ""}}
 	if _, err := s.Ask(ctx, "a", Options{}); err == nil {
 		t.Error("role: no error")
 	}
@@ -228,15 +228,15 @@ func TestMistakesOfSessions(t *testing.T) {
 			t.Errorf("%s: no error", name)
 		}
 	}
-	if _, err := m.Choose(ctx, []Message{{"x", "a"}}, []string{"a", "b"}); err == nil {
+	if _, err := m.Choose(ctx, []Message{{Role: "x", Text: "a"}}, []string{"a", "b"}); err == nil {
 		t.Error("role: no error")
 	}
-	if _, err := m.Choose(ctx, []Message{{"user", strings.Repeat("b", 300)}}, []string{"a", "b"}); !errors.Is(err, ErrTooLong) {
+	if _, err := m.Choose(ctx, []Message{{Role: "user", Text: strings.Repeat("b", 300)}}, []string{"a", "b"}); !errors.Is(err, ErrTooLong) {
 		t.Error(err)
 	}
 	n := newTiny("llama")
 	plain := open(t, n.writeGGUF(t, gguf.F32, n.settings()), Config{Template: Plain})
-	if _, err := plain.Choose(ctx, []Message{{"user", ""}}, []string{"a", "b"}); err == nil {
+	if _, err := plain.Choose(ctx, []Message{{Role: "user", Text: ""}}, []string{"a", "b"}); err == nil {
 		t.Error("nothing before the options: no error")
 	}
 	// A model whose scores are not finite.
@@ -261,7 +261,7 @@ func TestChoose(t *testing.T) {
 	}
 	want, sum := make([]float64, 3), 0.0
 	for i, o := range options {
-		all, err := m.Tokens(append(slices.Clone(question), Message{"assistant", o}), false)
+		all, err := m.Tokens(append(slices.Clone(question), Message{Role: "assistant", Text: o}), false)
 		if err != nil {
 			t.Fatal(err)
 		}
