@@ -32,7 +32,7 @@ func TestScores(t *testing.T) {
 	for i := range tokens {
 		tokens[i] = rng.IntN(256)
 	}
-	for _, arch := range []string{"llama", "qwen2", "qwen3", "phi3", "gemma3", "mixtral", "qwen2moe", "qwen3moe"} {
+	for _, arch := range []string{"llama", "qwen2", "qwen3", "phi3", "gemma3", "mixtral", "qwen2moe", "qwen3moe", "granite", "smollm3", "olmo2"} {
 		n := newTiny(arch)
 		want := n.scores(tokens)
 		for _, c := range []struct {

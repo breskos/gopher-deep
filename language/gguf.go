@@ -43,9 +43,17 @@ func (s *ggufSource) read(cfg Config) error {
 	s.set = settings{
 		name: s.Text("general.name"), architecture: arch, width: s.Int(key("embedding_length"), 0), blocks: s.Int(key("block_count"), 0),
 		heads: heads, keyHeads: s.Int(key("attention.head_count_kv"), heads), context: s.Int(key("context_length"), 0),
-		epsilon: s.Float(key("attention.layer_norm_rms_epsilon"), 0), apart: arch != "llama", template: s.Text("tokenizer.chat_template"),
+		epsilon: s.Float(key("attention.layer_norm_rms_epsilon"), 0), apart: !permuted[arch], template: s.Text("tokenizer.chat_template"),
 	}
 	set := &s.set
+	switch arch {
+	case "granite":
+		set.grow, set.residual, set.scale, set.divide = s.Float(key("embedding_scale"), 0), s.Float(key("residual_scale"), 0), s.Float(key("attention.scale"), 0), s.Float(key("logit_scale"), 0)
+	case "smollm3":
+		set.still = stillEvery(set.blocks, 4)
+	case "olmo2":
+		set.after = true
+	}
 	// As llama.cpp numbers them.
 	set.pooling = map[int]string{1: "mean", 2: "first", 3: "last"}[s.Int(key("pooling_type"), 0)]
 	set.count, set.used = s.Int(key("expert_count"), 0), s.Int(key("expert_used_count"), 0)

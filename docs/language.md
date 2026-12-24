@@ -20,6 +20,9 @@ Try it: `go run ./examples/language chat model.gguf`
 | `qwen2`, `qwen3` | Qwen 2, Qwen 2.5, Qwen 3 |
 | `gemma3` | Gemma 3, the text part; every sixth block sees everything, the others a window |
 | `phi3` | Phi 3 with up to 4096 tokens |
+| `granite` | Granite 3 of IBM |
+| `smollm3` | SmolLM3; every fourth block does not turn the positions |
+| `olmo2` | OLMo 2 of Ai2, whose norms follow attention and the dense part |
 | models with experts | Mixtral, Qwen 2 and Qwen 3 with experts, such as Qwen3-30B-A3B |
 
 Models with **experts** have many dense parts, of which a router chooses a few for every token. All weights must be in memory, but every token computes only the chosen ones: Qwen3-30B-A3B has 30 billion weights, needs about 17 GB with 4 bits and writes about as fast as a model of 3 billion.
@@ -260,4 +263,4 @@ On the card: the packed products, RMS normalization, the turning of positions, a
 
 - **Another tokenizer or template:** if `Load` or `Chat` reports an unknown one, pass `Config.Tokenizer` with the `tokenizer.json` of the model, or write a `Config.Template`. `language.ChatML` shows how short that is.
 - **Train a small model from scratch:** see [transformers](transformers.md#write-texts). `nn.RMSNorm`, `nn.SwiGLU` and the options `nn.Rotary` and `nn.KeyHeads` build networks like Llama.
-- **Not supported:** images as input, Gemma 2 (its scores are capped), Phi 3 and 4 for long texts (longrope), DeepSeek and other architectures. Mistral and Phi 3 read at most as many tokens as their window, because they learned with one.
+- **Not supported:** images as input, Gemma 2 (its scores are capped), Phi 3 and Phi 4 mini for long texts (longrope), DeepSeek and other architectures. Mistral and Phi 3 read at most as many tokens as their window, because they learned with one.

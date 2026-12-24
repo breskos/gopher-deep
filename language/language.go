@@ -86,7 +86,11 @@ type Model struct {
 	// grow the embedding if it is not zero.
 	scale, grow float64
 	// tanh computes GELU with tanh instead of SiLU in the dense parts.
-	tanh              bool
+	tanh bool
+	// residual multiplies what the parts of a block add, divide divides the scores of the
+	// tokens, if not zero (Granite). after normalizes queries and keys over all heads (OLMo 2).
+	residual, divide  float64
+	after             bool
 	embedding, output *grad.PackedWeights
 	norm              *tensor.Tensor
 	blocks            []block
@@ -115,6 +119,7 @@ type block struct {
 	// postAttention and postDense normalize the results of attention and of the dense part
 	// before they are added (Gemma), or are nil.
 	postAttention, postDense *tensor.Tensor
+	still                    bool            // the block does not turn the positions
 	window                   int             // the keys that a token sees, or zero for all
 	linears                  [linears]linear // without gate, up and down if there are experts
 	moe                      *experts        // nil without
@@ -154,8 +159,9 @@ func (m *Model) String() string {
 
 // Load reads a model from a GGUF file, or from a folder of Hugging Face with config.json,
 // tokenizer.json and one or several files *.safetensors. It knows the architectures of Llama
-// (also SmolLM, TinyLlama and Mistral), Qwen 2, Qwen 2.5 and Qwen 3, and those with experts:
-// Mixtral, Qwen 2 and Qwen 3 with experts, and Phi 3 with up to 4096 tokens.
+// (also SmolLM, TinyLlama and Mistral), Qwen 2, Qwen 2.5 and Qwen 3, Gemma 3, Granite, SmolLM3,
+// OLMo 2, those with experts: Mixtral, Qwen 2 and Qwen 3 with experts, and Phi 3 with up to
+// 4096 tokens.
 func Load(path string, cfg Config) (*Model, error) {
 	if cfg.Bits != 0 && cfg.Bits != 4 && cfg.Bits != 8 || cfg.Context < 0 || cfg.Workers < 0 || cfg.MemoryBits != 0 && cfg.MemoryBits != 8 && cfg.MemoryBits != 32 {
 		return nil, fmt.Errorf("language: %d bits, context %d, %d workers or memory of %d bits are not possible", cfg.Bits, cfg.Context, cfg.Workers, cfg.MemoryBits)
@@ -229,15 +235,20 @@ func (m *Model) block(t *grad.Tape, x *grad.Var, i int, rows []row, ad *adapter)
 		}
 		return y
 	}
-	h := t.RMSNorm(x, t.Const(b.attentionNorm), m.epsilon)
+	h := m.before(t, x, b.attentionNorm)
 	q, k, v := layer(query, h), layer(key, h), layer(value, h)
-	if b.queryNorm != nil {
+	switch {
+	case b.queryNorm != nil && m.after:
+		q, k = t.RMSNorm(q, t.Const(b.queryNorm), m.epsilon), t.RMSNorm(k, t.Const(b.keyNorm), m.epsilon)
+	case b.queryNorm != nil:
 		q, k = m.normHeads(t, q, b.queryNorm), m.normHeads(t, k, b.keyNorm)
 	}
 	cfg := grad.AttentionConfig{Heads: m.heads, KeyHeads: m.keyHeads, Causal: true, Window: b.window, Scale: m.scale}
 	attend := func(r row, q, k, v *grad.Var) *grad.Var {
-		angles := r.turns.of(b.window > 0)
-		q, k = t.RotaryWith(q, angles), t.RotaryWith(k, angles)
+		if !b.still {
+			angles := r.turns.of(b.window > 0)
+			q, k = t.RotaryWith(q, angles), t.RotaryWith(k, angles)
+		}
 		if r.caches != nil {
 			return t.AttentionCached(q, k, v, &r.caches[i], cfg)
 		}
@@ -252,10 +263,10 @@ func (m *Model) block(t *grad.Tape, x *grad.Var, i int, rows []row, ad *adapter)
 		}
 		h = t.Concat(0, parts...)
 	}
-	x = t.Add(x, m.after(t, layer(output, h), b.postAttention))
-	h = t.RMSNorm(x, t.Const(b.denseNorm), m.epsilon)
+	x = t.Add(x, m.added(t, layer(output, h), b.postAttention))
+	h = m.before(t, x, b.denseNorm)
 	if b.moe != nil {
-		return t.Add(x, m.mixture(t, b.moe, h))
+		return t.Add(x, m.added(t, m.mixture(t, b.moe, h), nil))
 	}
 	g := layer(gate, h)
 	if m.tanh {
@@ -263,15 +274,27 @@ func (m *Model) block(t *grad.Tape, x *grad.Var, i int, rows []row, ad *adapter)
 	} else {
 		g = t.SiLU(g)
 	}
-	return t.Add(x, m.after(t, layer(down, t.Mul(g, layer(up, h))), b.postDense))
+	return t.Add(x, m.added(t, layer(down, t.Mul(g, layer(up, h))), b.postDense))
 }
 
-// after normalizes a result before it is added, if gain is not nil.
-func (m *Model) after(t *grad.Tape, y *grad.Var, gain *tensor.Tensor) *grad.Var {
+// before normalizes the input of a part, if gain is not nil.
+func (m *Model) before(t *grad.Tape, x *grad.Var, gain *tensor.Tensor) *grad.Var {
 	if gain == nil {
-		return y
+		return x
 	}
-	return t.RMSNorm(y, t.Const(gain), m.epsilon)
+	return t.RMSNorm(x, t.Const(gain), m.epsilon)
+}
+
+// added prepares a result before it is added: normalized if gain is not nil, and multiplied
+// by the residual factor of Granite.
+func (m *Model) added(t *grad.Tape, y *grad.Var, gain *tensor.Tensor) *grad.Var {
+	if gain != nil {
+		y = t.RMSNorm(y, t.Const(gain), m.epsilon)
+	}
+	if m.residual != 0 && m.residual != 1 {
+		y = t.Scale(y, m.residual)
+	}
+	return y
 }
 
 // geluTanh is GELU as Gemma computes it: x/2·(1 + tanh(sqrt(2/π)·(x + 0.044715·x³))).
@@ -317,7 +340,13 @@ func (m *Model) normHeads(t *grad.Tape, x *grad.Var, gain *tensor.Tensor) *grad.
 }
 
 // scores computes the scores of all tokens from hidden values.
-func (m *Model) scores(t *grad.Tape, x *grad.Var) *grad.Var { return t.LinearPacked(x, m.output, nil) }
+func (m *Model) scores(t *grad.Tape, x *grad.Var) *grad.Var {
+	y := t.LinearPacked(x, m.output, nil)
+	if m.divide != 0 && m.divide != 1 {
+		y = t.Scale(y, 1/m.divide)
+	}
+	return y
+}
 
 // Generate continues a text. For questions to a model that has learned to answer, use Chat.
 func (m *Model) Generate(ctx context.Context, prompt string, o Options) (Answer, error) {

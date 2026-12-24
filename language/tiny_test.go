@@ -40,6 +40,9 @@ func newTiny(arch string) *tiny {
 	if arch == "gemma3" {
 		n.window = 5
 	}
+	if arch == "smollm3" {
+		n.blocks = 4 // the fourth does not turn
+	}
 	if strings.HasSuffix(arch, "moe") || arch == "mixtral" {
 		n.experts, n.used, n.hidden = 5, 2, 32
 	}
@@ -79,8 +82,10 @@ func (n *tiny) fill() {
 	}
 	for i := range n.blocks {
 		b := fmt.Sprintf("blk.%d.", i)
-		add(b+"attn_norm.weight", 1, 0.2, n.width)
-		add(b+"ffn_norm.weight", 1, 0.2, n.width)
+		if arch != "olmo2" {
+			add(b+"attn_norm.weight", 1, 0.2, n.width)
+			add(b+"ffn_norm.weight", 1, 0.2, n.width)
+		}
 		add(b+"attn_q.weight", 0, 0.12, n.heads*n.size, n.width)
 		add(b+"attn_k.weight", 0, 0.12, n.keyHeads*n.size, n.width)
 		add(b+"attn_v.weight", 0, 0.12, n.keyHeads*n.size, n.width)
@@ -108,6 +113,11 @@ func (n *tiny) fill() {
 			add(b+"attn_q.bias", 0, 0.2, n.heads*n.size)
 			add(b+"attn_k.bias", 0, 0.2, n.keyHeads*n.size)
 			add(b+"attn_v.bias", 0, 0.2, n.keyHeads*n.size)
+		case "olmo2":
+			add(b+"post_attention_norm.weight", 1, 0.2, n.width)
+			add(b+"post_ffw_norm.weight", 1, 0.2, n.width)
+			add(b+"attn_q_norm.weight", 1, 0.2, n.heads*n.size)
+			add(b+"attn_k_norm.weight", 1, 0.2, n.keyHeads*n.size)
 		case "gemma3":
 			add(b+"post_attention_norm.weight", 1, 0.2, n.width)
 			add(b+"post_ffw_norm.weight", 1, 0.2, n.width)
@@ -181,15 +191,20 @@ func (n *tiny) scores(tokens []int) [][]float32 {
 	x := make([][]float32, len(tokens))
 	for i, token := range tokens {
 		x[i] = slices.Clone(n.x["token_embd.weight"][token*n.width : (token+1)*n.width])
-		if n.arch == "gemma3" {
+		grow := map[string]float64{"gemma3": math.Sqrt(float64(n.width)), "granite": granite.grow}[n.arch]
+		if grow != 0 {
 			for d := range x[i] {
-				x[i][d] *= float32(math.Sqrt(float64(n.width)))
+				x[i][d] *= float32(grow)
 			}
 		}
 	}
+	residual, scale := 1.0, 1/math.Sqrt(float64(n.size))
+	if n.arch == "granite" {
+		residual, scale = granite.residual, granite.scale
+	}
 	add := func(a, b []float32) {
 		for i, v := range b {
-			a[i] += v
+			a[i] += float32(residual) * v
 		}
 	}
 	for block := range n.blocks {
@@ -198,6 +213,21 @@ func (n *tiny) scores(tokens []int) [][]float32 {
 		for i := range x {
 			h := n.norm(b+"attn_norm", x[i])
 			q[i], k[i], v[i] = n.linear(b+"attn_q", h), n.linear(b+"attn_k", h), n.linear(b+"attn_v", h)
+			if n.arch == "olmo2" { // over all heads at once
+				q[i], k[i] = n.norm(b+"attn_q_norm", q[i]), n.norm(b+"attn_k_norm", k[i])
+			}
+		}
+		qkNorm := func(name string, x []float32) []float32 {
+			if n.arch == "olmo2" {
+				return x
+			}
+			return n.norm(name, x)
+		}
+		turn := func(x []float32, step int, theta float64) []float32 {
+			if n.arch == "smollm3" && (block+1)%4 == 0 {
+				return x
+			}
+			return n.turn(x, step, theta)
 		}
 		// In Gemma 3, the first block sees a window and turns at another speed.
 		first, theta := func(int) int { return 0 }, n.theta
@@ -208,11 +238,11 @@ func (n *tiny) scores(tokens []int) [][]float32 {
 			var all []float32
 			for h := range n.heads {
 				from := h / (n.heads / n.keyHeads) * n.size
-				qh := n.turn(n.norm(b+"attn_q_norm", q[i][h*n.size:(h+1)*n.size]), i, theta)
+				qh := turn(qkNorm(b+"attn_q_norm", q[i][h*n.size:(h+1)*n.size]), i, theta)
 				weights, sum := make([]float64, i+1), 0.0
 				for j := first(i); j <= i; j++ {
-					kh := n.turn(n.norm(b+"attn_k_norm", k[j][from:from+n.size]), j, theta)
-					weights[j] = math.Exp(dot(qh, kh) / math.Sqrt(float64(n.size)))
+					kh := turn(qkNorm(b+"attn_k_norm", k[j][from:from+n.size]), j, theta)
+					weights[j] = math.Exp(dot(qh, kh) * scale)
 					sum += weights[j]
 				}
 				y := make([]float32, n.size)
@@ -240,9 +270,17 @@ func (n *tiny) scores(tokens []int) [][]float32 {
 	}
 	for i := range x {
 		x[i] = n.linear(out, n.norm("output_norm", x[i]))
+		if n.arch == "granite" {
+			for d := range x[i] {
+				x[i][d] /= float32(granite.divide)
+			}
+		}
 	}
 	return x
 }
+
+// granite are the factors of the tiny Granite.
+var granite = struct{ grow, residual, scale, divide float64 }{3, 0.4, 0.2, 2.5}
 
 // dense computes a dense part with a gate.
 func (n *tiny) dense(gate, up, down string, h []float32) []float32 {
@@ -385,6 +423,10 @@ func (n *tiny) settings() map[string]any {
 	if n.experts > 0 {
 		values[key("expert_count")], values[key("expert_used_count")] = int64(n.experts), int64(n.used)
 	}
+	if n.arch == "granite" {
+		values[key("embedding_scale")], values[key("residual_scale")] = granite.grow, granite.residual
+		values[key("attention.scale")], values[key("logit_scale")] = granite.scale, granite.divide
+	}
 	if n.window > 0 {
 		values[key("attention.sliding_window")], values[key("attention.sliding_window_pattern")] = int64(n.window), int64(2)
 	}
@@ -407,7 +449,7 @@ func (n *tiny) writeGGUF(t testing.TB, typ gguf.Type, values map[string]any) str
 	}
 	for _, name := range slices.Sorted(maps.Keys(all)) {
 		x, kind := all[name], typ
-		if n.gguf() == "llama" && (strings.Contains(name, "attn_q") || strings.Contains(name, "attn_k")) {
+		if permuted[n.gguf()] && (strings.Contains(name, "attn_q") || strings.Contains(name, "attn_k")) && !strings.Contains(name, "_norm") {
 			x = n.neighbors(x)
 		}
 		if len(shapes[name]) == 1 || strings.Contains(name, "ffn_gate_inp") { // the router keeps its precision
@@ -452,6 +494,10 @@ func (n *tiny) writeFolder(t *testing.T, split bool, change func(config map[stri
 			config["num_experts"] = n.experts
 		}
 	}
+	if n.arch == "granite" {
+		config["embedding_multiplier"], config["residual_multiplier"] = granite.grow, granite.residual
+		config["attention_multiplier"], config["logits_scaling"] = granite.scale, granite.divide
+	}
 	if change != nil {
 		change(config)
 	}
@@ -490,6 +536,9 @@ func (n *tiny) writeFolder(t *testing.T, split bool, change func(config map[stri
 			}
 			if n.arch == "gemma3" && gemmaNames[m[2]] != "" {
 				to = "model.layers." + m[1] + "." + gemmaNames[m[2]] + ".weight"
+			}
+			if n.arch == "olmo2" && olmoNames[m[2]] != "" && olmoNames[m[2]] != "none" {
+				to = "model.layers." + m[1] + "." + olmoNames[m[2]] + ".weight"
 			}
 		}
 		if block, kind, e, ok := part(name); ok {

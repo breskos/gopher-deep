@@ -1,6 +1,7 @@
 package language
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -122,6 +123,12 @@ func (f *folder) open(path string, cfg Config) error {
 		LocalBase  float64  `json:"rope_local_base_freq"`
 		Scalar     float64  `json:"query_pre_attn_scalar"`
 		AttnCap    *float64 `json:"attn_logit_softcapping"`
+		Grow       float64  `json:"embedding_multiplier"`
+		Residual   float64  `json:"residual_multiplier"`
+		Attention  float64  `json:"attention_multiplier"`
+		Divide     float64  `json:"logits_scaling"`
+		Turning    []int    `json:"no_rope_layers"`
+		Interval   int      `json:"no_rope_layer_interval"`
 		FinalCap   *float64 `json:"final_logit_softcapping"`
 	}
 	if err := readJSON(filepath.Join(path, "config.json"), &c); err != nil {
@@ -147,6 +154,19 @@ func (f *folder) open(path string, cfg Config) error {
 		if err := gemma(set, c.Window, c.Pattern, c.Layers, c.LocalBase, c.Scalar, c.AttnCap, c.FinalCap); err != nil {
 			return err
 		}
+	}
+	switch set.architecture {
+	case "granite":
+		set.grow, set.residual, set.scale, set.divide = c.Grow, c.Residual, c.Attention, c.Divide
+	case "smollm3":
+		set.still = stillEvery(set.blocks, cmp.Or(c.Interval, 4))
+		if len(c.Turning) == set.blocks {
+			for i, turn := range c.Turning {
+				set.still[i] = turn == 0
+			}
+		}
+	case "olmo2":
+		set.after = true
 	}
 	set.count, set.used = max(c.Experts, c.Local), c.Used
 	set.normTop = set.architecture != "qwen2moe"
@@ -280,6 +300,10 @@ var folderNames = map[string]string{
 // attention instead of coming before the dense part.
 var gemmaNames = map[string]string{"ffn_norm": "pre_feedforward_layernorm", "post_attention_norm": "post_attention_layernorm", "post_ffw_norm": "post_feedforward_layernorm"}
 
+// olmoNames are the names of the norms of OLMo 2, which follow attention and the dense part.
+// The norms before the parts do not exist there.
+var olmoNames = map[string]string{"post_attention_norm": "post_attention_layernorm", "post_ffw_norm": "post_feedforward_layernorm", "attn_norm": "none", "ffn_norm": "none"}
+
 // expertNames are the names of the layers of experts in Qwen and in Mixtral.
 var expertNames = map[string][2]string{"ffn_gate": {"gate_proj", "w1"}, "ffn_up": {"up_proj", "w3"}, "ffn_down": {"down_proj", "w2"}}
 
@@ -294,6 +318,9 @@ func (f *folder) find(name string) (*safetensors.File, safetensors.Tensor, bool)
 		kind := folderNames[m[2]]
 		if f.set.gemma && gemmaNames[m[2]] != "" {
 			kind = gemmaNames[m[2]]
+		}
+		if f.set.after && olmoNames[m[2]] != "" {
+			kind = olmoNames[m[2]]
 		}
 		names = []string{"model.layers." + m[1] + "." + kind + "." + m[3]}
 		switch m[2] {

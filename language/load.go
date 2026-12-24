@@ -55,10 +55,32 @@ type settings struct {
 	shift float32
 	// pooling tells how Embed joins the tokens, as Info.Pooling; empty is "mean".
 	pooling string
+	// grow multiplies the embedding, residual what the parts of a block add, and the scores of
+	// the tokens are divided by divide, if they are not zero (Granite).
+	grow, residual, divide float64
+	// still lists the blocks that do not turn the positions (SmolLM3).
+	still []bool
+	// after marks OLMo 2: norms only after attention and the dense part, and the norms of
+	// queries and keys over all heads at once.
+	after bool
 }
 
 // architectures tells which networks forward can compute.
-var architectures = map[string]bool{"llama": true, "mistral": true, "mixtral": true, "qwen2": true, "qwen3": true, "qwen2moe": true, "qwen3moe": true, "phi3": true, "gemma3": true}
+var architectures = map[string]bool{"llama": true, "mistral": true, "mixtral": true, "qwen2": true, "qwen3": true, "qwen2moe": true, "qwen3moe": true, "phi3": true, "gemma3": true,
+	"granite": true, "smollm3": true, "olmo2": true}
+
+// permuted are the architectures whose GGUF files have the values of a head that turn together
+// as neighbors.
+var permuted = map[string]bool{"llama": true, "granite": true, "smollm3": true}
+
+// still returns the blocks of SmolLM3 that do not turn the positions: every fourth.
+func stillEvery(blocks, n int) []bool {
+	out := make([]bool, blocks)
+	for i := range out {
+		out[i] = (i+1)%n == 0
+	}
+	return out
+}
 
 // limit limits the context to the window that Mistral and Phi 3 let every token see: they
 // learned with it, and this package computes without.
@@ -70,7 +92,7 @@ func (s *settings) limit(n int) {
 
 func (s *settings) check() error {
 	if !architectures[s.architecture] {
-		return fmt.Errorf("%w: architecture %q; known are gemma3, llama, mistral, mixtral, phi3, qwen2, qwen3, qwen2moe and qwen3moe", ErrModel, s.architecture)
+		return fmt.Errorf("%w: architecture %q; known are gemma3, granite, llama, mistral, mixtral, olmo2, phi3, qwen2, qwen3, qwen2moe, qwen3moe and smollm3", ErrModel, s.architecture)
 	}
 	if s.count < 0 || s.count > 1024 || s.count > 0 && (s.used < 1 || s.used > s.count) {
 		return fmt.Errorf("%w: %d of %d experts for every token", ErrModel, s.used, s.count)
@@ -106,6 +128,7 @@ func load(s source, cfg Config) (*Model, error) {
 	m := &Model{
 		cfg: cfg, words: l.words, heads: l.heads, keyHeads: l.keyHeads, size: l.size, epsilon: l.epsilon, speeds: l.speeds,
 		blocks: make([]block, l.blocks), scale: l.scale, tanh: l.gemma, together: newTogether(writing(cfg)),
+		grow: l.grow, residual: l.residual, divide: l.divide, after: l.after,
 	}
 	if l.gemma {
 		m.grow = math.Sqrt(float64(l.width))
@@ -127,8 +150,9 @@ func load(s source, cfg Config) (*Model, error) {
 	for i := range m.blocks {
 		name := func(s string) string { return fmt.Sprintf("blk.%d.%s.weight", i, s) }
 		b := &m.blocks[i]
-		b.attentionNorm, b.denseNorm = l.vector(name("attn_norm"), l.width, 0, true), l.vector(name("ffn_norm"), l.width, 0, true)
-		if l.gemma {
+		b.attentionNorm, b.denseNorm = l.vector(name("attn_norm"), l.width, 0, !l.after), l.vector(name("ffn_norm"), l.width, 0, !l.after)
+		b.still = i < len(l.still) && l.still[i]
+		if l.gemma || l.after {
 			b.postAttention, b.postDense = l.vector(name("post_attention_norm"), l.width, 0, true), l.vector(name("post_ffw_norm"), l.width, 0, true)
 		}
 		if i < len(l.windowed) && l.windowed[i] {
@@ -145,7 +169,11 @@ func load(s source, cfg Config) (*Model, error) {
 		turned := 0
 		if l.apart {
 			turned = l.size
-			b.queryNorm, b.keyNorm = l.vector(name("attn_q_norm"), l.size, turned, false), l.vector(name("attn_k_norm"), l.size, turned, false)
+			q, k := l.size, l.size
+			if l.after {
+				q, k = queries, keys
+			}
+			b.queryNorm, b.keyNorm = l.vector(name("attn_q_norm"), q, turned, false), l.vector(name("attn_k_norm"), k, turned, false)
 		}
 		for kind, c := range [linears]struct {
 			name            string
