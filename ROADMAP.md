@@ -27,6 +27,7 @@ gopher-deep covers all disciplines of deep learning with networks that an ordina
 | Rewards | Learning by trying, for games and control | 1.10 |
 | Volumes and videos | A third dimension for all image layers | 1.10 |
 | Faster predictions | Computing with int8, merged layers | 1.11 |
+| Ready-made networks | Loading by name with a checksum, most ONNX operators | 1.12 |
 | Many cores | Batches divided into parts, for training and predictions | 1.5 |
 
 The [changelog](CHANGELOG.md) has the details of every step. Nothing is published yet.
@@ -37,7 +38,6 @@ The important disciplines are there. Now come more speed and size:
 
 | Version | Contents |
 | --- | --- |
-| 1.12 Ready-made models | Loading by name with a checksum, more ONNX operators |
 | 1.13 Graphics cards | As a separate module, so this one stays without dependencies. A prototype decides |
 | 1.14 Small language models | Running and adapting models with up to a few billion weights |
 | 1.15 Several computers | Training that is divided among them |

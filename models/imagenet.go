@@ -66,10 +66,11 @@ func bottleneck(channels, stride int) nn.Layer {
 
 // The names of the last layers, which assign the classes, for nn.Network.Unfreeze.
 const (
-	ResNet18Head  = "22"
-	ResNet34Head  = "38"
-	ResNet50Head  = "38"
-	MobileNetHead = "22"
+	ResNet18Head     = "22"
+	ResNet34Head     = "38"
+	ResNet50Head     = "38"
+	MobileNetHead    = "22"
+	EfficientNetHead = "21"
 )
 
 // ResNet18Names returns the names function for persist.LoadPretrained that
@@ -181,4 +182,117 @@ func MobileNetNames(head bool) func(param string) string {
 	}
 	n.conv(fmt.Sprintf("%d.0", at), fmt.Sprintf("%d.1", at), "features.18.0", "features.18.1")
 	return n.lookup(head, MobileNetHead, "classifier.1")
+}
+
+// MobileNetTimmNames is MobileNetNames for the weights of timm, mobilenetv2_100.
+func MobileNetTimmNames(head bool) func(param string) string {
+	n := names{}
+	n.conv("1.0", "1.1", "conv_stem", "bn1")
+	at, in := 2, 32
+	for stage, s := range mobileStages {
+		for i := range s[2] {
+			ours, theirs := fmt.Sprint(at), fmt.Sprintf("blocks.%d.%d", stage, i)
+			if (i > 0 || s[3] == 1) && in == s[1] {
+				ours += ".body"
+			}
+			in = s[1]
+			parts := []string{"conv_pw", "conv_dw", "conv_pwl"}
+			if s[0] == 1 {
+				parts = []string{"conv_dw", "conv_pw"}
+			}
+			last := len(parts) - 1
+			for k, part := range parts[:last] {
+				n.conv(fmt.Sprintf("%s.%d.0", ours, k), fmt.Sprintf("%s.%d.1", ours, k), theirs+"."+part, fmt.Sprintf("%s.bn%d", theirs, k+1))
+			}
+			n.conv(fmt.Sprintf("%s.%d", ours, last), fmt.Sprintf("%s.%d", ours, last+1), theirs+"."+parts[last], fmt.Sprintf("%s.bn%d", theirs, last+1))
+			at++
+		}
+	}
+	n.conv(fmt.Sprintf("%d.0", at), fmt.Sprintf("%d.1", at), "conv_head", "bn2")
+	return n.lookup(head, MobileNetHead, "classifier")
+}
+
+// efficientStages is mobileStages for EfficientNet, with the size of the filters at the end.
+var efficientStages = [][5]int{{1, 16, 1, 1, 3}, {6, 24, 2, 2, 3}, {6, 40, 2, 2, 5}, {6, 80, 3, 2, 3}, {6, 112, 3, 1, 5}, {6, 192, 4, 2, 5}, {6, 320, 1, 1, 3}}
+
+// EfficientNet returns EfficientNet-B0 for color images, usually of 224×224 pixels with
+// values from 0 to 1. With 5.3 million parameters, it is more accurate on ImageNet than
+// ResNet34, which has four times as many. Every block also looks at the whole image and
+// decides which channels matter. Like ResNet18, it is meant for pretrained weights, see
+// EfficientNetNames.
+func EfficientNet(classes int) []nn.Layer {
+	conv := func(channels, size, stride, groups int) nn.Layer {
+		return nn.Sequential(nn.Conv(channels, size, nn.Stride(stride), nn.Groups(groups), nn.NoBias()), nn.BatchNorm(), nn.SiLU())
+	}
+	layers := []nn.Layer{colors(), conv(32, 3, 2, 1)}
+	in := 32
+	for _, s := range efficientStages {
+		for i := range s[2] {
+			stride := s[3]
+			if i > 0 {
+				stride = 1
+			}
+			wide := in * s[0]
+			var block []nn.Layer
+			if s[0] > 1 {
+				block = append(block, conv(wide, 1, 1, 1))
+			}
+			block = append(block, conv(wide, s[4], stride, wide), weighChannels(wide, in/4), nn.Conv(s[1], 1, nn.NoBias()), nn.BatchNorm())
+			if stride == 1 && in == s[1] {
+				layers = append(layers, nn.Residual(block...))
+			} else {
+				layers = append(layers, nn.Sequential(block...))
+			}
+			in = s[1]
+		}
+	}
+	return append(layers, conv(1280, 1, 1, 1), nn.GlobalAvgPool(), nn.Dropout(0.2), nn.Dense(classes))
+}
+
+// weighChannels multiplies every channel with a weight between 0 and 1 that depends on the
+// means of all channels ("squeeze and excite").
+func weighChannels(channels, hidden int) nn.Layer {
+	return nn.Graph(
+		nn.Node{Op: "layer", In: []int{0}, Layer: nn.GlobalAvgPool()},
+		nn.Node{Op: "reshape", In: []int{1}, Dims: []int{channels, 1, 1}},
+		nn.Node{Op: "layer", In: []int{2}, Layer: nn.Conv(hidden, 1)},
+		nn.Node{Op: "layer", In: []int{3}, Layer: nn.SiLU()},
+		nn.Node{Op: "layer", In: []int{4}, Layer: nn.Conv(channels, 1)},
+		nn.Node{Op: "sigmoid", In: []int{5}},
+		nn.Node{Op: "multiply", In: []int{0, 6}},
+	)
+}
+
+// EfficientNetNames is ResNet18Names for EfficientNet and the weights of timm,
+// efficientnet_b0.
+func EfficientNetNames(head bool) func(param string) string {
+	n := names{}
+	n.conv("1.0", "1.1", "conv_stem", "bn1")
+	at, in := 2, 32
+	for stage, s := range efficientStages {
+		for i := range s[2] {
+			ours, theirs := fmt.Sprint(at), fmt.Sprintf("blocks.%d.%d.", stage, i)
+			if (i > 0 || s[3] == 1) && in == s[1] {
+				ours += ".body"
+			}
+			in = s[1]
+			parts := []string{"conv_pw", "conv_dw", "conv_pwl"}
+			if s[0] == 1 {
+				parts = []string{"conv_dw", "conv_pw"}
+			}
+			last := len(parts) - 1
+			for k, part := range parts[:last] {
+				n.conv(fmt.Sprintf("%s.%d.0", ours, k), fmt.Sprintf("%s.%d.1", ours, k), theirs+part, fmt.Sprintf("%sbn%d", theirs, k+1))
+			}
+			for node, part := range map[int]string{3: "se.conv_reduce", 5: "se.conv_expand"} {
+				for _, value := range []string{".weight", ".bias"} {
+					n[fmt.Sprintf("%s.%d.%d%s", ours, last, node, value)] = theirs + part + value
+				}
+			}
+			n.conv(fmt.Sprintf("%s.%d", ours, last+1), fmt.Sprintf("%s.%d", ours, last+2), theirs+parts[last], fmt.Sprintf("%sbn%d", theirs, last+1))
+			at++
+		}
+	}
+	n.conv(fmt.Sprintf("%d.0", at), fmt.Sprintf("%d.1", at), "conv_head", "bn2")
+	return n.lookup(head, EfficientNetHead, "classifier")
 }

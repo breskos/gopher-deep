@@ -59,6 +59,12 @@ func TestImageNetModels(t *testing.T) {
 		"MobileNet": {MobileNet(1000), MobileNetNames, MobileNetHead, 3_504_872, 262, map[string]string{
 			"2.1.weight": "features.1.conv.1.weight", "3.0.1.mean": "features.2.conv.0.1.running_mean", "4.body.3.gain": "features.3.conv.3.weight",
 		}},
+		"MobileNet, timm": {MobileNet(1000), MobileNetTimmNames, MobileNetHead, 3_504_872, 262, map[string]string{
+			"2.1.weight": "blocks.0.0.conv_pw.weight", "3.0.1.mean": "blocks.1.0.bn1.running_mean", "4.body.3.gain": "blocks.1.1.bn3.weight",
+		}},
+		"EfficientNet": {EfficientNet(1000), EfficientNetNames, EfficientNetHead, 5_288_548, 311, map[string]string{
+			"2.1.3.weight": "blocks.0.0.se.conv_reduce.weight", "6.body.0.0.weight": "blocks.2.1.conv_pw.weight",
+		}},
 	} {
 		n, err := nn.New(nn.Config{Input: []int{3, 32, 32}, Layers: c.layers, Rand: synth.Rand(1)})
 		if err != nil {

@@ -401,7 +401,23 @@ graphs: type: NeighborhoodConfig struct {; Hops int; Links int; Nodes int; Rand 
 graphs: type: Neighborhoods struct {; // contains filtered or unexported fields; }
 graphs: type: Shape struct {; Nodes, Values int; Links, About int; }
 graphs: var: ErrGraph = errors.New("graphs: invalid graph")
+hub: func (m Model) Fetch(ctx context.Context, cfg Config) (dir string, err error)
+hub: func (m Model) Size() (n int64)
+hub: func Find(name string) (Model, error)
+hub: func Models() []Model
+hub: func PhotoSize() data.ImageSize
+hub: func Photos(ctx context.Context, name string, cfg PhotoConfig) (*nn.Network, error)
+hub: func Texts(ctx context.Context, name string, cfg TextConfig) (*nn.Network, *data.Vocabulary, error)
+hub: type: Config struct {; Dir string; Offline bool; Client *http.Client; Progress io.Writer; }
+hub: type: File struct {; Name string; URL string; Size int64; Hash string; }
+hub: type: Model struct {; Name string; About string; License, Source string; Files []File; // contains filtered or unexported fields; }
+hub: type: PhotoConfig struct {; Config; Labels []string; Rand *rand.Rand; }
+hub: type: TextConfig struct {; Config; persist.TextEncoderConfig; }
+hub: var: ErrHash = errors.New("hub: wrong checksum")
+hub: var: ErrOffline = errors.New("hub: the file is not on this computer")
+hub: var: ErrUnknown = errors.New("hub: unknown model")
 models: const: AutoencoderCode = "5"
+models: const: EfficientNetHead = "21"
 models: const: MobileNetHead = "22"
 models: const: ResNet18Head = "22"
 models: const: ResNet34Head = "38"
@@ -411,6 +427,8 @@ models: func (l *Listener) Step(scores []float32) (token int, ok bool)
 models: func Autoencoder(input []int, code int) []nn.Layer
 models: func CNN(classes int) []nn.Layer
 models: func DenseAutoencoder(input []int, code int) []nn.Layer
+models: func EfficientNet(classes int) []nn.Layer
+models: func EfficientNetNames(head bool) func(param string) string
 models: func GRU(outputs, hidden int) []nn.Layer
 models: func Generate(net *nn.Network, prompt []int, cfg GenerateConfig) ([]int, error)
 models: func LanguageModel(entries int, cfg TransformerConfig) []nn.Layer
@@ -418,6 +436,7 @@ models: func LiveTranscriber(entries, width int) []nn.Layer
 models: func MaskedLanguageModel(entries int, cfg TransformerConfig) []nn.Layer
 models: func MobileNet(classes int) []nn.Layer
 models: func MobileNetNames(head bool) func(param string) string
+models: func MobileNetTimmNames(head bool) func(param string) string
 models: func NewNGram(texts [][]int, order, entries int) (*NGram, error)
 models: func Recommender(users, items, size int) []nn.Layer
 models: func ResNet(classes, blocks, width int) []nn.Layer

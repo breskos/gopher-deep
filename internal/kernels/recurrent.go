@@ -1,7 +1,5 @@
 package kernels
 
-import "math"
-
 // Recurrent describes a GRU or LSTM that reads sequences of Steps rows with In
 // values and has Hidden values of state. The formulas and the order of the
 // weights are those of PyTorch, so its weights can be used unchanged.
@@ -62,9 +60,6 @@ func memoryOf[T Float](r Recurrent, m int, cache []T) memory[T] {
 	return c
 }
 
-func sigmoid[T Float](x T) T { return T(1 / (1 + math.Exp(-float64(x)))) }
-func tanh[T Float](x T) T    { return T(math.Tanh(float64(x))) }
-
 // RecurrentForward computes the states y [m, Steps, Hidden] after every step
 // for the sequences x [m, Steps, In].
 func RecurrentForward[T Float](r Recurrent, y, x []T, w Weights[T], m int, cache []T) {
@@ -88,20 +83,29 @@ func RecurrentForward[T Float](r Recurrent, y, x []T, w Weights[T], m int, cache
 			h0, h1 := prev[i*H:(i+1)*H], next[i*H:(i+1)*H]
 			if r.LSTM {
 				c0, c1 := c.c[(t*m+i)*H:(t*m+i+1)*H], c.c[((t+1)*m+i)*H:((t+1)*m+i+1)*H]
+				Axpy(1, u, g)
+				Apply(Sigmoid, g[:2*H], g[:2*H])
+				Apply(Tanh, g[2*H:3*H], g[2*H:3*H])
+				Apply(Sigmoid, g[3*H:], g[3*H:])
+				in, forget, value, out := g[:H], g[H:2*H], g[2*H:3*H], g[3*H:]
+				for k := range c1 {
+					c1[k] = forget[k]*c0[k] + in[k]*value[k]
+				}
+				Apply(Tanh, h1, c1)
 				for k := range h1 {
-					in, forget := sigmoid(g[k]+u[k]), sigmoid(g[H+k]+u[H+k])
-					value, out := tanh(g[2*H+k]+u[2*H+k]), sigmoid(g[3*H+k]+u[3*H+k])
-					g[k], g[H+k], g[2*H+k], g[3*H+k] = in, forget, value, out
-					c1[k] = forget*c0[k] + in*value
-					h1[k] = out * tanh(c1[k])
+					h1[k] *= out[k]
 				}
 				continue
 			}
+			Axpy(1, u[:2*H], g[:2*H])
+			Apply(Sigmoid, g[:2*H], g[:2*H])
+			reset, update, value := g[:H], g[H:2*H], g[2*H:]
+			for k, v := range u[2*H:] {
+				value[k] += reset[k] * v
+			}
+			Apply(Tanh, value, value)
 			for k := range h1 {
-				reset, update := sigmoid(g[k]+u[k]), sigmoid(g[H+k]+u[H+k])
-				value := tanh(g[2*H+k] + reset*u[2*H+k])
-				g[k], g[H+k], g[2*H+k] = reset, update, value
-				h1[k] = (1-update)*value + update*h0[k]
+				h1[k] = (1-update[k])*value[k] + update[k]*h0[k]
 			}
 		}
 		for i := range m {
@@ -134,9 +138,11 @@ func RecurrentBackward[T Float](r Recurrent, gx []T, g Weights[T], gy []T, w Wei
 			hs := gh[i*H : (i+1)*H]
 			if r.LSTM {
 				cs, c0, c1 := gc[i*H:(i+1)*H], c.c[o*H:(o+1)*H], c.c[(o+m)*H:(o+m+1)*H]
+				ths := eh[:H] // free until the end
+				Apply(Tanh, ths, c1)
 				for k, d := range hs {
 					in, forget, value, out := a[k], a[H+k], a[2*H+k], a[3*H+k]
-					th := tanh(c1[k])
+					th := ths[k]
 					dc := cs[k] + d*out*(1-th*th)
 					ex[k] = dc * value * in * (1 - in)
 					ex[H+k] = dc * c0[k] * forget * (1 - forget)

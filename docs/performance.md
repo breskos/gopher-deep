@@ -9,8 +9,8 @@ gopher-deep runs on ordinary CPUs: no cgo, no BLAS, no GPU. All numbers were mea
 
 | Network, texts | Training, all cores |
 | --- | ---: |
-| `LanguageModel`, width 48, two blocks | 280,000 / 156,000 tokens/s |
-| `nn.GRU(64)` | 650,000 / 349,000 tokens/s |
+| `LanguageModel`, width 48, two blocks | 319,000 / 164,000 tokens/s |
+| `nn.GRU(64)` | 823,000 / 380,000 tokens/s |
 
 | 256 samples at once with `PredictBatch` | All cores |
 | --- | ---: |
@@ -21,6 +21,7 @@ gopher-deep runs on ordinary CPUs: no cgo, no BLAS, no GPU. All numbers were mea
 | Network, one photo of 224×224 | Prediction, 1 core |
 | --- | ---: |
 | `models.ResNet18` | 51 / 139 ms, with [int8](#faster-predictions) 17 ms |
+| `models.EfficientNet` | 26 ms |
 | `models.MobileNet` | 14 / 34 ms, with int8 12 ms |
 
 One epoch over 60,000 images, the size of MNIST, takes about 2 seconds with the CNN and 11 seconds with the ResNet. Numbers vary by 10 to 20 % between runs. Run them yourself:

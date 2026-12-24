@@ -52,20 +52,22 @@ Anything else is refused with `onnx.ErrUnsupported` and the name of the operator
 
 | Group | Operators |
 | --- | --- |
-| Layers | `Conv` (one and two dimensions; gaps between the steps only for one), `ConvTranspose` (two dimensions), `Gemm`, `MatMul`, `GRU`, `LSTM`, `MaxPool`, `AveragePool`, `GlobalAveragePool`, `GlobalMaxPool`, `BatchNormalization`, `InstanceNormalization`, `GroupNormalization`, `LayerNormalization` |
-| Functions | `Relu`, `LeakyRelu`, `Clip`, `Sigmoid`, `HardSigmoid`, `HardSwish`, `Tanh`, `Gelu`, `Erf`, `Exp`, `Log`, `Sqrt`, `Abs`, `Neg`, `Reciprocal`, `Softmax`, `LogSoftmax`, `Dropout` |
-| Two values | `Add`, `Sub`, `Mul`, `Div`, `Pow`, `Max`, `Min`, `Sum`, `Where`, `Equal`, `Less`, `Greater`, `LessOrEqual`, `GreaterOrEqual`, `And`, `Or`, `Not` |
-| Summaries | `ReduceMean`, `ReduceSum`, `ReduceMax`, `ReduceMin`, `ReduceL2` |
-| Arrangement | `Reshape`, `Flatten`, `Squeeze`, `Unsqueeze`, `Transpose`, `Slice`, `Split`, `Concat`, `Expand`, `Gather`, `Pad`, `Resize`, `Upsample`, `Identity`, `Cast` |
-| Constants | `Constant`, `ConstantOfShape`, `Range`, `Shape`, `Size`, `Trilu`, and `Floor`, `Ceil`, `Round`, `Sign`, `Sin`, `Cos`, `ReduceProd` if they only depend on constants |
+| Layers | `Conv` (one to three dimensions, in two also with gaps and any height and width), `ConvTranspose` (two dimensions), `Gemm`, `MatMul`, `GRU`, `LSTM`, `MaxPool`, `AveragePool`, `GlobalAveragePool`, `GlobalMaxPool`, `BatchNormalization`, `InstanceNormalization`, `GroupNormalization`, `LayerNormalization`, `RMSNormalization`, `LpNormalization` |
+| Functions | `Relu`, `LeakyRelu`, `Clip`, `Sigmoid`, `HardSigmoid`, `HardSwish`, `Tanh`, `Gelu`, `Elu`, `Selu`, `Celu`, `PRelu`, `ThresholdedRelu`, `Softplus`, `Softsign`, `Mish`, `Swish`, `Erf`, `Exp`, `Log`, `Sqrt`, `Abs`, `Neg`, `Reciprocal`, `Softmax`, `LogSoftmax`, `Dropout` |
+| Two values | `Add`, `Sub`, `Mul`, `Div`, `Pow`, `Max`, `Min`, `Sum`, `Mean`, `Einsum`, `Where`, `Equal`, `Less`, `Greater`, `LessOrEqual`, `GreaterOrEqual`, `And`, `Or`, `Xor`, `Not` |
+| Summaries | `ReduceMean`, `ReduceSum`, `ReduceMax`, `ReduceMin`, `ReduceL1`, `ReduceL2`, `ReduceSumSquare`, `ReduceLogSum`, `ReduceLogSumExp`, `ArgMax`, `ArgMin`, `CumSum` |
+| Arrangement | `Reshape`, `Flatten`, `Squeeze`, `Unsqueeze`, `Transpose`, `Slice`, `Split`, `Concat`, `Expand`, `Tile`, `Gather`, `OneHot`, `DepthToSpace`, `SpaceToDepth`, `Pad`, `Resize`, `Upsample`, `Identity`, `Cast` |
+| Constants | `Constant`, `ConstantOfShape`, `Range`, `Shape`, `Size`, `Trilu`, `DequantizeLinear` for weights, and `Floor`, `Ceil`, `Round`, `Sign`, `Sin`, `Cos`, `ReduceProd` if they only depend on constants |
 
 Limits:
 
 - The first dimension of every input is the samples, and samples do not influence each other.
 - The shapes are fixed when the file is read. A network for texts reads one number of tokens.
-- Pooling and strides must be the same in both directions; `Resize` enlarges by whole factors with `nearest`.
+- Strides, and the windows of pooling, must be the same in both directions.
+- Filters with gaps, or with another height than width, become larger square ones with zeros. The results are the same, but they need more time.
+- `Resize` knows `nearest`, `linear` and `cubic`, without `antialias`.
 - `GRU` and `LSTM` start with a state of zeros and return the values of the steps, not the inner state of the `LSTM`.
-- Loops, conditions, quantized operators and operators of other vendors are not supported. Export the model without quantization.
+- Loops, conditions, activations with 8 bits and operators of other vendors are not supported. Export the model without quantization, or with quantized weights only; [`nn.Int8`](performance.md#faster-predictions) does the rest here.
 
 ## How a file becomes a network
 

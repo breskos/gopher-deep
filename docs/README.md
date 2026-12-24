@@ -32,6 +32,7 @@ New here? Read [getting started](getting-started.md) first, then the guide for y
 | Guide | What you learn |
 | --- | --- |
 | [Training](training.md) | All settings of `Fit`, losses, checkpoints, predictions |
+| [Ready-made networks](pretrained.md) | Networks for photos and texts, loaded by name |
 | [Fine-tuning](finetuning.md) | Pretrained networks for photos and texts, frozen layers, LoRA |
 | [Experiments](experiments.md) | Search for settings, cross-validation, a log of runs |
 

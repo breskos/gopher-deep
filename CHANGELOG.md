@@ -3,6 +3,19 @@ All notable changes to this project will be documented in this file.
 
 Nothing is published yet. The versions below are steps of the development; the first release contains them all.
 
+## [1.12.0]
+
+Ready-made networks. See [docs/pretrained.md](docs/pretrained.md).
+
+### Added
+- package `hub`: pretrained networks for photos and texts by name, with fixed versions, checksums, continued downloads and an offline mode; also for files of your own
+- `models.EfficientNet` with `EfficientNetNames`, and `MobileNetTimmNames` for the weights of timm
+- 26 more ONNX operators, among them `Einsum`, `ArgMax`, `CumSum`, `PRelu`, `Mish`, `DepthToSpace`, `OneHot` and `DequantizeLinear` for weights; `Resize` with all sizes and with `linear` and `cubic`; filters with gaps, with another height than width, and for every channel of a sequence. All compared with ONNX Runtime
+- the example [pretrained](examples/pretrained)
+
+### Changed
+- `Exp`, `Sigmoid`, `Tanh`, `SiLU`, `Erf` and `Softmax` compute many values at once and are 2 to 9 times as fast, with kernels for arm64 and amd64. Training a GRU is 23 % faster, a small language model 13 %. The last digits of results differ from earlier versions
+
 ## [1.11.0]
 
 Faster predictions. See [docs/performance.md](docs/performance.md#faster-predictions).

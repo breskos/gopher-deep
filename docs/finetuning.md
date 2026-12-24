@@ -2,6 +2,14 @@
 
 A network that has learned a similar task needs far less data for a new one. Load its weights and continue training.
 
+## By name
+
+```go
+net, err := hub.Photos(ctx, "resnet18", hub.PhotoConfig{Labels: []string{"ant", "bee"}})
+```
+
+This downloads the weights, checks them and prepares the network for your classes; only the last layer learns. See [ready-made networks](pretrained.md) for the list. The next sections show the same by hand, for files of your own.
+
 ## Load weights
 
 ```go

@@ -93,6 +93,31 @@ func (b *builder) bytes() []byte {
 
 func (b *builder) read(c Config) (*nn.Network, error) { return Read(bytes.NewReader(b.bytes()), c) }
 
+// list adds a constant with whole numbers.
+func list(t *testing.T, b *builder, name string, v ...int) {
+	t.Helper()
+	g := graph{}
+	g.ints(v...)
+	m := g.constants[0]
+	// The name of the constant is the last field.
+	var w message
+	all, err := entries(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range all {
+		switch {
+		case e.id == 8:
+			w.string(8, name)
+		case e.wire == 0:
+			w.int(e.id, int64(e.number))
+		default:
+			w.bytes(e.id, e.data)
+		}
+	}
+	b.weights = append(b.weights, w)
+}
+
 // small is a network with two layers: y = softmax(relu(x·v)·w + b).
 func small() *builder {
 	b := &builder{}
@@ -332,28 +357,7 @@ func TestOperatorErrors(t *testing.T) {
 		in       []string
 		settings []attribute
 	}
-	list := func(b *builder, name string, v ...int) {
-		g := graph{}
-		g.ints(v...)
-		m := g.constants[0]
-		// The name of the constant is the last field.
-		var w message
-		all, err := entries(m)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, e := range all {
-			switch {
-			case e.id == 8:
-				w.string(8, name)
-			case e.wire == 0:
-				w.int(e.id, int64(e.number))
-			default:
-				w.bytes(e.id, e.data)
-			}
-		}
-		b.weights = append(b.weights, w)
-	}
+
 	a := func(name string, v any) attribute { return attribute{name, v} }
 	for _, c := range []struct {
 		want string
@@ -391,7 +395,7 @@ func TestOperatorErrors(t *testing.T) {
 		{"invalid file", op{"MaxPool", []string{"x"}, []attribute{a("kernel_shape", []int{1}), a("pads", []int{1})}}}, {"auto_pad", op{"MaxPool", []string{"x"}, []attribute{a("kernel_shape", []int{1}), a("auto_pad", "BEST")}}},
 		{"borders of", op{"MaxPool", []string{"x"}, []attribute{a("kernel_shape", []int{1}), a("pads", []int{-1, 0})}}}, {"larger than the input", op{"MaxPool", []string{"x"}, []attribute{a("kernel_shape", []int{9})}}},
 		{"averages", op{"AveragePool", []string{"x"}, []attribute{a("kernel_shape", []int{2}), a("pads", []int{1, 1})}}}, {"incomplete windows", op{"AveragePool", []string{"x"}, []attribute{a("kernel_shape", []int{2}), a("strides", []int{2}), a("ceil_mode", 1)}}},
-		{"in 4 groups", op{"Conv", []string{"x", "depth"}, []attribute{a("group", 4)}}}, {"invalid file", op{"Conv", []string{"x", "cw"}, []attribute{a("group", 3)}}}, {"must be constant", op{"Conv", []string{"x", "cw", "x"}, nil}},
+		{"invalid file", op{"Conv", []string{"x", "cw"}, []attribute{a("group", 3)}}}, {"must be constant", op{"Conv", []string{"x", "cw", "x"}, nil}},
 		{"these settings", op{"ConvTranspose", []string{"x", "depth"}, nil}}, {"auto_pad", op{"ConvTranspose", []string{"x", "cw"}, []attribute{a("auto_pad", "SAME_UPPER")}}},
 		{"the shape", op{"Resize", []string{"x"}, nil}}, {"the shape", op{"BatchNormalization", []string{"m", "f3", "f3", "f3", "f3"}, nil}}, {"must be constant", op{"BatchNormalization", []string{"x", "x", "f3", "f3", "f3"}, nil}},
 		{"channels", op{"BatchNormalization", []string{"x", "f3", "f3", "f3", "f3"}, nil}}, {"the shape", op{"LayerNormalization", []string{"m", "f3"}, nil}}, {"must be constant", op{"LayerNormalization", []string{"x", "x"}, nil}},
@@ -404,7 +408,7 @@ func TestOperatorErrors(t *testing.T) {
 			weight("f3", []int{3}, 1, 2, 3).weight("f4", []int{4}, 1, 2, 3, 4).weight("depth", []int{4, 1, 1}, 1, 2, 3, 4).weight("cw", []int{1, 4, 1}, 1, 2, 3, 4)
 		for name, v := range map[string][]int{"i0": {0}, "big": {batch}, "i1": {1}, "i9": {9}, "i34": {3, 4}, "i34a": {2}, "huge": {1 << 20, 1 << 10}, "minus": {-5}, "minus2": {-1, -1}, "six": {1, 0, 0, 0, 0, 0},
 			"pminus": {0, -1, 0, 0, 0, 0}, "p1": {0, 1, 0, 0, 0, 0}, "p9": {0, 0, 9, 0, 0, 0}} {
-			list(b, name, v...)
+			list(t, b, name, v...)
 		}
 		b.op(c.op.name, c.op.in, []string{"a"}, c.op.settings...).op("Mul", []string{"a", "x"}, []string{"y"})
 		want := c.want

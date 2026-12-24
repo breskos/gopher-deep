@@ -12,7 +12,7 @@ import (
 type windows struct {
 	size, stride  []int
 	before, after []int
-	spacing       int // between the steps of a filter over a sequence
+	spacing       []int // between the values that a filter looks at
 }
 
 // windows reads and checks the settings of windows that slide over the
@@ -26,14 +26,14 @@ func (r *importer) windows(o operator, x value, kernel []int) (windows, error) {
 	if s, ok := o.ints("strides"); ok {
 		w.stride = s
 	}
-	w.spacing = 1
+	w.spacing = slices.Repeat([]int{1}, n)
 	dilations, _ := o.ints("dilations")
-	if o.op == "Conv" && len(dilations) == 1 && n == 1 {
-		w.spacing = dilations[0]
+	if o.op == "Conv" && len(dilations) == n {
+		w.spacing = dilations
 	} else if slices.ContainsFunc(dilations, func(d int) bool { return d != 1 }) {
 		return w, unsupported("windows with gaps (dilations %v)", dilations)
 	}
-	if len(w.stride) != n || w.spacing < 1 || w.spacing > 1<<16 {
+	if len(w.stride) != n || slices.Min(w.spacing) < 1 || slices.Max(w.spacing) > 1<<16 {
 		return w, ErrFormat
 	}
 	for i := range n {
@@ -77,7 +77,7 @@ func (r *importer) windows(o operator, x value, kernel []int) (windows, error) {
 }
 
 // reach returns the length of the windows with their gaps.
-func (w windows) reach(i int) int { return (w.size[i]-1)*w.spacing + 1 }
+func (w windows) reach(i int) int { return (w.size[i]-1)*w.spacing[i] + 1 }
 
 // square reports whether the windows are the same in all directions, except for
 // the depth of flat ones.
@@ -156,11 +156,48 @@ func (r *importer) conv(o operator, in []value) (value, error) {
 	if groups < 1 || x.inner[0] != channels*groups {
 		return x, fmt.Errorf("%w: weights %v for %v in %d groups", ErrFormat, weight.shape, shapes(in[:1]), groups)
 	}
-	if !w.square() {
-		return x, unsupported("filters of %v with strides %v; they must be square", w.size, w.stride)
+	last := len(w.size) - 1
+	if last == 0 && groups > 1 { // a sequence is an image with a height of 1
+		n := weight.shape[2]
+		y := r.reshape(x, []int{x.inner[0], 1, x.inner[1]})
+		w = windows{size: []int{1, n}, stride: []int{w.stride[0], w.stride[0]}, spacing: []int{1, w.spacing[0]}, before: []int{0, w.before[0]}, after: []int{0, w.after[0]}}
+		z, err := r.filter(o, y, weight.reshape([]int{filters, channels, 1, n}), w, in)
+		if err != nil {
+			return z, err
+		}
+		return r.reshape(z, []int{z.inner[0], z.inner[2]}), nil
+	}
+	return r.filter(o, x, weight, w, in)
+}
+
+// filter moves filters over x. The first two dimensions of the weights are valid.
+func (r *importer) filter(o operator, x value, weight *array, w windows, in []value) (value, error) {
+	groups, transposed, last := o.int("group", 1), o.op == "ConvTranspose", len(w.size)-1
+	filters := weight.shape[0]
+	if transposed {
+		filters = weight.shape[1]
+	}
+	if !transposed && last > 0 && (!w.square() || slices.Max(w.spacing) > 1) && !slices.ContainsFunc(w.stride, func(s int) bool { return s != w.stride[0] }) {
+		reach := 0
+		for i := range w.size {
+			reach = max(reach, w.reach(i))
+		}
+		size := weight.shape[0] * weight.shape[1]
+		for range w.size {
+			if size > maxFolded/reach {
+				return x, unsupported("filters of %v with gaps of %v", w.size, w.spacing)
+			}
+			size *= reach
+		}
+		if err := r.spend(size); err != nil {
+			return x, err
+		}
+		w, weight = w.fill(weight)
+	}
+	if !w.square() || last > 0 && slices.Max(w.spacing) > 1 {
+		return x, unsupported("filters of %v with strides %v; the strides must be the same", w.size, w.stride)
 	}
 	params := map[string][]float32{}
-	last := len(w.size) - 1
 	opts := []nn.ConvOption{nn.Stride(w.stride[last])}
 	if b := optional(in, 2); !b.absent {
 		bias, err := known(b, "the bias")
@@ -203,13 +240,10 @@ func (r *importer) conv(o operator, in []value) (value, error) {
 		params["weight"] = weight.float32s()
 		return r.layer(nn.Conv(filters, w.size[last], opts...), x, w.slid(x, filters, pad, false), params), nil
 	}
-	if groups != 1 {
-		return x, unsupported("filters over sequences in %d groups", groups)
-	}
 	// Conv1D expects the steps before the values.
 	params["weight"] = weight.permute([]int{0, 2, 1}).float32s()
-	if w.spacing > 1 {
-		opts = append(opts, nn.Dilation(w.spacing))
+	if w.spacing[0] > 1 {
+		opts = append(opts, nn.Dilation(w.spacing[0]))
 	}
 	y := r.layer(nn.Conv1D(filters, w.size[0], opts...), r.permute(x, []int{1, 0}), []int{steps, filters}, params)
 	return r.permute(y, []int{1, 0}), nil
@@ -310,55 +344,18 @@ func (r *importer) resize(o operator, in []value) (value, error) {
 	if x.at != 0 || x.known != nil || len(x.inner) != 3 && len(x.inner) != 4 {
 		return x, unsupported("the shape %v", shapes(in[:1]))
 	}
-	if mode := o.text("mode", "nearest"); mode != "nearest" {
-		return x, unsupported("the mode %s", mode)
+	sizes, scales, err := r.scaled(o, in)
+	if err != nil {
+		return x, err
 	}
 	how, rounding := o.text("coordinate_transformation_mode", "half_pixel"), o.text("nearest_mode", "round_prefer_floor")
 	repeats := how == "asymmetric" && rounding == "floor" || how == "half_pixel" && rounding != "floor" && rounding != "ceil"
-	if o.op == "Resize" && !repeats {
-		return x, unsupported("the mode %s with %s", how, rounding)
+	factor := scales[1]
+	if o.text("mode", "nearest") == "nearest" && (repeats || o.op == "Upsample") && scales[0] == 1 && factor == math.Trunc(factor) && factor >= 1 &&
+		!slices.ContainsFunc(scales[1:], func(f float64) bool { return f != factor }) {
+		return r.layer(nn.Upsample(int(factor)), x, sizes, nil), nil
 	}
-	factor := 0
-	add := func(f float64, first bool) error {
-		if first && f == 1 {
-			return nil
-		}
-		if first || f != math.Trunc(f) || f < 1 || f > 1<<16 || factor > 0 && int(f) != factor {
-			return unsupported("other than the same whole factor for height and width")
-		}
-		factor = int(f)
-		return nil
-	}
-	scales := optional(in, 2)
-	if len(in) == 2 {
-		scales = in[1] // Upsample and the first version of Resize
-	}
-	sizes := optional(in, 3)
-	switch {
-	case !scales.absent && scales.known != nil && scales.known.len() == len(x.inner)+1:
-		for i := range len(x.inner) + 1 {
-			if err := add(scales.known.at(i), i < 2); err != nil {
-				return x, err
-			}
-		}
-	case !sizes.absent && sizes.known != nil && sizes.known.len() == len(x.inner)+1:
-		for i, d := range x.shape() {
-			f := sizes.known.at(i) / float64(d)
-			if i == 0 && r.fixed > 0 && sizes.known.at(0) == float64(r.fixed) {
-				f = 1
-			}
-			if err := add(f, i < 2); err != nil {
-				return x, err
-			}
-		}
-	default:
-		return x, unsupported("the new size; it must be constant")
-	}
-	shape := x.inner[:1:1]
-	for _, d := range x.inner[1:] {
-		shape = append(shape, d*factor)
-	}
-	return r.layer(nn.Upsample(factor), x, shape, nil), nil
+	return r.interpolate(o, x, sizes, scales)
 }
 
 func (r *importer) batchNorm(o operator, in []value) (value, error) {

@@ -1,6 +1,6 @@
 # Examples for gopher-deep
 
-Every example is one program. All but [photos](#photos) work without external data. Run them from the root of the repository.
+Every example is one program. All but [photos](#photos) and [pretrained](#pretrained) work without external data. Run them from the root of the repository.
 
 ## Spirals
 
@@ -118,6 +118,14 @@ Teaches a pretrained ResNet-18 to tell your own classes of photos apart. It need
 
 ```
 go run ./examples/photos -weights model.safetensors -data pets unknown.jpg
+```
+
+## Pretrained
+
+Says what is on your photos, with a network that others have trained. It downloads the network once, 14 MB by default. See [docs/pretrained.md](../docs/pretrained.md).
+
+```
+go run ./examples/pretrained cat.jpg
 ```
 
 ## Server

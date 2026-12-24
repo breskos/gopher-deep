@@ -62,3 +62,23 @@ func gelu32Grad(gx, gy, x []float32) {
 		gx[i] += g * float32(hermite(a[0], b[0], a[1]/normalSteps, b[1]/normalSteps, s)+v*d)
 	}
 }
+
+// erf32 computes the error function with the same table.
+func erf32(y, x []float32) {
+	y = y[:len(x)]
+	for i, v := range x {
+		x := float64(v)
+		p := (x*math.Sqrt2 + normalLimit) * normalSteps
+		switch {
+		case x > -0.1 && x < 0.1: // the difference below would lose digits
+			z := x * x
+			y[i] = float32(2 / math.SqrtPi * x * (1 - z*(1.0/3-z*(1.0/10-z/42))))
+		case p >= 0 && p < 2*normalLimit*normalSteps:
+			k := int(p)
+			a, b := &normalTable[k], &normalTable[k+1]
+			y[i] = float32(2*hermite(a[0], b[0], a[1]/normalSteps, b[1]/normalSteps, p-float64(k)) - 1)
+		default: // also NaN
+			y[i] = float32(math.Erf(x))
+		}
+	}
+}

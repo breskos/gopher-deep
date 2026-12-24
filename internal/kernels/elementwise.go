@@ -106,15 +106,40 @@ func (f Func) Work() int {
 	if f == ReLU || f == Sqrt || f == Abs {
 		return 1
 	}
-	if f == GELU {
-		return 8
+	if f.fast() != nil {
+		return 6
 	}
 	return 30
+}
+
+// fast returns the variant for float32, if there is one.
+func (f Func) fast() func(y, x []float32) {
+	switch f {
+	case Exp:
+		return exps
+	case Sigmoid:
+		return sigmoid32
+	case Tanh:
+		return tanh32
+	case SiLU:
+		return silu32
+	case GELU:
+		return gelu32
+	case Erf:
+		return erf32
+	}
+	return nil
 }
 
 // Apply computes y = f(x).
 func Apply[T Float](f Func, y, x []T) {
 	y = y[:len(x)]
+	if fast := f.fast(); fast != nil {
+		if y, ok := any(y).([]float32); ok {
+			fast(y, any(x).([]float32))
+			return
+		}
+	}
 	switch f {
 	case ReLU:
 		for i, v := range x {
@@ -141,10 +166,6 @@ func Apply[T Float](f Func, y, x []T) {
 			y[i] = T(math.Sqrt(float64(v)))
 		}
 	case GELU:
-		if y, ok := any(y).([]float32); ok {
-			gelu32(y, any(x).([]float32))
-			return
-		}
 		for i, v := range x {
 			y[i] = T(float64(v) * normal(float64(v)))
 		}
@@ -207,6 +228,10 @@ func ApplyGrad[T Float](f Func, gx, gy, x, y []T) {
 			gx[i] += g * T(normal(v)+v*density(v))
 		}
 	case SiLU:
+		if gx, ok := any(gx).([]float32); ok {
+			silu32Grad(gx, any(gy).([]float32), any(x).([]float32), any(y).([]float32))
+			return
+		}
 		for i, g := range gy {
 			p := 1 / (1 + math.Exp(-float64(x[i])))
 			gx[i] += g * T(p+float64(x[i])*p*(1-p))

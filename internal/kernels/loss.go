@@ -9,6 +9,9 @@ func logSumExp[T Float](row []T) (top, rest float64) {
 	for _, v := range row[1:] {
 		top = max(top, float64(v))
 	}
+	if row, ok := any(row).([]float32); ok {
+		return top, math.Log(sumExp32(row, float32(top)))
+	}
 	var s float64
 	for _, v := range row {
 		s += math.Exp(float64(v) - top)
@@ -20,6 +23,10 @@ func logSumExp[T Float](row []T) (top, rest float64) {
 func Softmax[T Float](y, x []T, n int) {
 	for o := 0; o < len(x); o += n {
 		in, out := x[o:o+n], y[o:o+n]
+		if in, ok := any(in).([]float32); ok {
+			softmax32(any(out).([]float32), in)
+			continue
+		}
 		top := in[0]
 		for _, v := range in[1:] {
 			top = max(top, v)
@@ -64,10 +71,8 @@ func LogSoftmax[T Float](y, x []T, n int) {
 // LogSoftmaxGrad adds the gradient of LogSoftmax to gx; y is its result.
 func LogSoftmaxGrad[T Float](gx, gy, y []T, n int) {
 	for o := 0; o < len(gy); o += n {
-		s := Sum(gy[o : o+n])
-		for i, g := range gy[o : o+n] {
-			gx[o+i] += g - T(s*math.Exp(float64(y[o+i])))
-		}
+		Axpy(1, gy[o:o+n], gx[o:o+n])
+		addExp(gx[o:o+n], -float64(Sum(gy[o:o+n])), y[o:o+n], 0)
 	}
 }
 
@@ -104,9 +109,7 @@ func CrossEntropyGrad[T Float](gx []T, g T, x []T, classes []int, n int) {
 		}
 		row := x[r*n : (r+1)*n]
 		top, rest := logSumExp(row)
-		for i, v := range row {
-			gx[r*n+i] += T(scale * math.Exp(float64(v)-top-rest))
-		}
+		addExp(gx[r*n:(r+1)*n], scale, row, top+rest)
 		gx[r*n+c] -= T(scale)
 	}
 }
@@ -161,9 +164,8 @@ func SoftCrossEntropyGrad[T Float](gx []T, g T, x, want []T, n int) {
 			continue
 		}
 		top, rest := logSumExp(x[o : o+n])
-		for i, v := range x[o : o+n] {
-			gx[o+i] += T(scale * (sum*math.Exp(float64(v)-top-rest) - float64(want[o+i])))
-		}
+		addExp(gx[o:o+n], scale*float64(sum), x[o:o+n], top+rest)
+		Axpy(T(-scale), want[o:o+n], gx[o:o+n])
 	}
 }
 

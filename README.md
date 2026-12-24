@@ -108,7 +108,8 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 | Task | Start with | Guide | Example |
 | --- | --- | --- | --- |
 | Classify images | `models.CNN`, `models.ResNet` | [Images](docs/images.md) | [digits](examples/digits) |
-| Classify your own photos, with few of them | `models.ResNet18` with public weights | [Fine-tuning](docs/finetuning.md#classify-photos-with-resnet-18) | [photos](examples/photos) |
+| Say what is on a photo, without training | `hub.Photos` | [Ready-made networks](docs/pretrained.md) | [pretrained](examples/pretrained) |
+| Classify your own photos, with few of them | `hub.Photos` with `Labels` | [Fine-tuning](docs/finetuning.md#classify-photos-with-resnet-18) | [photos](examples/photos) |
 | Find things in images | `objects.Detector`, `objects.PhotoDetector` | [Objects](docs/objects.md) | [objects](examples/objects) |
 | Mark regions | `models.UNet` | [Images](docs/images.md#a-class-for-every-pixel) | |
 | Search with images or sentences | `nn.Contrastive`, `nn.Towers` | [Similarity](docs/similarity.md) | [similar](examples/similar), [photosearch](examples/photosearch) |
@@ -134,7 +135,7 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 
 | Task | Start with | Guide | Example |
 | --- | --- | --- | --- |
-| Classify texts with a pretrained encoder | `persist.LoadTextEncoder` | [Fine-tuning](docs/finetuning.md#classify-texts-with-a-pretrained-encoder) | |
+| Classify texts with a pretrained encoder | `hub.Texts` | [Fine-tuning](docs/finetuning.md#classify-texts-with-a-pretrained-encoder) | |
 | Classify short texts from scratch | `data.Vocabulary`, `models.TextCNN` | [Sequences](docs/sequences.md#text) | [sentiment](examples/sentiment) |
 | Generate text | `models.LanguageModel`, `models.Generate` | [Transformers](docs/transformers.md#write-texts) | [textgen](examples/textgen) |
 | Turn a sequence into another | `models.Translator`, `models.Translate` | [Transformers](docs/transformers.md#turn-one-sequence-into-another) | |
@@ -188,7 +189,11 @@ Measured on an Apple M4, see [performance](docs/performance.md):
 | --- | --- |
 | `nn` | Layers, optimizers, training with `Fit`, predictions without allocations |
 | `models` | Ready-made architectures |
+| `hub` | Pretrained networks by name, downloaded once and checked |
 | `data` | Data sets, images, CSV files, time series, texts and tokenizers, augmentation |
+| `graphs` | Networks for things and the links between them |
+| `agents` | Learning by reward |
+| `generate` | Creating images, measurements and rows |
 | `objects` | What is where in an image: data, networks, evaluation |
 | `sound` | WAV files, the strength of frequencies over time, listening to a stream |
 | `detect` | Unusual signals, learned from normal data only |

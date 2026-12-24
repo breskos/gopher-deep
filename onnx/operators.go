@@ -26,7 +26,8 @@ var pairs = map[string]string{
 }
 
 // moves are operators that do not compute with the values.
-var moves = []string{"Identity", "Reshape", "Flatten", "Squeeze", "Unsqueeze", "Transpose", "Slice", "Split", "Concat", "Expand", "Gather", "Equal", "Shape", "Size", "Cast"}
+var moves = []string{"Identity", "Reshape", "Flatten", "Squeeze", "Unsqueeze", "Transpose", "Slice", "Split", "Concat", "Expand", "Gather", "Equal", "Shape", "Size", "Cast",
+	"Tile", "DepthToSpace", "SpaceToDepth"}
 
 // operator translates one operator.
 func (r *importer) operator(o operator) ([]value, error) {
@@ -52,7 +53,8 @@ func (r *importer) operator(o operator) ([]value, error) {
 	}
 	least := map[string]int{"Constant": 0, "Range": 3, "Where": 3, "Conv": 2, "ConvTranspose": 2, "Gemm": 2, "MatMul": 2, "Gather": 2, "Expand": 2,
 		"BatchNormalization": 5, "InstanceNormalization": 3, "GroupNormalization": 3, "LayerNormalization": 2, "GRU": 3, "LSTM": 3,
-		"Sub": 2, "Div": 2, "Pow": 2, "Equal": 2, "Less": 2, "Greater": 2, "LessOrEqual": 2, "GreaterOrEqual": 2, "And": 2, "Or": 2}
+		"Sub": 2, "Div": 2, "Pow": 2, "Equal": 2, "Less": 2, "Greater": 2, "LessOrEqual": 2, "GreaterOrEqual": 2, "And": 2, "Or": 2,
+		"Xor": 2, "PRelu": 2, "CumSum": 2, "Tile": 2, "OneHot": 3, "DequantizeLinear": 2, "RMSNormalization": 2}
 	count, ok := least[o.op]
 	if !ok {
 		count = 1
@@ -95,6 +97,11 @@ func (r *importer) single(o operator, in []value) (value, error) {
 			}
 		}
 		return x, nil
+	}
+	if len(in) > 0 {
+		if y, ok, err := r.activation(o, in); ok {
+			return y, err
+		}
 	}
 	switch o.op {
 	case "Identity", "Dropout":
@@ -164,7 +171,10 @@ func (r *importer) single(o operator, in []value) (value, error) {
 	case "InstanceNormalization", "GroupNormalization", "LayerNormalization":
 		return r.norm(o, in)
 	}
-	return x, unsupported("this operator")
+	if len(in) == 0 {
+		return x, unsupported("this operator")
+	}
+	return r.more(o, in)
 }
 
 func number(v float64) value {
@@ -551,7 +561,6 @@ func (r *importer) where(c, a, b value) (value, error) {
 }
 
 func (r *importer) clip(o operator, in []value) (value, error) {
-	const largest = math.MaxFloat32
 	low, high := o.float("min", -largest), o.float("max", largest)
 	for i, limit := range []*float64{&low, &high} {
 		if v := optional(in, i+1); !v.absent {

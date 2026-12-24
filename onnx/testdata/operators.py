@@ -186,8 +186,8 @@ case("Conv, VALID", [N("Conv", ["x", "w"], ["y"], auto_pad="VALID")], [2, 6, 6],
 case("Conv, wide border", [N("Conv", ["x", "w"], ["y"], pads=[1, 0, 2, 3])], [2, 4, 4], {"w": w(1, 2, 2, 2)})
 case("Conv, sequence", [N("Conv", ["x", "w", "b"], ["y"], pads=[2, 0])], [3, 6], {"w": w(4, 3, 3), "b": w(4)})
 case("Conv, sequence with strides", [N("Conv", ["x", "w"], ["a"], pads=[1, 1], strides=[2]), N("Relu", ["a"], ["y"])], [3, 7], {"w": w(4, 3, 3)})
-case("Conv, gaps", [N("Conv", ["x", "w"], ["y"], dilations=[2, 2])], [2, 7, 6], {"w": w(3, 2, 3, 3)}, refused="dilations")
-case("Conv, not square", [N("Conv", ["x", "w"], ["y"])], [2, 7, 6], {"w": w(3, 2, 1, 3)}, refused="square")
+case("Conv, gaps", [N("Conv", ["x", "w"], ["y"], dilations=[2, 2])], [2, 7, 6], {"w": w(3, 2, 3, 3)})
+case("Conv, not square", [N("Conv", ["x", "w"], ["y"])], [2, 7, 6], {"w": w(3, 2, 1, 3)})
 case("ConvTranspose", [N("ConvTranspose", ["x", "w", "b"], ["y"], strides=[2, 2], pads=[1, 1, 1, 1])], [3, 3, 4], {"w": w(3, 2, 4, 4), "b": w(2)})
 case("MaxPool", [N("MaxPool", ["x"], ["y"], kernel_shape=[3, 3], strides=[2, 2], pads=[1, 1, 1, 1])], [2, 7, 6])
 case("MaxPool, SAME", [N("MaxPool", ["x"], ["y"], kernel_shape=[3, 3], strides=[2, 2], auto_pad="SAME_UPPER")], [2, 8, 8])
@@ -200,7 +200,7 @@ case("AveragePool, counted border", [N("AveragePool", ["x"], ["y"], kernel_shape
 case("AveragePool, sequence", [N("AveragePool", ["x"], ["y"], kernel_shape=[3], strides=[3])], [2, 9])
 case("Resize", [N("Resize", ["x", "", "s"], ["y"], mode="nearest", nearest_mode="floor", coordinate_transformation_mode="asymmetric")], [2, 3, 2], {"s": np.float32([1, 1, 2, 2])})
 case("Resize, size", [N("Resize", ["x", "", "", "s"], ["y"], mode="nearest")], [2, 3, 2], {"s": i(1, 2, 9, 6)}, free=False)
-case("Resize, linear", [N("Resize", ["x", "", "s"], ["y"], mode="linear")], [2, 3, 2], {"s": np.float32([1, 1, 2, 2])}, refused="linear")
+case("Resize, linear", [N("Resize", ["x", "", "s"], ["y"], mode="linear")], [2, 3, 2], {"s": np.float32([1, 1, 2, 2])})
 bn = {"g": w(3), "s": w(3), "m": w(3), "v": np.abs(w(3)) + 0.1}
 case("BatchNormalization", [N("BatchNormalization", ["x", "g", "s", "m", "v"], ["y"], epsilon=1e-3)], [3, 4, 2], bn)
 case("BatchNormalization, row", [N("BatchNormalization", ["x", "g", "s", "m", "v"], ["y"])], [3], bn)
@@ -272,8 +272,7 @@ case("text encoder", [
     inputs={"ids": ([6], T.INT64), "seen": ([6], T.BOOL)})
 
 # Networks that are refused, with a word of the message.
-case("unknown operator", [N("Einsum", ["x"], ["y"], equation="bij->bji")], [2, 3], refused="Einsum")
-case("ArgMax", [N("ArgMax", ["x"], ["y"], axis=1)], [3], refused="ArgMax")
+case("unknown operator", [N("TopK", ["x", "k"], ["y", "z"])], [2, 3], {"k": i(1)}, refused="TopK")
 case("Softmax over samples", [N("Softmax", ["x"], ["y"], axis=0)], [3], refused="samples")
 case("Floor", [N("Floor", ["x"], ["y"])], [3], refused="Floor")
 case("rounding", [N("Cast", ["x"], ["a"], to=T.INT64), N("Cast", ["a"], ["y"], to=T.FLOAT)], [3], refused="rounded")
@@ -301,9 +300,9 @@ case("functions of constants", [
 case("Where, constants", [N("Greater", ["c", "zero"], ["a"]), N("Where", ["a", "c", "d"], ["b"]), N("Mul", ["x", "b"], ["y"])], [2, 3], {"c": c, "d": w(2, 1), "zero": np.float32(0)})
 case("Where, numbers", [N("Greater", ["x", "zero"], ["a"]), N("Where", ["a", "one", "zero"], ["y"])], [2, 3], {"one": np.float32(1), "zero": np.float32(0)})
 case("Upsample", [N("Upsample", ["x", "s"], ["y"], mode="nearest")], [2, 3, 2], {"s": np.float32([1, 1, 3, 3])}, opset=9)
-case("Resize, other factors", [N("Resize", ["x", "", "s"], ["y"], mode="nearest")], [2, 3, 2], {"s": np.float32([1, 1, 2, 3])}, refused="same whole factor")
-case("Resize, half", [N("Resize", ["x", "", "", "s"], ["y"], mode="nearest")], [2, 4, 4], {"s": i(1, 2, 2, 2)}, free=False, refused="same whole factor")
-case("Resize, other rounding", [N("Resize", ["x", "", "s"], ["y"], mode="nearest", coordinate_transformation_mode="align_corners")], [2, 4, 4], {"s": np.float32([1, 1, 2, 2])}, refused="align_corners")
+case("Resize, other factors", [N("Resize", ["x", "", "s"], ["y"], mode="nearest")], [2, 3, 2], {"s": np.float32([1, 1, 2, 3])})
+case("Resize, half", [N("Resize", ["x", "", "", "s"], ["y"], mode="nearest")], [2, 4, 4], {"s": i(1, 2, 2, 2)}, free=False)
+case("Resize, other rounding", [N("Resize", ["x", "", "s"], ["y"], mode="nearest", coordinate_transformation_mode="align_corners")], [2, 4, 4], {"s": np.float32([1, 1, 2, 2])})
 case("Slice, constants", [N("Slice", ["c", "a", "b"], ["d"]), N("Split", ["d"], ["e", "f"], axis=0), N("Add", ["x", "f"], ["g"]), N("Mul", ["g", "e"], ["y"])], [3], {"c": w(4, 3), "a": i(1), "b": i(3)})
 case("Expand, both", [N("Expand", ["x", "s"], ["y"])], [2, 1], {"s": i(1, 1, 3)}, free=False)
 case("Expand, constant picture", [
@@ -320,7 +319,7 @@ case("mixed samples, MatMul", [N("Transpose", ["x"], ["a"], perm=[1, 0, 2, 3]), 
 case("other values for every sample", [N("Add", ["x", "c"], ["y"])], [3], {"c": w(3, 3)}, refused="every sample")
 case("whole numbers", [N("Div", ["x", "two"], ["a"]), N("Cast", ["a"], ["y"], to=T.FLOAT)], [3], {"two": np.int64(2)}, kind=T.INT64, refused="whole numbers")
 case("many borders", [N("MaxPool", ["x"], ["y"], kernel_shape=[1, 2])], [2, 3, 4], refused="square")
-case("sequence in groups", [N("Conv", ["x", "w"], ["y"], group=2)], [4, 6], {"w": w(2, 2, 3)}, refused="groups")
+case("sequence in groups", [N("Conv", ["x", "w"], ["y"], group=2)], [4, 6], {"w": w(2, 2, 3)})
 case("activations", [N("Transpose", ["x"], ["t"], perm=[1, 0, 2]), N("LSTM", ["t", "w", "r"], ["y"], hidden_size=4, activations=["Sigmoid", "Relu", "Tanh"])], [5, 3], {"w": w(1, 16, 3), "r": w(1, 16, 4)}, refused="Relu")
 case("inner state", [N("Transpose", ["x"], ["t"], perm=[1, 0, 2]), N("LSTM", ["t", "w", "r"], ["", "", "y"], hidden_size=4)], [5, 3], {"w": w(1, 16, 3), "r": w(1, 16, 4)}, refused="inner state")
 case("clip of a state", [N("Transpose", ["x"], ["t"], perm=[1, 0, 2]), N("LSTM", ["t", "w", "r"], ["y"], hidden_size=4, clip=1.0)], [5, 3], {"w": w(1, 16, 3), "r": w(1, 16, 4)}, refused="settings")
@@ -329,6 +328,56 @@ case("BatchNormalization, training", [N("BatchNormalization", ["x", "g", "s", "m
 case("sequence with gaps", [N("Conv", ["x", "w"], ["y"], dilations=[2], pads=[2, 2])], [2, 9], {"w": w(4, 2, 3)})
 case("sequence, gaps and past", [N("Conv", ["x", "w", "b"], ["y"], dilations=[3], pads=[6, 0])], [2, 9], {"w": w(4, 2, 3), "b": w(4)})
 case("sequence, gaps and other borders", [N("Conv", ["x", "w"], ["y"], dilations=[2], pads=[1, 3], strides=[2])], [2, 9], {"w": w(4, 2, 3)})
+
+# Operators that consist of others.
+for op, more in [("Elu", {"alpha": 0.7}), ("Selu", {}), ("Celu", {"alpha": 1.4}), ("Softplus", {}), ("Softsign", {}), ("ThresholdedRelu", {"alpha": 0.4})]:
+    case(op, [N(op, ["x"], ["y"], **more)], [4, 3])
+case("Mish", [N("Mish", ["x"], ["y"])], [6], opset=18)
+case("PRelu", [N("PRelu", ["x", "s"], ["y"])], [3, 2, 2], {"s": np.abs(w(3, 1, 1))})
+case("Mean", [N("Mean", ["x", "c", "x"], ["y"])], [2, 3], {"c": w(3)})
+case("Xor", [N("Greater", ["x", "z"], ["a"]), N("Less", ["x", "o"], ["b"]), N("Xor", ["a", "b"], ["d"]), N("Cast", ["d"], ["y"], to=T.FLOAT)], [6], {"z": np.float32(0), "o": np.float32(0.5)})
+for op in ["ReduceL1", "ReduceSumSquare", "ReduceLogSumExp"]:
+    case(op, [N(op, ["x"], ["y"], axes=[1, -1], keepdims=0)], [3, 2, 4])
+    case(op + ", keep", [N(op, ["x"], ["y"], axes=[2])], [3, 2, 4])
+case("ReduceLogSum", [N("Exp", ["x"], ["a"]), N("ReduceLogSum", ["a"], ["y"], axes=[1])], [3, 2])
+for op in ["ArgMax", "ArgMin"]:
+    case(op, [N(op, ["x"], ["a"], axis=1, keepdims=0), N("Cast", ["a"], ["y"], to=T.FLOAT)], [5, 3])
+    case(op + ", last", [N("Relu", ["x"], ["r"]), N(op, ["r"], ["a"], axis=-1, select_last_index=1), N("Cast", ["a"], ["y"], to=T.FLOAT)], [2, 6])
+    case(op + ", first", [N("Relu", ["x"], ["r"]), N("Transpose", ["r"], ["t"], perm=[1, 0, 2]), N(op, ["t"], ["a"], axis=0), N("Cast", ["a"], ["b"], to=T.FLOAT), N("Transpose", ["b"], ["y"], perm=[1, 0, 2])], [6, 2])
+for name, more in [("CumSum", {}), ("CumSum, exclusive", {"exclusive": 1}), ("CumSum, reverse", {"reverse": 1}), ("CumSum, both", {"exclusive": 1, "reverse": 1})]:
+    case(name, [N("CumSum", ["x", "a"], ["y"], **more)], [4, 3], {"a": np.int64(1)})
+case("Tile", [N("Tile", ["x", "r"], ["y"])], [2, 3], {"r": i(1, 3, 2)})
+case("OneHot", [N("OneHot", ["x", "d", "v"], ["y"])], [4], {"d": np.int64(5), "v": np.float32([-0.5, 2])}, kind=T.INT64)
+case("DepthToSpace", [N("DepthToSpace", ["x"], ["y"], blocksize=2)], [8, 2, 3])
+case("DepthToSpace, CRD", [N("DepthToSpace", ["x"], ["y"], blocksize=2, mode="CRD")], [8, 2, 3])
+case("SpaceToDepth", [N("SpaceToDepth", ["x"], ["y"], blocksize=2)], [2, 4, 6])
+case("LpNormalization", [N("LpNormalization", ["x"], ["y"], axis=1)], [4, 3])
+case("LpNormalization, 1", [N("LpNormalization", ["x"], ["y"], p=1)], [4, 3])
+for name, equation, shape, other in [
+        ("turned", "bij->bji", [2, 3], None), ("sum", "bijk->bj", [2, 3, 4], None), ("implicit", "acb", [2, 3], None), ("matrix", "bij,jk->bik", [2, 3], (3, 4)),
+        ("attention", "bhqd,bhkd->bhqk", [2, 3, 4], "x"), ("last first", "bchw,cd->bdhw", [3, 2, 4], (3, 5)), ("outer", "bi,j->bji", [3], (4,)), ("row", "bij,bij->bi", [3, 4], "x"),
+        ("other sum", "bij,jkl->bki", [2, 3], (3, 2, 4)), ("constant first", "kj,bij->bik", [2, 3], (4, 3)), ("other order", "bij,bkj->bki", [2, 3], "x")]:
+    case("Einsum, " + name, [N("Einsum", ["x"] if other is None else ["x", "x"] if other == "x" else ["c", "x"] if name == "constant first" else ["x", "c"], ["y"], equation=equation)],
+         shape, {} if other in (None, "x") else {"c": w(*other)})
+case("Einsum, samples move", [N("Einsum", ["x", "x"], ["a"], equation="bij,bkj->ibk"), N("Transpose", ["a"], ["y"], perm=[1, 0, 2])], [2, 3])
+case("Einsum, across samples", [N("Einsum", ["x"], ["y"], equation="bi->i")], [3], refused="across the samples")
+case("Einsum, mixed samples", [N("Einsum", ["x", "x"], ["y"], equation="bi,cb->bic")], [3], refused="Einsum")
+case("DequantizeLinear", [
+    N("DequantizeLinear", ["w", "s", "z"], ["f"], axis=0), N("DequantizeLinear", ["b", "s1"], ["g"]), N("Conv", ["x", "f", "g"], ["y"])],
+    [2, 4, 4], {"w": rng.integers(-127, 127, size=(3, 2, 3, 3)).astype(np.int8), "s": np.float32([0.01, 0.02, 0.005]), "z": np.int8([0, 3, -4]), "b": np.int32([100, -50, 7]), "s1": np.float32(0.01)})
+case("QuantizeLinear", [N("QuantizeLinear", ["x", "s"], ["a"]), N("DequantizeLinear", ["a", "s"], ["y"])], [3], {"s": np.float32(0.1)}, refused="QuantizeLinear")
+for mode in ["linear", "cubic"]:
+    for how in ["half_pixel", "pytorch_half_pixel", "align_corners", "asymmetric"]:
+        case(f"Resize, {mode}, {how}", [N("Resize", ["x", "", "s"], ["y"], mode=mode, coordinate_transformation_mode=how)], [2, 3, 4], {"s": np.float32([1, 1, 2.5, 3])})
+    case(f"Resize, {mode}, smaller", [N("Resize", ["x", "", "", "s"], ["y"], mode=mode)], [2, 7, 6], {"s": i(1, 2, 3, 4)}, free=False)
+for how in ["half_pixel", "align_corners", "asymmetric"]:
+    for rounding in ["round_prefer_floor", "round_prefer_ceil", "floor", "ceil"]:
+        case(f"Resize, {how}, {rounding}", [N("Resize", ["x", "", "s"], ["y"], coordinate_transformation_mode=how, nearest_mode=rounding)], [2, 3, 4], {"s": np.float32([1, 1, 2.5, 3])})
+case("Conv, gaps and groups", [N("Conv", ["x", "w", "b"], ["y"], dilations=[2, 3], pads=[2, 3, 2, 3], group=4)], [4, 6, 8], {"w": w(4, 1, 3, 3), "b": w(4)})
+case("Conv, wide", [N("Conv", ["x", "w"], ["y"], pads=[0, 3, 0, 3], strides=[2, 2])], [2, 6, 8], {"w": w(3, 2, 1, 7)})
+case("Conv, high", [N("Conv", ["x", "w"], ["y"], pads=[1, 0, 2, 0])], [2, 6, 8], {"w": w(3, 2, 4, 1)})
+case("Conv, other strides", [N("Conv", ["x", "w"], ["y"], strides=[1, 2])], [2, 6, 8], {"w": w(3, 2, 3, 3)}, refused="strides")
+case("sequence, every channel", [N("Conv", ["x", "w", "b"], ["y"], group=4, pads=[2, 2], dilations=[2], strides=[2])], [4, 9], {"w": w(4, 1, 3), "b": w(4)})
 
 folder = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(folder, "operators.json"), "w") as f:
