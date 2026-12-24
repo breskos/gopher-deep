@@ -63,6 +63,8 @@ type pretrained struct {
 	pieces      func(string) []string // byte level: divides a text into words
 	spaced      *spaced               // nil for byte level
 	words       bool                  // byte level: a word that is a token is not divided
+	suffix      string                // byte level: marks the end of a word (CLIP)
+	fold        bool                  // byte level: lower case and single spaces (CLIP)
 
 	prefix                           string // WordPiece: marks the inner parts of a word
 	longest                          int
@@ -244,8 +246,11 @@ func (p *pretrained) token(id int, text string) error {
 }
 
 func (p *pretrained) bytePairs(m component, normalizer, pre *component) error {
-	if m.Prefix != nil && *m.Prefix != "" || m.Suffix != nil && *m.Suffix != "" || m.IgnoreMerges && m.ByteFallback || m.Dropout != nil && *m.Dropout != 0 {
+	if m.Prefix != nil && *m.Prefix != "" || m.Suffix != nil && *m.Suffix != "" && m.ByteFallback || m.IgnoreMerges && m.ByteFallback || m.Dropout != nil && *m.Dropout != 0 {
 		return unsupported("option of the model", "BPE")
+	}
+	if m.Suffix != nil {
+		p.suffix = *m.Suffix
 	}
 	var err error
 	p.words = m.IgnoreMerges
@@ -282,7 +287,10 @@ func (p *pretrained) bytePairs(m component, normalizer, pre *component) error {
 // byteLevel reads how a text is divided into words.
 func (p *pretrained) byteLevel(normalizer, pre *component) error {
 	if normalizer != nil && normalizer.Type != "NFC" && (normalizer.Type != "Sequence" || len(normalizer.Normalizers) > 0) {
-		return unsupported("normalizer for BPE", normalizer.Type)
+		if !clipNormalizer(normalizer) {
+			return unsupported("normalizer for BPE", normalizer.Type)
+		}
+		p.fold = true
 	}
 	p.pieces = pieces
 	if pre != nil && pre.Type == "Sequence" && len(pre.PreTokenizers) == 2 {
@@ -456,6 +464,12 @@ var byteRunes, runeBytes = func() (to [256]string, back map[rune]byte) {
 }()
 
 func (p *pretrained) encodeBytes(ids []int, text string) []int {
+	if p.fold {
+		text = strings.ToLower(strings.Join(strings.Fields(text), " "))
+		if text == "" {
+			return ids
+		}
+	}
 	if p.prefixSpace && text[0] != ' ' {
 		text = " " + text
 	}
@@ -467,6 +481,9 @@ func (p *pretrained) encodeBytes(ids []int, text string) []int {
 			} else if p.unknown >= 0 {
 				parts = append(parts, p.tokens[p.unknown])
 			}
+		}
+		if len(parts) > 0 && p.suffix != "" {
+			parts[len(parts)-1] += p.suffix
 		}
 		if p.words {
 			if id, ok := p.index[strings.Join(parts, "")]; ok {
@@ -632,12 +649,11 @@ func (p *pretrained) decode(ids []int) string {
 }
 
 // bytes returns what a token stands for. Not every token is valid text on its own.
-func (p *pretrained) bytes(id int) []byte {
+func (p *pretrained) bytes(id int) (raw []byte) {
 	t := p.tokens[id]
 	if p.special[id] {
 		return nil
 	}
-	var raw []byte
 	switch {
 	case p.unigram != nil:
 		return []byte(strings.ReplaceAll(t, p.unigram.marker, " "))
@@ -647,6 +663,15 @@ func (p *pretrained) bytes(id int) []byte {
 		}
 		return []byte(strings.ReplaceAll(t, spaceMark, " "))
 	case p.merges != nil:
+		end := p.suffix != "" && strings.HasSuffix(t, p.suffix)
+		if end {
+			t = strings.TrimSuffix(t, p.suffix)
+		}
+		defer func() {
+			if end {
+				raw = append(raw, ' ')
+			}
+		}()
 		for _, r := range t {
 			if c, ok := runeBytes[r]; ok {
 				raw = append(raw, c)

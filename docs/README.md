@@ -27,6 +27,7 @@ New here? Read [getting started](getting-started.md) first, then the guide for y
 | [Learning by reward](agents.md) | Games, control, decisions with late consequences |
 | [Transformers](transformers.md) | Classify and write texts, turn one sequence into another |
 | [Language models](language.md) | Llama, Qwen and others: ask, sort texts without training, adapt, serve |
+| [Photos and words](vision.md) | CLIP: search photos with words, sort them into classes you only name |
 
 ## Train
 

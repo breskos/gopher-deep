@@ -114,6 +114,7 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 | Find things in images | `objects.Detector`, `objects.PhotoDetector` | [Objects](docs/objects.md) | [objects](examples/objects) |
 | Mark regions | `models.UNet` | [Images](docs/images.md#a-class-for-every-pixel) | |
 | Search with images or sentences | `nn.Contrastive`, `nn.Towers` | [Similarity](docs/similarity.md) | [similar](examples/similar), [photosearch](examples/photosearch) |
+| Search photos with words, classes without training (CLIP) | `vision.Load` | [Photos and words](docs/vision.md) | [photowords](examples/photowords) |
 | Suggest products | `models.Recommender` | [Similarity](docs/similarity.md#recommendations) | [recommend](examples/recommend) |
 | Molecules, networks of people, missing links | `graphs.Classifier` | [Graphs](docs/graphs.md) | [graphs](examples/graphs) |
 | Games and control, by trying | `agents.TrainPPO` | [Learning by reward](docs/agents.md) | [agents](examples/agents) |
@@ -198,6 +199,7 @@ Measured on an Apple M4, see [performance](docs/performance.md):
 | `agents` | Learning by reward |
 | `generate` | Creating images, measurements and rows |
 | `objects` | What is where in an image: data, networks, evaluation |
+| `vision` | Pretrained models of photos and words such as CLIP: search photos with words, classes without training |
 | `sound` | WAV files, the strength of frequencies over time, listening to a stream |
 | `detect` | Unusual signals, learned from normal data only |
 | `evaluation` | Confusion matrix, precision, recall, AUC, errors of a regression, worst samples, comparison of two networks |

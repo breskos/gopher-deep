@@ -224,6 +224,15 @@ cd gpu
 go run ./examples/compare -network resnet18
 ```
 
+## Photos and words
+
+Searches the photos of a folder with words, or sorts a photo into classes that are only named, with a pretrained CLIP model. You need a folder with the model. See [docs/vision.md](../docs/vision.md).
+
+```bash
+go run ./examples/photowords search clip-folder photos/ "a dog on the beach"
+go run ./examples/photowords classify clip-folder photo.jpg "a cat" "a dog" "a bird"
+```
+
 ## A language model on the graphics card
 
 Lets a language model answer the same question on the processor and on the card and tells how long each one takes. It needs a GGUF file and also belongs to the module for [graphics cards](../docs/language.md#on-the-graphics-card).

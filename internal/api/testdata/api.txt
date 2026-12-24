@@ -975,3 +975,13 @@ tune: type: Score struct {; Values []float64; Mean, Deviation float64; }
 tune: type: Space map[string]Values
 tune: type: Trial struct {; Number int `json:"number"`; Settings map[string]float64 `json:"settings"`; Value float64 `json:"value"`; Stopped bool `json:"stopped,omitempty"`; Err error `json:"-"`; Duration time.Duration `json:"duration"`; Rand *rand.Rand `json:"-"`; // contains filtered or unexported fields; }
 tune: type: Values struct {; // contains filtered or unexported fields; }
+vision: func (m *Model) Classify(ctx context.Context, img image.Image, labels []string) ([]float64, error)
+vision: func (m *Model) Image(ctx context.Context, img image.Image) ([]float32, error)
+vision: func (m *Model) Info() Info
+vision: func (m *Model) String() string
+vision: func (m *Model) Text(ctx context.Context, text string) ([]float32, error)
+vision: func Load(path string) (*Model, error)
+vision: func Similarity(a, b []float32) float64
+vision: type: Info struct {; Architecture string; Width int; ImageSize int; Tokens int; Weights int; }
+vision: type: Model struct {; // contains filtered or unexported fields; }
+vision: var: ErrModel = errors.New("vision: unsupported model")

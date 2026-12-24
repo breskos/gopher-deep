@@ -3,6 +3,7 @@ package data
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // The patterns with which large language models divide texts into words, as they stand in
@@ -10,11 +11,71 @@ import (
 const (
 	llamaPattern = `(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+`
 	qwenPattern  = `(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+`
+	clipPattern  = `<\|startoftext\|>|<\|endoftext\|>|'s|'t|'re|'ve|'m|'ll|'d|[\p{L}]+|[\p{N}]|[^\s\p{L}\p{N}]+`
 )
 
 var splits = map[string]func(string) []string{
 	llamaPattern: func(text string) []string { return modernPieces(text, 3) },
 	qwenPattern:  func(text string) []string { return modernPieces(text, 1) },
+	clipPattern:  clipPieces,
+}
+
+// clipNormalizer reports whether a normalizer is that of CLIP: NFC, white space as a single
+// space, and lower case. Go has no NFC; texts in that form, as nearly all are, come out the same.
+func clipNormalizer(c *component) bool {
+	n := c.Normalizers
+	return c.Type == "Sequence" && len(n) == 3 && n[0].Type == "NFC" && n[1].Type == "Replace" && n[1].Pattern.Regex == `\s+` && n[1].Content == " " && n[2].Type == "Lowercase"
+}
+
+// clipPieces divides a text like CLIP: the special tokens, endings such as 's, runs of
+// letters, single digits and runs of other characters; white space separates them and is
+// left out.
+func clipPieces(text string) []string {
+	var out []string
+	for text != "" {
+		r, size := utf8.DecodeRuneInString(text)
+		n := size
+		switch {
+		case unicode.IsSpace(r):
+			text = text[size:]
+			continue
+		case strings.HasPrefix(text, "<|startoftext|>"):
+			n = len("<|startoftext|>")
+		case strings.HasPrefix(text, "<|endoftext|>"):
+			n = len("<|endoftext|>")
+		case r == '\'' && ending(text) > 0:
+			n = ending(text)
+		case unicode.IsLetter(r):
+			n = runOf(text, unicode.IsLetter)
+		case unicode.IsNumber(r):
+		default:
+			n = runOf(text, func(r rune) bool { return !unicode.IsSpace(r) && !unicode.IsLetter(r) && !unicode.IsNumber(r) })
+		}
+		out, text = append(out, text[:n]), text[n:]
+	}
+	return out
+}
+
+// ending returns the length of an ending such as 's at the start of text, or zero.
+func ending(text string) int {
+	for _, e := range []string{"'s", "'t", "'re", "'ve", "'m", "'ll", "'d"} {
+		if strings.HasPrefix(text, e) {
+			return len(e)
+		}
+	}
+	return 0
+}
+
+// runOf returns the length of the characters at the start of text for which is holds.
+func runOf(text string, is func(rune) bool) int {
+	n := 0
+	for _, r := range text {
+		if !is(r) {
+			break
+		}
+		n += utf8.RuneLen(r)
+	}
+	return n
 }
 
 // singleDigits is pieces with every digit on its own.

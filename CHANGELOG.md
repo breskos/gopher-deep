@@ -3,6 +3,15 @@ All notable changes to this project will be documented in this file.
 
 Nothing is published yet. The versions below are steps of the development; the first release contains them all.
 
+## [1.27.0]
+
+Pretrained models of photos and words, and more language models. Checked with small models with random weights against slow reference implementations; published weights are still open, see [open checks](CHECKS.md).
+
+### Added
+- package `vision`: CLIP models from folders of Hugging Face. `Image` and `Text` give vectors of the same space, `Similarity` compares them and `Classify` sorts a photo into classes that are only named. See [docs/vision.md](docs/vision.md) and [examples/photowords](examples/photowords)
+- `language.Load` knows Granite, SmolLM3 and OLMo 2
+- `data.ReadTokenizer` reads the tokenizer of CLIP: lower case, its division into words, and the mark at the end of a word
+
 ## [1.26.0]
 
 A server for language models that programs for the OpenAI API can use. See [docs/language.md](docs/language.md#answers-in-json). Checked with small models with random weights; a published model and the official client of OpenAI are still open, see [open checks](CHECKS.md).
