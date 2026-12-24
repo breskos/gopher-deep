@@ -186,6 +186,16 @@ go run ./examples/language chat model.gguf
 go run ./examples/language classify model.gguf reviews.csv
 ```
 
+## Several computers
+
+Trains one network on two or more computers, or in two terminals of one. See [docs/cluster.md](../docs/cluster.md).
+
+```
+export CLUSTER_SECRET=$(openssl rand -hex 16)
+go run ./examples/cluster -lead :7070 -size 2
+go run ./examples/cluster -join localhost:7070
+```
+
 ## Processor or graphics card
 
 Trains the same network on both and tells which one is faster. It belongs to the module for [graphics cards](../docs/gpu.md) and needs Go 1.27.

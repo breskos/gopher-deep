@@ -7,6 +7,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"runtime"
+	"slices"
 
 	"github.com/breskos/gopher-deep/data"
 	"github.com/breskos/gopher-deep/grad"
@@ -43,6 +44,7 @@ func FindLearningRate(ctx context.Context, n *Network, train data.Dataset, steps
 	}
 	cfg.WarmupSteps, cfg.Average, cfg.OnStep = 0, 0, nil
 	cfg.defaults()
+	cfg.Team = nil // a single computer is enough
 	opt, ok := cfg.Optimizer.(StatefulOptimizer)
 	if !ok {
 		return nil, errors.New("nn: the search needs an optimizer that implements StatefulOptimizer")
@@ -68,14 +70,18 @@ func FindLearningRate(ctx context.Context, n *Network, train data.Dataset, steps
 	for i := range steps {
 		if left == 0 {
 			stop()
-			next, stop = batches(train, cfg.Rand.Perm(train.Len()), cfg.BatchSize, cfg.Prefetch)
+			next, stop = batches(train, slices.Collect(slices.Chunk(cfg.Rand.Perm(train.Len()), cfg.BatchSize)), cfg.Prefetch)
 			left = train.Len()
 		}
 		samples := min(group, left)
 		left -= samples
+		var sizes []int
+		for rest := samples; rest > 0; rest -= cfg.BatchSize {
+			sizes = append(sizes, min(rest, cfg.BatchSize))
+		}
 		rate := first * math.Pow(last/first, float64(i)/float64(steps-1))
 		var s StepStats
-		if err := tr.step(ctx, next, samples, rate, &s); err != nil {
+		if err := tr.step(ctx, next, sizes, samples, rate, &s); err != nil {
 			return nil, err
 		}
 		if s.Skipped {

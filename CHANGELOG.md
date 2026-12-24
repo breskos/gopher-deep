@@ -3,6 +3,15 @@ All notable changes to this project will be documented in this file.
 
 Nothing is published yet. The versions below are steps of the development; the first release contains them all.
 
+## [1.15.0]
+
+Several computers. See [docs/cluster.md](docs/cluster.md).
+
+### Added
+- package `cluster`: `Lead` and `Join` connect computers over encrypted connections with a common secret, also ones of different speed and kind
+- `nn.FitConfig.Team`: they divide every batch and the validation, and end with the same weights. A checkpoint continues after a failure, with any number of computers. Also for `nn.NewTrainer`
+- the example [cluster](examples/cluster)
+
 ## [1.14.0]
 
 Language models. See [docs/language.md](docs/language.md).

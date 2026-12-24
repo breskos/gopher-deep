@@ -3,12 +3,17 @@ package gpu
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"math/rand/v2"
+	"net"
 	"runtime"
+	"slices"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/breskos/gopher-deep/cluster"
 	"github.com/breskos/gopher-deep/data"
 	"github.com/breskos/gopher-deep/grad"
 	"github.com/breskos/gopher-deep/internal/device"
@@ -308,6 +313,61 @@ func BenchmarkNetworks(b *testing.B) {
 				}
 				b.ReportMetric(float64(b.N*c.samples)/b.Elapsed().Seconds(), "samples/s")
 			})
+		}
+	}
+}
+
+// One computer trains on its card, the other on its processor. Both round differently, so
+// the weights of the card must follow those that the team agrees on.
+func TestTeam(t *testing.T) {
+	if testing.Short() {
+		t.Skip("trains a network")
+	}
+	c := card(t)
+	c.least = 0
+	_, train := images(t, 400)
+	_, val := images(t, 200)
+	free, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := free.Addr().String()
+	_ = free.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	settings := cluster.Config{Secret: "a secret for the tests"}
+	var nets [2]*nn.Network
+	fit := func(rank int) error {
+		var team *cluster.Team
+		var err error
+		var device grad.Device
+		if rank == 0 {
+			device = c
+			team, err = cluster.Lead(ctx, address, 2, settings)
+		} else {
+			team, err = cluster.Join(ctx, address, settings)
+		}
+		if err != nil {
+			return err
+		}
+		defer func() { _ = team.Close() }()
+		if nets[rank], err = nn.New(nn.Config{Input: []int{1, 12, 12}, Layers: models.CNN(2)}); err != nil {
+			return err
+		}
+		h, err := nn.Fit(ctx, nets[rank], train, val, nn.FitConfig{Epochs: 6, Device: device, Team: team})
+		if err == nil && h.Epochs[h.BestEpoch].ValAccuracy < 0.9 {
+			err = fmt.Errorf("computer %d: only %v right", rank, h.Epochs[h.BestEpoch].ValAccuracy)
+		}
+		return err
+	}
+	other := make(chan error, 1)
+	go func() { other <- fit(1) }()
+	if err := errors.Join(fit(0), <-other); err != nil {
+		t.Fatal(err)
+	}
+	for i, p := range nets[0].Params() {
+		if !slices.Equal(p.Value.Data(), nets[1].Params()[i].Value.Data()) {
+			t.Errorf("%s differs", p.Name)
 		}
 	}
 }

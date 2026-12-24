@@ -31,16 +31,13 @@ gopher-deep covers all disciplines of deep learning with networks that an ordina
 | Many cores | Batches divided into parts, for training and predictions | 1.5 |
 | Graphics cards | Training and predictions, as a module of its own | 1.13 |
 | Language models | Llama, Qwen and others with 4 or 8 bits: answers, sorting, adapting, a server | 1.14 |
+| Several computers | One training divided among them | 1.15 |
 
 The [changelog](CHANGELOG.md) has the details of every step. Nothing is published yet.
 
 ## Next
 
-The important disciplines are there. Now come more speed and size:
-
-| Version | Contents |
-| --- | --- |
-| 1.15 Several computers | Training that is divided among them |
+All planned disciplines are there. What comes next depends on what people need.
 
 Some things are written but not yet measured everywhere; [open checks](CHECKS.md) tells how you can help:
 

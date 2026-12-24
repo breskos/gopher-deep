@@ -8,6 +8,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"runtime"
+	"slices"
 	"time"
 
 	"github.com/breskos/gopher-deep/data"
@@ -129,6 +130,13 @@ type FitConfig struct {
 	// last digits of the result differ from those of the CPU, and Shards has no
 	// effect. Nil uses the CPU.
 	Device grad.Device
+	// Team trains together with other computers, see package cluster. All must call Fit
+	// with the same network, data and configuration. Every batch is divided among them, so
+	// BatchSize is that of all together. In the end, all have the same weights. Those at the
+	// start, the seed of Rand and the Checkpoint come from the computer that leads; the
+	// others need no Checkpoint. If OnStep or OnEpoch returns false on one computer, all
+	// stop together. An error on one of them ends the training everywhere.
+	Team Team
 	// CacheFrozen computes the frozen layers at the start of the network only
 	// once per sample instead of in every epoch, which makes fine-tuning many
 	// times faster. The result is the same, bit for bit. The data must return
@@ -272,6 +280,14 @@ func (c FitConfig) check() error {
 // The same data, configuration and seeds give the same network, bit for bit,
 // on the same machine and for every number of Workers.
 func Fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig) (*History, error) {
+	h, err := prepareAndFit(ctx, n, train, val, cfg)
+	if err != nil && cfg.Team != nil {
+		_ = cfg.Team.Close() // do not let the others wait
+	}
+	return h, err
+}
+
+func prepareAndFit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig) (*History, error) {
 	if n == nil {
 		return nil, errNoNetwork
 	}
@@ -294,6 +310,15 @@ func Fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig
 		return nil, errors.New("nn: a checkpoint needs an optimizer that implements StatefulOptimizer")
 	}
 	cfg.defaults()
+	if cfg.Team != nil {
+		samples := 0
+		if val != nil {
+			samples = val.Len()
+		}
+		if err := meet(ctx, n, cfg, train.Len(), samples); err != nil {
+			return nil, err
+		}
+	}
 	if cfg.CacheFrozen {
 		layers := n.frozenLayers()
 		if layers == 0 {
@@ -317,7 +342,7 @@ func Fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig
 // fit trains with a complete configuration.
 func fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig) (*History, error) {
 	r := &run{stateInfo: stateInfo{History: &History{}}}
-	if cfg.Checkpoint != nil {
+	if cfg.Checkpoint != nil || cfg.Team != nil {
 		r.Seed = [2]uint64{cfg.Rand.Uint64(), cfg.Rand.Uint64()}
 		r.source = rand.NewPCG(0, 0)
 		cfg.Rand = rand.New(r.source)
@@ -326,9 +351,18 @@ func fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig
 	if cfg.Average > 0 {
 		tr.average = tr.snapshot(nil)
 	}
+	if cfg.Team != nil {
+		if err := r.shareStart(ctx, &tr.cfg); err != nil {
+			return nil, err
+		}
+		cfg = tr.cfg
+	}
 	if cfg.Checkpoint != nil {
 		if err := r.load(cfg.Checkpoint, tr); err != nil {
 			return nil, err
+		}
+		if cfg.Team != nil && cfg.Team.Rank() > 0 {
+			cfg.Checkpoint = nil // the leader saves
 		}
 	}
 	if cfg.KeepZeros {
@@ -348,15 +382,26 @@ func fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig
 		if cfg.Schedule != nil {
 			stats.LearningRate = cfg.Schedule(r.Epoch, cfg.LearningRate)
 		}
-		goOn, err := tr.epoch(ctx, train, &stats, bar)
+		goOn, err := tr.epoch(ctx, train, r, &stats, bar)
 		if err != nil {
 			return h, err
+		}
+		if cfg.Team != nil {
+			if err := tr.align(ctx); err != nil {
+				return h, err
+			}
 		}
 		tr.swapAverage()
 		if val != nil {
 			if err := validate(ctx, n, val, cfg, &stats); err != nil {
 				tr.swapAverage()
 				return h, fmt.Errorf("nn: validation: %w", err)
+			}
+		}
+		if cfg.Team != nil {
+			if err := stats.share(ctx, cfg); err != nil {
+				tr.swapAverage()
+				return h, err
 			}
 		}
 		stats.Duration = time.Since(start)
@@ -379,7 +424,15 @@ func fit(ctx context.Context, n *Network, train, val data.Dataset, cfg FitConfig
 				return h, err
 			}
 		}
-		if cfg.OnEpoch != nil && !cfg.OnEpoch(stats) || !goOn {
+		if cfg.OnEpoch != nil && !cfg.OnEpoch(stats) {
+			goOn = false
+		}
+		if cfg.Team != nil {
+			if goOn, err = agree(ctx, cfg.Team, goOn); err != nil {
+				return h, err
+			}
+		}
+		if !goOn {
 			h.Stop = StopCallback
 			break
 		}
@@ -401,7 +454,7 @@ func validate(ctx context.Context, n *Network, val data.Dataset, cfg FitConfig, 
 	if len(cfg.Metrics) > 0 {
 		all = &outputs{}
 	}
-	e, err := evaluate(ctx, n, val, cfg.Loss, cfg.BatchSize, cfg.Workers, cfg.Device, all)
+	e, err := evaluate(ctx, n, val, cfg.Loss, cfg.BatchSize, cfg.Workers, cfg.Device, cfg.Team, all)
 	if err != nil {
 		return err
 	}
@@ -467,6 +520,8 @@ type trainer struct {
 	average [][]float32 // nil without FitConfig.Average
 	zeros   [][]int32   // places that KeepZeros protects, per parameter
 	sums    []float64   // see squares
+	flat    []float32   // the gradients of all parameters, for the team
+	stop    bool        // the team should stop after this step
 }
 
 // swapAverage exchanges the weights and their running average.
@@ -496,20 +551,39 @@ func (tr *trainer) updateAverage() {
 
 // epoch trains on all samples once in random order. goOn is false if OnStep
 // asked to stop.
-func (tr *trainer) epoch(ctx context.Context, train data.Dataset, stats *EpochStats, bar *progress) (goOn bool, err error) {
+func (tr *trainer) epoch(ctx context.Context, train data.Dataset, r *run, stats *EpochStats, bar *progress) (goOn bool, err error) {
 	order := tr.cfg.Rand.Perm(train.Len())
-	next, stop := batches(train, order, tr.cfg.BatchSize, tr.cfg.Prefetch)
-	defer stop()
 	group := tr.cfg.BatchSize * tr.cfg.Accumulate
 	steps := (len(order) + group - 1) / group
+	var chunks [][]int            // the samples of every batch
+	sizes := make([][]int, steps) // of the batches of every step
+	for step := range steps {
+		mine := order[step*group : min((step+1)*group, len(order))]
+		if tr.cfg.Team != nil {
+			lo, hi := tr.cfg.Team.Part(len(mine))
+			mine = mine[lo:hi]
+		}
+		for chunk := range slices.Chunk(mine, tr.cfg.BatchSize) {
+			chunks = append(chunks, chunk)
+			sizes[step] = append(sizes[step], len(chunk))
+		}
+	}
+	if tr.cfg.Team != nil {
+		r.source.Seed(r.Seed[0]+uint64(tr.cfg.Team.Rank()), ^r.Seed[1]-uint64(stats.Epoch)) // dropout differs
+	}
+	next, stop := batches(train, chunks, tr.cfg.Prefetch)
+	defer stop()
 	var total float64
 	seen := 0
 	goOn = true
 	for step := 0; step < steps && tr.skipped < maxSkipped && goOn; step++ {
 		samples := min(group, len(order)-step*group)
 		s := StepStats{Epoch: stats.Epoch, Step: step, Steps: steps}
-		if err := tr.step(ctx, next, samples, stats.LearningRate, &s); err != nil {
+		if err := tr.step(ctx, next, sizes[step], samples, stats.LearningRate, &s); err != nil {
 			return false, err
+		}
+		if tr.cfg.Team != nil {
+			goOn = !tr.stop
 		}
 		if s.Skipped {
 			tr.skipped++
@@ -524,21 +598,26 @@ func (tr *trainer) epoch(ctx context.Context, train data.Dataset, stats *EpochSt
 		}
 		bar.step(s, total/float64(seen))
 		if tr.cfg.OnStep != nil {
-			goOn = tr.cfg.OnStep(s)
+			on := tr.cfg.OnStep(s)
+			if tr.cfg.Team == nil {
+				goOn = on
+			} else {
+				tr.stop = tr.stop || !on // the others learn it with the next step
+			}
 		}
 	}
+	goOn = goOn && !tr.stop
 	stats.TrainLoss = total / float64(seen) // NaN if every step was skipped
 	return goOn, nil
 }
 
-// batches returns a function that returns the batches in the given order, and
+// batches returns a function that returns the batches with the given samples, and
 // one that ends the preparation.
-func batches(set data.Dataset, order []int, size, prefetch int) (next func() (data.Batch, error), stop func()) {
+func batches(set data.Dataset, chunks [][]int, prefetch int) (next func() (data.Batch, error), stop func()) {
 	at := 0
 	load := func() (data.Batch, error) {
-		indices := order[at:min(at+size, len(order))]
-		at += len(indices)
-		b, err := set.Batch(indices)
+		b, err := set.Batch(chunks[at])
+		at++
 		if err == nil && b.X == nil {
 			err = errors.New("nn: the data set returned a batch without X")
 		}
@@ -554,7 +633,7 @@ func batches(set data.Dataset, order []int, size, prefetch int) (next func() (da
 	ready, done, ended := make(chan result, prefetch), make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(ended)
-		for at < len(order) {
+		for at < len(chunks) {
 			b, err := load()
 			select {
 			case ready <- result{b, err}:
@@ -569,15 +648,15 @@ func batches(set data.Dataset, order []int, size, prefetch int) (next func() (da
 	return func() (data.Batch, error) { r := <-ready; return r.b, r.err }, func() { close(done); <-ended }
 }
 
-// step trains on the next batches, which have the given number of samples
-// together. It is skipped if the loss or a gradient is not finite.
-func (tr *trainer) step(ctx context.Context, next func() (data.Batch, error), samples int, lr float64, s *StepStats) error {
+// step trains on the next batches, which have the given sizes. samples is the number of samples in all batches of the
+// step, including those of the team. It is skipped if the loss or a gradient is not finite.
+func (tr *trainer) step(ctx context.Context, next func() (data.Batch, error), sizes []int, samples int, lr float64, s *StepStats) error {
 	params := tr.n.params
 	for _, p := range params {
 		p.ZeroGrad()
 	}
 	t := tr.tape
-	for left := samples; left > 0; {
+	for _, n := range sizes {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -588,8 +667,6 @@ func (tr *trainer) step(ctx context.Context, next func() (data.Batch, error), sa
 		if err := tr.n.checkBatch(b.X); err != nil {
 			return err
 		}
-		n := min(left, tr.cfg.BatchSize)
-		left -= n
 		t.Reset()
 		parts := tr.cfg.Shards
 		if parts == 0 {
@@ -603,6 +680,11 @@ func (tr *trainer) step(ctx context.Context, next func() (data.Batch, error), sa
 			return err
 		}
 		s.Loss += l.Item()
+	}
+	if tr.cfg.Team != nil {
+		if err := tr.reduce(ctx, s); err != nil {
+			return err
+		}
 	}
 	tr.apply(lr, s)
 	return nil
@@ -736,7 +818,7 @@ func Evaluate(ctx context.Context, n *Network, set data.Dataset) (Evaluation, er
 	if set == nil || set.Len() == 0 {
 		return Evaluation{}, errors.New("nn: no data to evaluate")
 	}
-	return evaluate(ctx, n, set, defaultLoss, 64, runtime.GOMAXPROCS(0), nil, nil)
+	return evaluate(ctx, n, set, defaultLoss, 64, runtime.GOMAXPROCS(0), nil, nil, nil)
 }
 
 // Outputs runs the network on a data set and returns the raw outputs for all
@@ -750,7 +832,7 @@ func Outputs(ctx context.Context, n *Network, set data.Dataset) (out *tensor.Ten
 		return nil, want, errors.New("nn: no data to evaluate")
 	}
 	all := &outputs{}
-	if _, err := evaluate(ctx, n, set, nil, 64, runtime.GOMAXPROCS(0), nil, all); err != nil {
+	if _, err := evaluate(ctx, n, set, nil, 64, runtime.GOMAXPROCS(0), nil, nil, all); err != nil {
 		return nil, want, err
 	}
 	return all.tensors()
@@ -765,8 +847,22 @@ type outputs struct {
 }
 
 func (o *outputs) add(out *grad.Var, b data.Batch) {
-	o.samples += out.Dim(0)
 	o.out, o.outShape = append(o.out, out.Data()...), out.Shape()
+	o.targets(out.Dim(0), b)
+}
+
+// skip leaves zeros for outputs that another computer adds.
+func (o *outputs) skip(shape []int, b data.Batch) {
+	values := 1
+	for _, n := range shape {
+		values *= n
+	}
+	o.out, o.outShape = append(o.out, make([]float32, values)...), shape
+	o.targets(shape[0], b)
+}
+
+func (o *outputs) targets(samples int, b data.Batch) {
+	o.samples += samples
 	o.classes = append(o.classes, b.Classes...)
 	if b.Y != nil {
 		o.y, o.yShape = append(o.y, b.Y.Data()...), b.Y.Shape()
@@ -786,12 +882,20 @@ func (o *outputs) tensors() (out *tensor.Tensor, want data.Batch, err error) {
 	return out, want, err
 }
 
-func evaluate(ctx context.Context, n *Network, set data.Dataset, loss Loss, batchSize, workers int, device grad.Device, all *outputs) (Evaluation, error) {
+func evaluate(ctx context.Context, n *Network, set data.Dataset, loss Loss, batchSize, workers int, device grad.Device, team Team, all *outputs) (Evaluation, error) {
 	e := Evaluation{Samples: set.Len()}
 	t := grad.NewTape(grad.NoGrad(), grad.Workers(workers), grad.On(device), grad.KeepParams())
 	right, classes := 0, 0
 	indices := make([]int, 0, batchSize)
+	first, last := 0, (set.Len()+batchSize-1)/batchSize
+	if team != nil {
+		first, last = team.Part(last)
+	}
 	for start := 0; start < set.Len(); start += batchSize {
+		mine := start/batchSize >= first && start/batchSize < last
+		if !mine && all == nil {
+			continue
+		}
 		if err := ctx.Err(); err != nil {
 			return e, err
 		}
@@ -807,6 +911,10 @@ func evaluate(ctx context.Context, n *Network, set data.Dataset, loss Loss, batc
 			return e, err
 		}
 		t.Reset()
+		if !mine {
+			all.skip(append([]int{len(indices)}, n.output...), b)
+			continue
+		}
 		out := n.forward(t, t.Const(b.X), n.parts(len(indices), false))
 		if loss != nil {
 			e.Loss += loss(t, out, b).Item() * float64(len(indices))
@@ -826,6 +934,11 @@ func evaluate(ctx context.Context, n *Network, set data.Dataset, loss Loss, batc
 					right++
 				}
 			}
+		}
+	}
+	if team != nil {
+		if err := addUp(ctx, team, &e.Loss, &right, &classes, all); err != nil {
+			return e, err
 		}
 	}
 	e.Loss /= float64(e.Samples)

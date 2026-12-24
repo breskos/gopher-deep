@@ -31,7 +31,7 @@ label, err := net.Classify(x)
 - **Reproducible:** the same seed gives the same network, bit for bit, for any number of cores on the same machine and build.
 - **Tested thoroughly:** every gradient is checked numerically, outputs and training steps are compared with PyTorch, every loader is fuzz-tested, and every package has a test coverage of at least 95 %. Mistakes are errors, not panics.
 
-It is made for networks that train on one computer in seconds to hours. A [graphics card](docs/gpu.md) makes large ones two to three times as fast on an Apple M4, through a module of its own. For models that need many cards, use [GoMLX](https://github.com/gomlx/gomlx) or PyTorch.
+It is made for networks that train on ordinary computers in seconds to hours. A [graphics card](docs/gpu.md) makes large ones two to three times as fast on an Apple M4, through a module of its own. [Several computers](docs/cluster.md) can train together, too. For models that need many cards, use [GoMLX](https://github.com/gomlx/gomlx) or PyTorch.
 
 ## Does it work on real data?
 
@@ -205,6 +205,7 @@ Measured on an Apple M4, see [performance](docs/performance.md):
 | `tune` | Search for settings, cross-validation, a log of runs, TensorBoard |
 | `serve` | Predictions over HTTP in batches, models replaced while running, candidates, corrections, warnings |
 | `onnx` | Read and write models of other programs |
+| [`cluster`](docs/cluster.md) | Several computers that train together |
 | [`gpu`](docs/gpu.md) | Graphics cards, as a module of its own |
 | `diagnose` | A look inside the layers, findings in words, training report as HTML |
 | `persist` | Save and load models as safetensors files, with version, checksum and self-test |

@@ -49,6 +49,7 @@ The zero value of `FitConfig` works: a field that is zero uses its default. Nega
 | `Prefetch` | off | Reads the next batches while the network trains. |
 | `Progress` | none | `os.Stderr` shows one line per epoch and, in a terminal, a progress bar. |
 | `Checkpoint` | none | Continues after an interruption, see below. |
+| `Team` | none | [Several computers](cluster.md) train together. |
 | `Workers` | all cores | Limit the number of cores. The result does not depend on it. |
 | `Shards` | automatic | Parts of a batch that are computed at the same time, see [many cores](performance.md#many-cores). |
 | `Loss` | from the data | Cross-entropy for classes, mean squared error for values. See [losses](#losses). |

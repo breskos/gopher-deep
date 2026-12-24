@@ -15,6 +15,7 @@ What nobody has checked yet, and how to do it. If you have the hardware or the d
 | Check | Why it is open | How |
 | --- | --- | --- |
 | **Cards of NVIDIA, AMD and Intel** | Only the card of an Apple M4 was at hand, and a program that behaves like a card | `cd gpu && go test . && go test -run='^$' -bench=.` on Linux with Vulkan or on Windows |
+| **Several computers with a cable between them** | Two and three programs on one Mac were tried, also one that was killed; the speed of real networks and teams of arm64 and amd64 are open | `go run ./examples/cluster` on both, once with `-compress`, and compare with the time of one alone |
 | **AVX-512** | There are no kernels for it: no computer at hand can run them, and code that nobody has run does not belong here | On such a processor, write tiles of 8×16 values for `matmul_amd64.s` and `VPDPBUSD` for `int8_amd64.s`, and run the tests |
 | **Small devices** | No Raspberry Pi or similar was at hand | [Measure your device](docs/small-devices.md#measure-your-device) |
 | **Weights of ResNet-34, ResNet-50 and MobileNet** | Their structure and names are tested, their published files (87, 102 and 14 MB) were never loaded. ResNet-18 was | Load them as in [docs/finetuning.md](docs/finetuning.md) and compare the classes of a few photos |

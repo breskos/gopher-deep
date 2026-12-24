@@ -14,6 +14,19 @@ agents: type: Limited interface {; World; Allowed() []bool; }
 agents: type: Result struct {; Rewards []float64; Mean float64; Steps float64; }
 agents: type: Stats struct {; Steps int; Episodes int; Reward float64; Length float64; }
 agents: type: World interface {; Spec() (see []int, actions Actions); Reset() (seen []float32, err error); Step(a Action) (seen []float32, reward float64, done bool, err error); }
+cluster: func (t *Team) Close() error
+cluster: func (t *Team) Part(n int) (lo, hi int)
+cluster: func (t *Team) Rank() int
+cluster: func (t *Team) Share(ctx context.Context, b []byte) ([]byte, error)
+cluster: func (t *Team) Size() int
+cluster: func (t *Team) Sum(ctx context.Context, values []float32, exact []float64) error
+cluster: func Join(ctx context.Context, address string, cfg Config) (*Team, error)
+cluster: func Lead(ctx context.Context, address string, size int, cfg Config) (*Team, error)
+cluster: type: Config struct {; Secret string; Power float64; Compress bool; Listen string; }
+cluster: type: Team struct {; // contains filtered or unexported fields; }
+cluster: var: ErrClosed = errors.New("cluster: the team is closed")
+cluster: var: ErrMismatch = errors.New("cluster: the computers do different things; all must run the same program with the same settings")
+cluster: var: ErrSecret = errors.New("cluster: the other computer does not know the secret")
 data: const: Characters Tokenizer = "characters"
 data: const: PadToken = 0
 data: const: SplitGPT2 Splitting = "gpt-2"
@@ -715,7 +728,7 @@ nn: type: CrossEntropyConfig struct {; Weights []float64; Smoothing float64; }
 nn: type: EmbeddingOption func(*embedding)
 nn: type: EpochStats struct {; Epoch int `json:"epoch"`; LearningRate float64 `json:"learning_rate"`; TrainLoss float64 `json:"train_loss"`; ValLoss float64 `json:"val_loss"`; ValAccuracy float64 `json:"val_accuracy"`; Metrics map[string]float64 `json:"metrics,omitempty"`; HasVal bool `json:"has_val"`; Skipped int `json:"skipped,omitempty"`; Duration time.Duration `json:"duration"`; }
 nn: type: Evaluation struct {; Samples int `json:"samples"`; Loss float64 `json:"loss"`; Accuracy float64 `json:"accuracy"`; }
-nn: type: FitConfig struct {; Epochs int; BatchSize int; Optimizer Optimizer; LearningRate float64; Schedule Schedule; RateFor func(param string) float64; WarmupSteps int; WeightDecay float64; Loss Loss; Accumulate int; Average float64; Metrics []Metric; Monitor string; Patience int; MinDelta float64; Checkpoint Checkpoint; Rand *rand.Rand; KeepZeros bool; ClipNorm float64; Workers int; Shards int; Device grad.Device; CacheFrozen bool; Prefetch int; Progress io.Writer; OnStep func(StepStats) bool; OnEpoch func(EpochStats) bool; }
+nn: type: FitConfig struct {; Epochs int; BatchSize int; Optimizer Optimizer; LearningRate float64; Schedule Schedule; RateFor func(param string) float64; WarmupSteps int; WeightDecay float64; Loss Loss; Accumulate int; Average float64; Metrics []Metric; Monitor string; Patience int; MinDelta float64; Checkpoint Checkpoint; Rand *rand.Rand; KeepZeros bool; ClipNorm float64; Workers int; Shards int; Device grad.Device; Team Team; CacheFrozen bool; Prefetch int; Progress io.Writer; OnStep func(StepStats) bool; OnEpoch func(EpochStats) bool; }
 nn: type: Head struct {; Outputs int; Classes bool; Weight float64; }
 nn: type: History struct {; Epochs []EpochStats `json:"epochs"`; BestEpoch int `json:"best_epoch"`; Stop StopReason `json:"stop"`; }
 nn: type: Input struct {; Shape []int; Layers []Layer; }
@@ -738,6 +751,7 @@ nn: type: StatefulOptimizer interface {; Optimizer; State() map[string][]float32
 nn: type: StepStats struct {; Epoch, Step, Steps int; Loss float64; GradNorm float64; LearningRate float64; Skipped bool; }
 nn: type: Stepper struct {; // contains filtered or unexported fields; }
 nn: type: StopReason string
+nn: type: Team interface {; Rank() int; Size() int; Part(n int) (lo, hi int); Sum(ctx context.Context, values []float32, exact []float64) error; Share(ctx context.Context, b []byte) ([]byte, error); Close() error; }
 nn: type: Trainer struct {; // contains filtered or unexported fields; }
 nn: type: TrainingState struct {; Values map[string][]float32; Info []byte; }
 nn: var: ErrBuilt = errors.New("nn: layer is already part of a network")

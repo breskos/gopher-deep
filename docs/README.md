@@ -56,6 +56,7 @@ New here? Read [getting started](getting-started.md) first, then the guide for y
 | [Small devices](small-devices.md) | ARM boards, RISC-V, WebAssembly, small files |
 | [Performance](performance.md) | Measured speed, and what makes it fast |
 | [Graphics cards](gpu.md) | Large networks on a card, and when it pays off |
+| [Several computers](cluster.md) | Train one network together, continue after a failure |
 
 ## Build your own
 
