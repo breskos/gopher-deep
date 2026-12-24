@@ -21,6 +21,13 @@ func TestShapeOperations(t *testing.T) {
 	checkOp(t, "Erf", func(tp *Tape, v vars) *Var { return tp.Erf(v[0]) }, p(6))
 	checkOp(t, "SiLU", func(tp *Tape, v vars) *Var { return tp.SiLU(v[0]) }, p(6))
 	checkOp(t, "LeakyReLU", func(tp *Tape, v vars) *Var { return tp.LeakyReLU(v[0], 0.1) }, p(6))
+	checkOp(t, "Softplus", func(tp *Tape, v vars) *Var { return tp.Softplus(v[0]) }, p(6))
+	checkOp(t, "Mish", func(tp *Tape, v vars) *Var { return tp.Mish(v[0]) }, p(6))
+	checkOp(t, "HardSwish", func(tp *Tape, v vars) *Var { return tp.HardSwish(tp.Scale(v[0], 3)) }, p(9))
+	checkOp(t, "PReLU, channels", func(tp *Tape, v vars) *Var { return tp.PReLU(v[0], v[1], 1) }, p(2, 3, 2, 2), p(3))
+	checkOp(t, "PReLU, values", func(tp *Tape, v vars) *Var { return tp.PReLU(tp.AddScalar(v[0], 0.05), v[1], -1) }, p(4, 3), p(3))
+	checkOp(t, "PReLU, one", func(tp *Tape, v vars) *Var { return tp.PReLU(v[0], v[1], 0) }, p(4, 3), p(1))
+	checkOp(t, "TopK", func(tp *Tape, v vars) *Var { y, _ := tp.TopK(v[0], 2); return y }, p(3, 5))
 	checkOp(t, "Pow", func(tp *Tape, v vars) *Var { return tp.Pow(v[0], 3) }, p(6))
 	checkOp(t, "Pow 0", func(tp *Tape, v vars) *Var { return tp.Pow(v[0], 0) }, p(6))
 	checkOp(t, "Clamp", func(tp *Tape, v vars) *Var { return tp.Clamp(v[0], -0.5, 0.5) }, p(6))
@@ -52,6 +59,11 @@ func TestShapeErrors(t *testing.T) {
 		"Slice range":      func(tp *Tape) *Var { return tp.Slice(tp.Const(a), 0, 1, 3) },
 		"Slice dimension":  func(tp *Tape) *Var { return tp.Slice(tp.Const(a), -3, 0, 1) },
 		"Transpose":        func(tp *Tape) *Var { return tp.Transpose(tp.Const(a), 0, 2) },
+		"PReLU slopes":     func(tp *Tape) *Var { return tp.PReLU(tp.Const(a), tp.Const(a), 1) },
+		"PReLU dimension":  func(tp *Tape) *Var { return tp.PReLU(tp.Const(a), tp.Const(a), 5) },
+		"PReLU nil":        func(tp *Tape) *Var { return tp.PReLU(tp.Const(a), nil, 0) },
+		"TopK":             func(tp *Tape) *Var { y, _ := tp.TopK(tp.Const(a), 99); return y },
+		"TopK nil":         func(tp *Tape) *Var { y, _ := tp.TopK(nil, 1); return y },
 		"MaxLast":          func(tp *Tape) *Var { return tp.MaxLast(tp.Const(a), 2) },
 		"Clamp":            func(tp *Tape) *Var { return tp.Clamp(tp.Const(a), 1, 0) },
 		"Huber delta":      func(tp *Tape) *Var { return tp.Huber(tp.Const(a), tp.Const(a), 0) },

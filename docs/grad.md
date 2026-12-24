@@ -18,9 +18,9 @@ A `Tape` records operations while they run. `Backward` walks the record in rever
 
 | Group | Operations |
 | --- | --- |
-| Arithmetic | `Add`, `Sub`, `Mul`, `Div`, `Scale`, `MatMul`, `Linear` |
-| Functions | `Exp`, `Log`, `Sqrt`, `Pow`, `Abs`, `Clamp`, `ReLU`, `LeakyReLU`, `GELU`, `SiLU`, `Sigmoid`, `Tanh`, `Softmax`, `LogSoftmax` |
-| Reduce | `Sum`, `Mean`, `MeanLast`, `MaxLast` |
+| Arithmetic | `Add`, `Sub`, `Mul`, `Div`, `Scale`, `MatMul`, `Linear`, `Einsum` |
+| Functions | `Exp`, `Log`, `Sqrt`, `Pow`, `Abs`, `Clamp`, `ReLU`, `LeakyReLU`, `PReLU`, `GELU`, `SiLU`, `Mish`, `HardSwish`, `Softplus`, `Sigmoid`, `Tanh`, `Softmax`, `LogSoftmax` |
+| Reduce | `Sum`, `Mean`, `MeanLast`, `MaxLast`, `TopK` |
 | Shape | `Reshape`, `Concat`, `Slice`, `Transpose`, `ReverseSteps` |
 | Losses | `CrossEntropy`, `SoftCrossEntropy`, `BinaryCrossEntropy`, `MSE`, `Huber` |
 | Images | `Conv2D`, `GroupedConv2D`, `ConvTranspose2D`, `Upsample2D`, `MaxPool2D`, `AvgPool2D` |
@@ -28,6 +28,26 @@ A `Tape` records operations while they run. `Backward` walks the record in rever
 | Normalization, training | `BatchNorm`, `GroupNorm`, `LayerNorm`, `RMSNorm`, `Normalize`, `Dropout` |
 
 Read results with `Var.Data`, or `Var.Item` for a single value. A `Param` comes from `net.Params()` or, without a network, from `grad.NewParam(name, value)`.
+
+## Products with Einsum
+
+`Einsum` describes a product by the names of the dimensions. Letters that are missing after the arrow are added up:
+
+```go
+y := t.Einsum("bij,bjk->bik", a, b)   // pairs of matrices
+y := t.Einsum("i,j->ij", a, b)        // every value times every other
+y := t.Einsum("...i,i->...", x, w)    // the dots stand for any other dimensions
+```
+
+It is as fast as `MatMul` where it can use it, and the clearest way to write products of more than two dimensions. More than two inputs are multiplied from left to right.
+
+## The largest values
+
+```go
+values, positions := t.TopK(x, 3) // along the last dimension, the largest first
+```
+
+Only the chosen values receive a gradient. The positions are plain numbers for your own code, in the same order as `values.Data()`.
 
 ## More control
 

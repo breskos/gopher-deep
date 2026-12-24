@@ -75,3 +75,26 @@ func TestErrors(t *testing.T) {
 		t.Error("Friedman1: no error")
 	}
 }
+
+func TestDescribe(t *testing.T) {
+	at := func(kind, color int, x, y float64) Shape {
+		s := Shape{}
+		s.Kind, s.Color, s.X, s.Y, s.Width, s.Height = kind, color, x, y, 2, 2
+		return s
+	}
+	a, b := "a "+ColorNames[0]+" "+ShapeNames[0], "a "+ColorNames[1]+" "+ShapeNames[1]
+	for _, c := range []struct {
+		scene []Shape
+		want  string
+	}{
+		{nil, "nothing"},
+		{[]Shape{at(0, 0, 1, 1)}, a},
+		{[]Shape{at(0, 0, 1, 1), at(1, 1, 9, 2)}, a + " left of " + b},
+		{[]Shape{at(0, 0, 9, 1), at(1, 1, 1, 2)}, b + " left of " + a},
+		{[]Shape{at(0, 0, 1, 1), at(1, 1, 2, 9)}, a + " above " + b},
+	} {
+		if got := Describe(c.scene); got != c.want {
+			t.Errorf("%q, want %q", got, c.want)
+		}
+	}
+}

@@ -265,6 +265,17 @@ func compute(t *testing.T, n slowOperator, in []slowArray) slowArray {
 			}
 			return v
 		})
+	case "Softplus":
+		return each1(func(v float64) float64 { return math.Log1p(math.Exp(v)) })
+	case "HardSigmoid":
+		return each1(func(v float64) float64 { return min(max(v*n.floatValues["alpha"]+n.floatValues["beta"], 0), 1) })
+	case "PRelu":
+		return each2(func(v, slope float64) float64 {
+			if v < 0 {
+				return v * slope
+			}
+			return v
+		})
 	case "Clip":
 		return each1(func(v float64) float64 { return min(max(v, in[1].v[0]), in[2].v[0]) })
 	case "Add":

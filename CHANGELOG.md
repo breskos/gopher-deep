@@ -3,6 +3,20 @@ All notable changes to this project will be documented in this file.
 
 Nothing is published yet. The versions below are steps of the development; the first release contains them all.
 
+## [1.16.0]
+
+Building blocks. See [docs/layers.md](docs/layers.md), [docs/grad.md](docs/grad.md#products-with-einsum) and [docs/training.md](docs/training.md#adam-or-muon).
+
+### Added
+- the activations `nn.Softplus`, `nn.Mish`, `nn.HardSwish` and `nn.PReLU`, which learns its slopes; also for `nn.Graph`, on graphics cards (except `PReLU`) and in ONNX files
+- `nn.Muon`: an optimizer that evens out the steps of weight matrices and leaves the rest to Adam
+- `Tape.TopK`: the largest values and their positions
+- `Tape.Einsum`: products and sums described by an equation such as `"bij,bjk->bik"`
+- `Tape.Softplus`, `Mish`, `HardSwish` and `PReLU`
+
+### Changed
+- `Softplus` and `Mish` from ONNX files run as one step instead of several
+
 ## [1.15.0]
 
 Several computers. See [docs/cluster.md](docs/cluster.md).

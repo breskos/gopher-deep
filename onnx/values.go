@@ -283,10 +283,14 @@ func truth(b bool) float64 {
 
 // unary functions of numbers that are known when the file is read. The name is
 // that of the operation in nn.Graph.
+func softplus(v float64) float64 { return max(v, 0) + math.Log1p(math.Exp(-math.Abs(v))) }
+
 var unary = map[string]func(float64) float64{
 	"relu": func(v float64) float64 { return max(v, 0) }, "sigmoid": func(v float64) float64 { return 1 / (1 + math.Exp(-v)) },
 	"tanh": math.Tanh, "exp": math.Exp, "log": math.Log, "sqrt": math.Sqrt, "abs": math.Abs, "erf": math.Erf,
-	"floor": math.Floor, "ceil": math.Ceil, "round": math.RoundToEven, "sin": math.Sin, "cos": math.Cos, "sign": func(v float64) float64 { return truth(v > 0) - truth(v < 0) },
+	"softplus": softplus, "mish": func(v float64) float64 { return v * math.Tanh(softplus(v)) },
+	"hardswish": func(v float64) float64 { return v * min(max(v+3, 0), 6) / 6 },
+	"floor":     math.Floor, "ceil": math.Ceil, "round": math.RoundToEven, "sin": math.Sin, "cos": math.Cos, "sign": func(v float64) float64 { return truth(v > 0) - truth(v < 0) },
 }
 
 var pairwise = map[string]func(a, b float64) float64{

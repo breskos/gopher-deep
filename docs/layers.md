@@ -11,6 +11,7 @@ nn: layer 2 (dense): input [128]: outputs must be positive, got 0
 | `Dense(n)` | Every output depends on every input. Works on the last dimension. |
 | `ReLU()`, `Sigmoid()`, `Tanh()` | Activations. Use `ReLU` between layers unless you have a reason not to. |
 | `LeakyReLU(slope)`, `GELU()`, `SiLU()`, `ReLU6()` | Variants of `ReLU` |
+| `HardSwish()`, `Mish()`, `PReLU()`, `Softplus()` | More variants, see [which activation](#which-activation) |
 | `Dropout(rate)` | Drops random values during training to reduce overfitting |
 | `Flatten()` | Turns every sample into one row, for example between image layers and `Dense` |
 | `Reshape(shape...)` | Gives every sample a new shape with the same number of values |
@@ -28,6 +29,22 @@ nn: layer 2 (dense): input [128]: outputs must be positive, got 0
 | `BatchNorm()`, `GroupNorm(groups)`, `Residual(layers...)` | For deep networks, see [images](images.md) |
 
 The last layer returns raw values. Do not add a softmax: the loss and `Scores` take care of it.
+
+## Which activation
+
+An activation decides how much of a value goes on to the next layer. Without one, several layers can do no more than a single one.
+
+| Activation | When |
+| --- | --- |
+| `ReLU` | The first choice for images and tables: fast and good |
+| `GELU`, `SiLU` | Transformers and newer networks for images |
+| `HardSwish` | Like `SiLU`, but as fast as `ReLU`: for small devices |
+| `Mish` | Another smooth variant, known from networks that find objects |
+| `LeakyReLU`, `PReLU` | If many neurons stop learning. `PReLU` learns the slope for negative values by itself, one per channel of an image or per value |
+| `Softplus` | Results that must be positive, such as a width or a duration |
+| `Sigmoid`, `Tanh` | Results between 0 and 1, or -1 and 1; between many layers, learning becomes slow |
+
+To load a network from elsewhere, take the activation it was trained with. Otherwise the choice matters less than the learning rate.
 
 ## Any connections
 

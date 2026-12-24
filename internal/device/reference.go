@@ -266,6 +266,12 @@ func function(f int, x float64, set []float32) float64 {
 		return x
 	case Linear:
 		return x*float64(set[0]) + float64(set[1])
+	case Softplus:
+		return max(x, 0) + math.Log1p(math.Exp(-math.Abs(x)))
+	case Mish:
+		return x * math.Tanh(max(x, 0)+math.Log1p(math.Exp(-math.Abs(x))))
+	case HardSwish:
+		return x * (min(max(x, -3), 3) + 3) / 6
 	}
 	return min(max(x, float64(set[0])), float64(set[1])) // Clamp
 }
@@ -298,6 +304,13 @@ func slope(f int, x, y float64, set []float32) float64 {
 		return float64(set[0])
 	case Linear:
 		return float64(set[0])
+	case Softplus:
+		return 1 / (1 + math.Exp(-x))
+	case Mish:
+		t := math.Tanh(max(x, 0) + math.Log1p(math.Exp(-math.Abs(x))))
+		return t + x*(1-t*t)/(1+math.Exp(-x))
+	case HardSwish:
+		return (2*x+3)/6*step(x > -3 && x < 3) + step(x >= 3)
 	}
 	return step(x >= float64(set[0]) && x <= float64(set[1])) // Clamp
 }

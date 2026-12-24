@@ -82,6 +82,7 @@ In a quality test, a network with 31,000 parameters learns to reverse sequences 
 | `ClipNorm` | 1 |
 | `WeightDecay` | 0.01. Together with Adam, the default, this is AdamW. |
 | `LearningRate` | 0.001 to 0.003 for small networks, with `nn.CosineDecay` |
+| `Optimizer` | `nn.Muon()` often needs fewer epochs than Adam, see [training](training.md#adam-or-muon) |
 
 ## Layers
 

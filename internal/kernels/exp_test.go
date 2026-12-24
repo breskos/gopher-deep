@@ -109,7 +109,7 @@ func BenchmarkFunctions(b *testing.B) {
 	for _, f := range []struct {
 		name string
 		f    Func
-	}{{"exp", Exp}, {"sigmoid", Sigmoid}, {"tanh", Tanh}, {"silu", SiLU}, {"gelu", GELU}, {"erf", Erf}} {
+	}{{"exp", Exp}, {"sigmoid", Sigmoid}, {"tanh", Tanh}, {"silu", SiLU}, {"gelu", GELU}, {"erf", Erf}, {"softplus", Softplus}, {"mish", Mish}, {"hardswish", HardSwish}} {
 		b.Run(f.name, func(b *testing.B) {
 			for b.Loop() {
 				Apply(f.f, y, x)

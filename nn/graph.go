@@ -61,6 +61,7 @@ type graphValue struct {
 //	maximum, minimum, equal, less              the same; equal and less give 1 or 0
 //	matmul                                     two inputs, the matrix product of the last two dimensions
 //	relu, sigmoid, tanh, gelu, silu,
+//	softplus, mish, hardswish,
 //	exp, log, sqrt, abs, erf                   one input, applied to every value
 //	softmax, logsoftmax                        one input, over the last dimension
 //	scale, power                               one input, Args is the factor or exponent
@@ -78,7 +79,8 @@ func Graph(nodes ...Node) Layer { return &graph{nodes: slices.Clone(nodes)} }
 var graphOps = map[string]int{
 	"layer": 1, "parameter": 0, "constant": 0, "concat": -1, "lookup": 2, "matmul": 2,
 	"add": 2, "subtract": 2, "multiply": 2, "divide": 2, "maximum": 2, "minimum": 2, "equal": 2, "less": 2,
-	"relu": 1, "sigmoid": 1, "tanh": 1, "gelu": 1, "silu": 1, "exp": 1, "log": 1, "sqrt": 1, "abs": 1, "erf": 1, "softmax": 1, "logsoftmax": 1,
+	"relu": 1, "sigmoid": 1, "tanh": 1, "gelu": 1, "silu": 1, "exp": 1, "log": 1, "sqrt": 1, "abs": 1, "erf": 1,
+	"softplus": 1, "mish": 1, "hardswish": 1, "softmax": 1, "logsoftmax": 1,
 	"scale": 1, "power": 1, "clamp": 1, "reshape": 1, "expand": 1, "permute": 1, "slice": 1, "select": 1, "mean": 1, "sum": 1, "max": 1,
 }
 
@@ -450,6 +452,12 @@ func (r *graphRun) node(i int) *grad.Var {
 		return t.GELU(x)
 	case "silu":
 		return t.SiLU(x)
+	case "softplus":
+		return t.Softplus(x)
+	case "mish":
+		return t.Mish(x)
+	case "hardswish":
+		return t.HardSwish(x)
 	case "exp":
 		return t.Exp(x)
 	case "log":

@@ -15,7 +15,7 @@ func TestLargeSteps(t *testing.T) {
 	for name, optimizer := range map[string]func() Optimizer{
 		"SGD": SGD, "momentum": func() Optimizer { return Momentum(0.9) }, "nesterov": func() Optimizer { return Nesterov(0.9) },
 		"adam": DefaultAdam, "rmsprop": func() Optimizer { return RMSprop(0.99) }, "adagrad": Adagrad,
-		"lion": func() Optimizer { return Lion(0.9, 0.99) }, "LAMB": LAMB,
+		"lion": func() Optimizer { return Lion(0.9, 0.99) }, "LAMB": LAMB, "muon": Muon,
 	} {
 		var first []float32
 		for _, workers := range []int{1, 3, 8} {

@@ -191,6 +191,14 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 			out[i] = PixelSteps()
 		case "silu":
 			out[i] = SiLU()
+		case "softplus":
+			out[i] = Softplus()
+		case "mish":
+			out[i] = Mish()
+		case "hardswish":
+			out[i] = HardSwish()
+		case "prelu":
+			out[i] = PReLU()
 		case "meantokens":
 			out[i] = MeanTokens()
 		case "reshape":

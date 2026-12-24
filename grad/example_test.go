@@ -32,3 +32,20 @@ func ExampleTape_Err() {
 	fmt.Println(t.Err())
 	// Output: grad: MatMul: shape mismatch: [4 3] and [5 2]
 }
+
+func ExampleTape_Einsum() {
+	a, _ := tensor.FromSlice([]float32{1, 2, 3, 4}, 2, 2)
+	b, _ := tensor.FromSlice([]float32{10, 1}, 2)
+	t := grad.NewTape()
+	y := t.Einsum("ij,j->i", t.Const(a), t.Const(b))
+	fmt.Println(y.Data(), t.Err())
+	// Output: [12 34] <nil>
+}
+
+func ExampleTape_TopK() {
+	x, _ := tensor.FromSlice([]float32{0.1, 0.7, 0.2}, 3)
+	t := grad.NewTape()
+	values, positions := t.TopK(t.Const(x), 2)
+	fmt.Println(values.Data(), positions)
+	// Output: [0.7 0.2] [1 2]
+}

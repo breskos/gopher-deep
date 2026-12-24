@@ -152,6 +152,9 @@ const (
 	Leaky  // a·x for negative values
 	Linear // a·x + b
 	Clamp  // from a to b
+	Softplus
+	Mish
+	HardSwish
 	Unaries
 )
 

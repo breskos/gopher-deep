@@ -416,6 +416,10 @@ var functions = [][2]string{
 	{"select(x, x * #0, x < 0.0)", "select(#0, 1.0, x > 0.0)"},
 	{"x * #0 + #1", "#0"},
 	{"clamp(x, #0, #1)", "select(0.0, 1.0, x >= #0 && x <= #1)"},
+	{"max(x, 0.0) + log(1.0 + exp(-abs(x)))", "sigmoid(x)"},
+	{"x * tanh(min(max(x, 0.0) + log(1.0 + exp(-abs(x))), 20.0))",
+		"tanh(min(max(x, 0.0) + log(1.0 + exp(-abs(x))), 20.0)) + x * sigmoid(x) * (1.0 - pow(tanh(min(max(x, 0.0) + log(1.0 + exp(-abs(x))), 20.0)), 2.0))"},
+	{"x * (clamp(x, -3.0, 3.0) + 3.0) / 6.0", "select(select(0.0, (2.0 * x + 3.0) / 6.0, x > -3.0), 1.0, x >= 3.0)"},
 }
 
 var unary = program{"out:w in:r", "64", normalFunctions + mainFunction + `

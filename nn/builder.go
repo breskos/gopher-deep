@@ -21,6 +21,7 @@ type Builder struct {
 	dense  []namedDense
 	convs  []*conv
 	joins  []pairing
+	tables map[*grad.Param]bool // rows that are looked up, not multiplied
 	err    error
 	// condition is the number of values that Conditional gives to Modulate.
 	condition int
@@ -120,6 +121,15 @@ func (b *Builder) build(l Layer, in []int) ([]int, error) {
 		return nil, fmt.Errorf("invalid output shape %v", out)
 	}
 	return slices.Clone(out), nil
+}
+
+// table marks a parameter whose rows are looked up.
+func (b *Builder) table(p *grad.Param) *grad.Param {
+	if b.tables == nil {
+		b.tables = map[*grad.Param]bool{}
+	}
+	b.tables[p] = true
+	return p
 }
 
 // count returns the number of trained values.

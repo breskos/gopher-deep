@@ -323,6 +323,7 @@ grad: func (t *Tape) ConvTranspose3D(x, w, b *Var, stride, pad [2]int) *Var
 grad: func (t *Tape) CrossEntropy(x *Var, classes []int) *Var
 grad: func (t *Tape) Div(a, b *Var) *Var
 grad: func (t *Tape) Dropout(x *Var, rate float64) *Var
+grad: func (t *Tape) Einsum(equation string, xs ...*Var) *Var
 grad: func (t *Tape) Embedding(table, x *Var) *Var
 grad: func (t *Tape) EmbeddingPacked(w *PackedWeights, x *Var) *Var
 grad: func (t *Tape) Erf(x *Var) *Var
@@ -335,6 +336,7 @@ grad: func (t *Tape) GRU(x, wx, wh, bx, bh *Var) *Var
 grad: func (t *Tape) Gather(x, gate *Var, how Gathering) *Var
 grad: func (t *Tape) GroupNorm(x, gain, shift *Var, groups int) *Var
 grad: func (t *Tape) GroupedConv2D(x, w, b *Var, stride, pad, groups int) *Var
+grad: func (t *Tape) HardSwish(x *Var) *Var
 grad: func (t *Tape) Huber(x, want *Var, delta float64) *Var
 grad: func (t *Tape) LSTM(x, wx, wh, bx, bh *Var) *Var
 grad: func (t *Tape) LayerNorm(x, gain, shift *Var) *Var
@@ -356,10 +358,12 @@ grad: func (t *Tape) MaxSteps(x *Var) *Var
 grad: func (t *Tape) Mean(x *Var) *Var
 grad: func (t *Tape) MeanLast(x *Var, n int) *Var
 grad: func (t *Tape) MeanSteps(x *Var) *Var
+grad: func (t *Tape) Mish(x *Var) *Var
 grad: func (t *Tape) Modulate(x, scale, shift *Var) *Var
 grad: func (t *Tape) Mul(a, b *Var) *Var
 grad: func (t *Tape) Noise(shape ...int) *Var
 grad: func (t *Tape) Normalize(x *Var, mean, deviation []float32) *Var
+grad: func (t *Tape) PReLU(x, slope *Var, dim int) *Var
 grad: func (t *Tape) Padding() []bool
 grad: func (t *Tape) Param(p *Param) *Var
 grad: func (t *Tape) Permute(x *Var, order ...int) *Var
@@ -384,6 +388,7 @@ grad: func (t *Tape) Sigmoid(x *Var) *Var
 grad: func (t *Tape) Slice(x *Var, dim, from, to int) *Var
 grad: func (t *Tape) SoftCrossEntropy(x, want *Var) *Var
 grad: func (t *Tape) Softmax(x *Var) *Var
+grad: func (t *Tape) Softplus(x *Var) *Var
 grad: func (t *Tape) SpacedWindows(x *Var, size, spacing, stride, before, after int) *Var
 grad: func (t *Tape) Split(parts int, x *Var, f func(t *Tape, x *Var) *Var) *Var
 grad: func (t *Tape) Sqrt(x *Var) *Var
@@ -391,6 +396,7 @@ grad: func (t *Tape) Step(x *Var, step int) *Var
 grad: func (t *Tape) Sub(a, b *Var) *Var
 grad: func (t *Tape) Sum(x *Var) *Var
 grad: func (t *Tape) Tanh(x *Var) *Var
+grad: func (t *Tape) TopK(x *Var, k int) (values *Var, positions []int)
 grad: func (t *Tape) Track(v *Var)
 grad: func (t *Tape) Training() bool
 grad: func (t *Tape) Transpose(x *Var, dim1, dim2 int) *Var
@@ -651,6 +657,7 @@ nn: func GlobalAvgPool() Layer
 nn: func Graph(nodes ...Node) Layer
 nn: func GroupNorm(groups int) Layer
 nn: func Groups(n int) ConvOption
+nn: func HardSwish() Layer
 nn: func Heads(heads ...Head) Loss
 nn: func Huber(delta float64) Loss
 nn: func IgnorePadding() AttentionOption
@@ -675,8 +682,10 @@ nn: func MeanSquaredError(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var
 nn: func MeanSteps() Layer
 nn: func MeanTokens() Layer
 nn: func Message(size int, opts ...MessageOption) Layer
+nn: func Mish() Layer
 nn: func Modulate() Layer
 nn: func Momentum(beta float64) Optimizer
+nn: func Muon() Optimizer
 nn: func Nesterov(beta float64) Optimizer
 nn: func New(cfg Config) (*Network, error)
 nn: func NewTrainer(n *Network, cfg FitConfig) (*Trainer, error)
@@ -685,6 +694,7 @@ nn: func Normalize(mean, deviation []float32) Layer
 nn: func OneCycle(epochs int) Schedule
 nn: func Outputs(ctx context.Context, n *Network, set data.Dataset) (out *tensor.Tensor, want data.Batch, err error)
 nn: func OverSteps() BatchNormOption
+nn: func PReLU() Layer
 nn: func Padding(n int) ConvOption
 nn: func Parallel(branches ...Layer) Layer
 nn: func Part(from, to int, layers ...Layer) Layer
@@ -706,6 +716,7 @@ nn: func Sequential(layers ...Layer) Layer
 nn: func SiLU() Layer
 nn: func Sigmoid() Layer
 nn: func Skip(layers ...Layer) Layer
+nn: func Softplus() Layer
 nn: func StepDecay(every int, factor float64) Schedule
 nn: func Steps(from, to int) Layer
 nn: func Stride(n int) ConvOption

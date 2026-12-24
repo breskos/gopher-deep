@@ -90,6 +90,46 @@ func Tanh() Layer { return activation{"tanh", (*grad.Tape).Tanh} }
 // SiLU returns a smooth variant of ReLU, also known as Swish.
 func SiLU() Layer { return activation{"silu", (*grad.Tape).SiLU} }
 
+// Softplus returns the activation log(1 + exp(x)), a smooth ReLU whose results
+// are always positive. It suits outputs that must not be negative.
+func Softplus() Layer { return activation{"softplus", (*grad.Tape).Softplus} }
+
+// Mish returns a smooth variant of ReLU, x·Tanh(Softplus(x)). Some networks that
+// find objects use it.
+func Mish() Layer { return activation{"mish", (*grad.Tape).Mish} }
+
+// HardSwish returns an activation that is close to SiLU but as fast as ReLU.
+// MobileNetV3 uses it.
+func HardSwish() Layer { return activation{"hardswish", (*grad.Tape).HardSwish} }
+
+type prelu struct {
+	slope *grad.Param
+	dim   int
+}
+
+// PReLU returns a LeakyReLU that learns its slopes: one for every channel of an
+// image or volume, otherwise one for every value of the last dimension. They
+// start at 0.25.
+func PReLU() Layer { return &prelu{} }
+
+func (p *prelu) Build(b *Builder, in []int) ([]int, error) {
+	if p.slope != nil {
+		return nil, ErrBuilt
+	}
+	p.dim = -1
+	n := in[len(in)-1]
+	if len(in) > 2 {
+		p.dim, n = 1, in[0] // the samples are dimension 0
+	}
+	p.slope = b.Constant("slope", 0.25, n)
+	return in, nil
+}
+
+func (p *prelu) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
+	return t.PReLU(x, t.Param(p.slope), p.dim)
+}
+func (p *prelu) spec() spec { return spec{Type: "prelu"} }
+
 // ReLU6 returns a ReLU that never exceeds 6. MobileNet uses it.
 func ReLU6() Layer {
 	return activation{"relu6", func(t *grad.Tape, x *grad.Var) *grad.Var { return t.Clamp(x, 0, 6) }}

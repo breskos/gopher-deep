@@ -171,3 +171,34 @@ func FuzzRead(f *testing.F) {
 		}
 	})
 }
+
+func TestDamagedFiles(t *testing.T) {
+	dir := t.TempDir()
+	bad := filepath.Join(dir, "bad")
+	if err := os.WriteFile(bad, []byte("short"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(bad); !errors.Is(err, ErrCorrupt) {
+		t.Errorf("open: %v", err)
+	}
+	b := file(`{"x":{"dtype":"F32","shape":[2],"data_offsets":[0,8]}}`, make([]byte, 8))
+	if _, err := Read(bytes.NewReader(b[:20]), int64(len(b))); !errors.Is(err, ErrCorrupt) {
+		t.Errorf("cut header: %v", err)
+	}
+	f, err := Read(bytes.NewReader(b[:len(b)-3]), int64(len(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil { // nothing was opened
+		t.Error(err)
+	}
+	if _, _, err := f.Float32("x"); !errors.Is(err, ErrCorrupt) {
+		t.Errorf("cut values: %v", err)
+	}
+	if err := f.Part("y", 0, nil); err == nil {
+		t.Error("no error for an unknown tensor")
+	}
+	if err := f.Part("x", 1, make([]float32, 2)); err == nil {
+		t.Error("no error for values behind the end")
+	}
+}

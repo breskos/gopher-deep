@@ -29,6 +29,8 @@ gopher-deep computes the same as PyTorch, up to the rounding of float32. Weights
 | `model.eval()`, `torch.no_grad()` | nothing to do for `Predict`; otherwise a tape with `grad.NoGrad()` |
 | `requires_grad_(False)` | `net.Freeze(names...)` |
 | `optim.AdamW(weight_decay=0.01)` | `nn.FitConfig{WeightDecay: 0.01}` |
+| `optim.Muon` for matrices and `optim.AdamW` for the rest | `nn.FitConfig{Optimizer: nn.Muon()}`, which does both |
+| `torch.einsum`, `torch.topk` | `tape.Einsum`, `tape.TopK` |
 | `clip_grad_norm_` | `FitConfig.ClipNorm` |
 | `torch.save(model.state_dict())` | `persist.SaveNetwork`, which also stores the architecture |
 | `torch.onnx.export` | [`onnx.Save`, `onnx.Load`](onnx.md) |

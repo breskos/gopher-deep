@@ -42,7 +42,7 @@ The zero value of `FitConfig` works: a field that is zero uses its default. Nega
 | `WarmupSteps` | 0 | Raises the learning rate slowly at the start; use 100 to 500 for transformers. |
 | `RateFor` | none | A factor for the learning rate per parameter, see [fine-tuning](finetuning.md). |
 | `CacheFrozen` | off | Computes frozen layers only once, see [fine-tuning](finetuning.md). |
-| `Optimizer` | `DefaultAdam` | `SGD`, `Momentum(0.9)` and `Nesterov(0.9)` need higher learning rates. `RMSprop` and `Adagrad` exist too. |
+| `Optimizer` | `DefaultAdam` | `SGD`, `Momentum(0.9)` and `Nesterov(0.9)` need higher learning rates. `RMSprop`, `Adagrad`, `Lion` and `LAMB` exist too. For transformers, try [`Muon`](#adam-or-muon). |
 | `Accumulate` | 1 | Adds up the gradients of several batches: large batches with little memory. |
 | `Average` | off | A running average of the weights, 0.99 to 0.999, is often a little better than the last ones. |
 | `Metrics`, `Monitor` | loss, accuracy | Measures of your choice after every epoch, see [evaluation](evaluation.md). |
@@ -64,6 +64,26 @@ With validation data, the network keeps the weights of the epoch with the lowest
 search, err := nn.FindLearningRate(ctx, net, train, 100, nn.FitConfig{})
 cfg.LearningRate = search.Best
 ```
+
+## Adam or Muon
+
+`DefaultAdam` suits almost everything. `nn.Muon()` often needs fewer epochs, above all for transformers:
+
+```go
+cfg := nn.FitConfig{Optimizer: nn.Muon(), LearningRate: 0.006}
+```
+
+Adam changes every weight on its own. Muon looks at all weights of a layer together and evens out the step, so that a few strong directions do not decide everything. It leaves biases, norms and the tables of `Embedding` and `Positions` to Adam. Both share the learning rate.
+
+A small language model on the fairy tales of the brothers Grimm, one character after another, with a learning rate of 0.006:
+
+| Optimizer | Epochs | Time | Validation loss |
+| --- | ---: | ---: | ---: |
+| `DefaultAdam` | 3 | 15 s | 1.51 |
+| `DefaultAdam` | 4 | about 21 s | 1.45 |
+| `Muon` | 3 | 22 s | **1.44** |
+
+So the gain per epoch is clear, but the gain in the same time is small here. Muon pays off when data is scarce or batches are large, because its extra time does not depend on the batch. Very wide layers make it slow: its time grows with the cube of the shorter side of the weights.
 
 ## Continue after an interruption
 

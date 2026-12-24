@@ -98,6 +98,34 @@ func TestFit(t *testing.T) {
 	wg.Wait()
 }
 
+// TestActivations trains with every activation and with Muon, on the card and on
+// the CPU. Some of them run on the CPU in both cases.
+func TestActivations(t *testing.T) {
+	c := card(t)
+	c.least = 0
+	x, train := images(t, 200)
+	var outputs [2]*tensor.Tensor
+	for i, d := range []grad.Device{nil, c} {
+		n, err := nn.New(nn.Config{Input: []int{1, 12, 12}, Rand: rand.New(rand.NewPCG(1, 1)), Layers: []nn.Layer{
+			nn.Conv(8, 3), nn.Mish(), nn.Conv(8, 3, nn.Stride(2)), nn.PReLU(), nn.Conv(8, 3), nn.HardSwish(), nn.Flatten(), nn.Dense(16), nn.Softplus(), nn.Dense(2),
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := nn.Fit(context.Background(), n, train, nil, nn.FitConfig{Epochs: 1, Optimizer: nn.Muon(), Device: d, Rand: rand.New(rand.NewPCG(2, 2))}); err != nil {
+			t.Fatal(err)
+		}
+		if outputs[i], err = n.PredictorOn(d).PredictBatch(x); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, v := range outputs[1].Data() {
+		if want := outputs[0].Data()[i]; !(math.Abs(float64(v-want)) < 0.02) {
+			t.Fatalf("output %d is %v, on the CPU %v", i, v, want)
+		}
+	}
+}
+
 func TestMaxPool(t *testing.T) {
 	c := card(t)
 	rng := rand.New(rand.NewPCG(3, 3))

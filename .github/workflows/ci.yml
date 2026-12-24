@@ -35,19 +35,10 @@ jobs:
         run: go test -race -short $(go list ./... | grep -v /examples/)
       - name: All tests with coverage
         shell: bash
-        run: go test -coverprofile=coverage.out $(go list ./... | grep -v -e /examples/ -e /internal/cmd/ -e /internal/usecases) | tee tests.txt
-      # Every package counts on its own, so that a well tested one cannot hide
-      # another.
+        run: go test -coverpkg=./... -coverprofile=coverage.out ./...
       - name: Check coverage
-        run: |
-          total=$(go tool cover -func=coverage.out | awk '/^total:/ { print $3 }')
-          echo "### Test coverage (Go ${{ matrix.go }}): ${total}" >> "$GITHUB_STEP_SUMMARY"
-          awk -v min=95 '
-            match($0, /coverage: [0-9.]+%/) {
-              share = substr($0, RSTART + 10, RLENGTH - 11)
-              if (share + 0 < min) { print "::error::" $2 ": test coverage " share "% is below " min "%"; low = 1 }
-            }
-            END { exit low }' tests.txt
+        shell: bash
+        run: go run ./internal/cmd/covercheck -min 95 coverage.out | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Every fuzz target runs in its own job, all at the same time.
   fuzz:

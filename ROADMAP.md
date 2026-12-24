@@ -32,6 +32,7 @@ gopher-deep covers all disciplines of deep learning with networks that an ordina
 | Graphics cards | Training and predictions, as a module of its own | 1.13 |
 | Language models | Llama, Qwen and others with 4 or 8 bits: answers, sorting, adapting, a server | 1.14 |
 | Several computers | One training divided among them | 1.15 |
+| Building blocks | More activations, `TopK`, `Einsum`, the optimizer Muon | 1.16 |
 
 The [changelog](CHANGELOG.md) has the details of every step. Nothing is published yet.
 
@@ -41,7 +42,6 @@ All planned disciplines are there. The next steps make them faster, more complet
 
 | Version | Theme | Contents | Done when |
 | --- | --- | --- | --- |
-| 1.16 | Building blocks | The activations `Softplus`, `Mish`, `HardSwish` and `PReLU`; `TopK` and `Einsum`; the optimizer Muon, which leaves to Adam what it cannot do itself | Muon and Adam are compared on a small transformer |
 | 1.17 | Speed | Steps merged by themselves, faster networks for images, values with 16 bits | ResNet-18 is measurably faster and as exact as before |
 | 1.18 | Language models on graphics cards | Weights with 4 and 8 bits on the card | A card is faster than the processor of the same computer |
 | 1.19 | More models | Gemma, Phi and models with experts; quantized ONNX files and more operators | One published model of each kind gives the right results |

@@ -279,6 +279,7 @@ func TestNewOptimizers(t *testing.T) {
 	for name, cfg := range map[string]FitConfig{
 		"lion": {Optimizer: Lion(0.9, 0.99), LearningRate: 0.005},
 		"lamb": {Optimizer: LAMB(), LearningRate: 0.02},
+		"muon": {Optimizer: Muon(), LearningRate: 0.01},
 	} {
 		n := xorNet(t)
 		cfg.Epochs, cfg.Rand = 400, seeded(2)

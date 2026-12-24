@@ -38,6 +38,11 @@ func examples() map[string]example {
 			nn.Normalize([]float32{1, 2, 3, 4}, []float32{1, 2, 1, 2}), nn.Dense(5), nn.ReLU(), nn.LayerNorm(), nn.Dense(6), nn.GELU(), nn.BatchNorm(),
 			nn.Dense(4), nn.Sigmoid(), nn.Dropout(0.5), nn.Residual(nn.Dense(3), nn.Tanh()), nn.Dense(2),
 		}},
+		"activations": {input: []int{2, 5, 4}, layers: []nn.Layer{
+			nn.PReLU(), nn.Conv(4, 3), nn.Mish(), nn.Conv(3, 3), nn.PReLU(), nn.HardSwish(), nn.Flatten(), nn.Dense(6), nn.PReLU(), nn.Dense(6), nn.Softplus(),
+			nn.Graph(nn.Node{Op: "softplus", In: []int{0}}, nn.Node{Op: "mish", In: []int{0}}, nn.Node{Op: "hardswish", In: []int{0}},
+				nn.Node{Op: "add", In: []int{1, 2}}, nn.Node{Op: "multiply", In: []int{3, 4}}), nn.Dense(3),
+		}},
 		"image": {input: []int{2, 9, 8}, layers: []nn.Layer{
 			nn.Normalize([]float32{0.1, 0.2}, []float32{2, 0.5}), nn.Conv(4, 3, nn.Stride(2), nn.Padding(2)), nn.BatchNorm(), nn.SiLU(),
 			nn.Conv(6, 3, nn.Groups(2), nn.NoBias()), nn.GroupNorm(3), nn.LeakyReLU(0.1), nn.Residual(nn.Conv(4, 3, nn.Stride(2)), nn.ReLU6()),

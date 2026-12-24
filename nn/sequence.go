@@ -49,7 +49,7 @@ func (e *embedding) Build(b *Builder, in []int) ([]int, error) {
 		return nil, fmt.Errorf("invalid embedding: %d entries of size %d", e.entries, e.size)
 	}
 	// Rows have a length of about one, whatever their size.
-	e.table = b.Normal("weight", 1/math.Sqrt(float64(e.size)), e.entries, e.size)
+	e.table = b.table(b.Normal("weight", 1/math.Sqrt(float64(e.size)), e.entries, e.size))
 	return append(in, e.size), nil
 }
 

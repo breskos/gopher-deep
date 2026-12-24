@@ -46,11 +46,6 @@ func (r *importer) activation(o operator, in []value) (y value, ok bool, err err
 	x, c := in[0], &chain{r: r}
 	positive := func() value { return c.unary("relu", x) }
 	negative := func() value { return r.clamp(x, -largest, 0) }
-	// log(1 + exp(x)) without numbers that are too large
-	softplus := func() value {
-		small := c.unary("exp", r.scale(c.unary("abs", x), -1))
-		return c.binary("add", positive(), c.unary("log", r.shift(small, 1)))
-	}
 	elu := func(slope, width float64) value {
 		return c.binary("add", positive(), r.scale(r.shift(c.unary("exp", r.scale(negative(), 1/width)), -1), slope))
 	}
@@ -66,11 +61,11 @@ func (r *importer) activation(o operator, in []value) (y value, ok bool, err err
 		}
 		y = elu(alpha, alpha)
 	case "Softplus":
-		y = softplus()
+		y = c.unary("softplus", x)
 	case "Softsign":
 		y = c.binary("divide", x, r.shift(c.unary("abs", x), 1))
 	case "Mish":
-		y = c.binary("multiply", x, c.unary("tanh", softplus()))
+		y = c.unary("mish", x)
 	case "Swish":
 		y = c.binary("multiply", x, c.unary("sigmoid", r.scale(x, o.float("alpha", 1))))
 	case "ThresholdedRelu":

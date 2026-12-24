@@ -112,7 +112,7 @@ func (g *graph) block(l layer, path string, x result) (result, error) {
 			out.result = result{name: g.add("Gather", []string{names[0], index}, attribute{"axis", 0}), shape: append(slices.Clone(in[1].shape), shape[1])}
 		case "relu", "sigmoid", "tanh", "exp", "log", "sqrt", "abs", "erf":
 			out.result = result{name: g.add(operators[n.Op], names), shape: shape}
-		case "gelu", "silu":
+		case "gelu", "silu", "softplus", "mish", "hardswish":
 			y, err := g.layer(layer{Type: n.Op}, "", in[0].result)
 			if err != nil {
 				return x, err

@@ -26,7 +26,7 @@ func graphs() map[string]struct {
 			{Op: "layer", In: in(0), Layer: Dense(4)}, {Op: "sigmoid", In: in(1)}, {Op: "layer", In: in(0), Layer: Dense(4)}, {Op: "multiply", In: in(2, 3)},
 		}},
 		"functions": {[]int{4}, []int{4}, []Node{
-			{Op: "tanh", In: in(0)}, {Op: "exp", In: in(1)}, {Op: "log", In: in(2)}, {Op: "gelu", In: in(3)}, {Op: "silu", In: in(4)}, {Op: "erf", In: in(5)},
+			{Op: "tanh", In: in(0)}, {Op: "exp", In: in(1)}, {Op: "log", In: in(2)}, {Op: "gelu", In: in(3)}, {Op: "silu", In: in(4)}, {Op: "erf", In: in(5)}, {Op: "softplus", In: in(6)}, {Op: "mish", In: in(7)}, {Op: "hardswish", In: in(8)},
 			{Op: "abs", In: in(6)}, {Op: "scale", In: in(7), Args: []float64{3}}, {Op: "add", In: in(8, 2)}, {Op: "sqrt", In: in(9)}, {Op: "power", In: in(10), Args: []float64{3}},
 			{Op: "relu", In: in(11)}, {Op: "clamp", In: in(12), Args: []float64{0.1, 50}},
 		}},

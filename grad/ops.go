@@ -244,6 +244,44 @@ func (t *Tape) Abs(x *Var) *Var { return t.apply("Abs", kernels.Abs, x) }
 // SiLU returns x·Sigmoid(x), also known as Swish, a smooth variant of ReLU.
 func (t *Tape) SiLU(x *Var) *Var { return t.apply("SiLU", kernels.SiLU, x) }
 
+// Softplus returns log(1 + exp(x)), a smooth variant of ReLU whose results are
+// always positive.
+func (t *Tape) Softplus(x *Var) *Var { return t.apply("Softplus", kernels.Softplus, x) }
+
+// Mish returns x·Tanh(Softplus(x)), a smooth variant of ReLU similar to SiLU.
+func (t *Tape) Mish(x *Var) *Var { return t.apply("Mish", kernels.Mish, x) }
+
+// HardSwish returns x·Clamp(x + 3, 0, 6) / 6, which is close to SiLU but as fast
+// as ReLU.
+func (t *Tape) HardSwish(x *Var) *Var { return t.apply("HardSwish", kernels.HardSwish, x) }
+
+// PReLU returns x for positive values and slope·x for others, like LeakyReLU, but
+// the slope can be learned. slope has one value for all of x, or one for every
+// entry of dimension dim, for example of the channels. Negative dimensions count
+// from the end.
+func (t *Tape) PReLU(x, slope *Var, dim int) *Var {
+	if !t.ready("PReLU", x, slope) {
+		return t.failed()
+	}
+	size := len(x.data)
+	if len(slope.data) != 1 {
+		a, ok := t.axis("PReLU", x, dim)
+		if !ok {
+			return t.failed()
+		}
+		if len(slope.data) != x.shape[a] {
+			return t.fail("PReLU", ErrShape, "%d slopes for dimension %d of %v", len(slope.data), dim, x.shape)
+		}
+		size = product(x.shape[a+1:])
+	}
+	y := t.result(x.shape, x, slope)
+	kernels.PReLU(y.data, x.data, slope.data, size)
+	if y.grad == nil {
+		return y
+	}
+	return t.record(y, func() { kernels.PReLUGrad(x.grad, slope.grad, y.grad, x.data, slope.data, size) })
+}
+
 // LeakyReLU returns x for positive values and slope·x for others, so that
 // negative values still pass on a gradient.
 func (t *Tape) LeakyReLU(x *Var, slope float64) *Var {

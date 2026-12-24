@@ -64,6 +64,10 @@ func TestOldFiles(t *testing.T) {
 		"v1.14-language": {input: []int{6}, tokens: true, compact: true, layers: []nn.Layer{
 			nn.Embedding(12, 8), nn.Residual(nn.RMSNorm(), nn.Attention(4, nn.Causal(), nn.Rotary(), nn.KeyHeads(2))), nn.Residual(nn.RMSNorm(), nn.SwiGLU(12)), nn.LastStep(), nn.Dense(2),
 		}},
+		"v1.16-activations": {input: []int{2, 4, 3}, x: []float32{-2, 1, -0.5, 3, -4, 0, 1, -1, 2, -3, 0.5, -0.1, 4, -1, 2, -2, 0.3, 1, -5, 3, -0.7, 0, 1, -1}, layers: []nn.Layer{
+			nn.PReLU(), nn.Conv(3, 3), nn.Mish(), nn.Flatten(), nn.Dense(6), nn.HardSwish(), nn.Dense(4), nn.PReLU(), nn.Dense(4), nn.Softplus(),
+			nn.Graph(nn.Node{Op: "softplus", In: []int{0}}, nn.Node{Op: "mish", In: []int{1}}, nn.Node{Op: "hardswish", In: []int{2}}), nn.Dense(2),
+		}},
 		"v1.4-past": {input: []int{8, 3}, layers: []nn.Layer{nn.Conv1D(4, 3, nn.PastOnly(), nn.Dilation(2)), nn.ReLU(), nn.Conv1D(4, 3, nn.Dilation(2), nn.Stride(2)), nn.LastStep(), nn.Dense(2)}},
 		"v1.10-volume": {input: []int{1, 4, 6, 6}, layers: []nn.Layer{
 			nn.Conv(2, 3, nn.Flat()), nn.ReLU(), nn.MaxPool(2, nn.Flat()), nn.Conv(2, 3), nn.GlobalAvgPool(), nn.Dense(2),

@@ -737,6 +737,9 @@ func (tr *trainer) update(lr, norm float64) {
 	if o, ok := tr.cfg.Optimizer.(interface{ use(kernels.Workers) }); ok {
 		o.use(run)
 	}
+	if o, ok := tr.cfg.Optimizer.(*muon); ok {
+		o.learn(params, tr.n.tables)
+	}
 	if c := tr.cfg.ClipNorm; c > 0 && norm > c {
 		for _, p := range params {
 			if p.Grad != nil {

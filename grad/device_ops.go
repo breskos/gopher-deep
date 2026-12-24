@@ -210,6 +210,7 @@ func (o *onDevice) apply(t *Tape, f kernels.Func, x *Var) *Var {
 	known := map[kernels.Func]int{
 		kernels.ReLU: device.ReLU, kernels.Sigmoid: device.Sigmoid, kernels.Tanh: device.Tanh, kernels.Exp: device.Exp,
 		kernels.Log: device.Log, kernels.Sqrt: device.Sqrt, kernels.Abs: device.Abs, kernels.SiLU: device.SiLU, kernels.GELU: device.GELU,
+		kernels.Softplus: device.Softplus, kernels.Mish: device.Mish, kernels.HardSwish: device.HardSwish,
 	}
 	if k, ok := known[f]; ok {
 		return o.unary(t, k, x, 0, 0)

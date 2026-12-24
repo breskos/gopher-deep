@@ -65,7 +65,7 @@ You do not have to know: an operation that the card does not have, or that is to
 | dense layers, matrix products, attention | `LSTM`, `GRU`, embeddings |
 | convolutions of images and sequences, also with one filter per channel | volumes, filters in several groups, filters with gaps |
 | batch, layer and group normalization | |
-| `ReLU`, `GELU`, `SiLU`, `Tanh`, `Sigmoid` and others, dropout | rare functions such as `Erf` and `Pow` |
+| `ReLU`, `GELU`, `SiLU`, `Tanh`, `Sigmoid` and others, dropout | rare functions such as `Erf`, `Pow` and `PReLU` |
 | pooling and enlarging of images | pooling of volumes |
 | softmax, cross-entropy | other losses, CTC |
 | | layers for graphs, int8, the optimizer |

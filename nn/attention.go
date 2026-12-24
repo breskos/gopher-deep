@@ -327,7 +327,7 @@ func (p *positions) Build(b *Builder, in []int) ([]int, error) {
 	if len(in) != 2 {
 		return nil, errSequence(in)
 	}
-	p.table = b.Normal("weight", 1/math.Sqrt(float64(in[1])), slices.Clone(in)...)
+	p.table = b.table(b.Normal("weight", 1/math.Sqrt(float64(in[1])), slices.Clone(in)...))
 	return in, nil
 }
 

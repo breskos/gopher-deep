@@ -162,6 +162,21 @@ func (g *graph) layer(l layer, path string, x result) (result, error) {
 		return keep(g.add("Tanh", []string{x.name}))
 	case "silu":
 		return keep(g.add("Mul", []string{x.name, g.add("Sigmoid", []string{x.name})}))
+	case "softplus":
+		return keep(g.add("Softplus", []string{x.name}))
+	case "mish":
+		return keep(g.add("Mul", []string{x.name, g.add("Tanh", []string{g.add("Softplus", []string{x.name})})}))
+	case "hardswish":
+		return keep(g.add("Mul", []string{x.name, g.add("HardSigmoid", []string{x.name}, attribute{"alpha", float32(1.0 / 6)}, attribute{"beta", float32(0.5)})}))
+	case "prelu":
+		_, v, err := g.param(path, "slope")
+		if err != nil {
+			return x, err
+		}
+		if len(in) > 2 { // one for every channel
+			v.shape = append(slices.Clone(v.shape), slices.Repeat([]int{1}, len(in)-1)...)
+		}
+		return keep(g.add("PRelu", []string{x.name, g.constant(v.shape, v.data)}))
 	case "leakyrelu":
 		return keep(g.add("LeakyRelu", []string{x.name}, attribute{"alpha", float32(l.Rate)}))
 	case "relu6":

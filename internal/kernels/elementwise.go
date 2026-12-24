@@ -99,11 +99,14 @@ const (
 	SiLU
 	Abs
 	Erf
+	Softplus
+	Mish
+	HardSwish
 )
 
 // Work returns the approximate cost of f in multiply-adds.
 func (f Func) Work() int {
-	if f == ReLU || f == Sqrt || f == Abs {
+	if f == ReLU || f == Sqrt || f == Abs || f == HardSwish {
 		return 1
 	}
 	if f.fast() != nil {
@@ -127,6 +130,10 @@ func (f Func) fast() func(y, x []float32) {
 		return gelu32
 	case Erf:
 		return erf32
+	case Softplus:
+		return softplus32
+	case Mish:
+		return mish32
 	}
 	return nil
 }
@@ -180,6 +187,19 @@ func Apply[T Float](f Func, y, x []T) {
 	case Erf:
 		for i, v := range x {
 			y[i] = T(math.Erf(float64(v)))
+		}
+	case Softplus:
+		for i, v := range x {
+			y[i] = softplus(v)
+		}
+	case Mish:
+		for i, v := range x {
+			t, _ := mishParts(v, T(math.Exp(-math.Abs(float64(v)))))
+			y[i] = v * t
+		}
+	case HardSwish:
+		for i, v := range x {
+			y[i] = v * ((min(max(v, -3), 3) + 3) / 6)
 		}
 	}
 }
@@ -247,6 +267,32 @@ func ApplyGrad[T Float](f Func, gx, gy, x, y []T) {
 				gx[i] += g
 			case x[i] < 0:
 				gx[i] -= g
+			}
+		}
+	case Softplus:
+		if gx, ok := any(gx).([]float32); ok {
+			softplus32Grad(gx, any(gy).([]float32), any(x).([]float32))
+			return
+		}
+		for i, g := range gy {
+			gx[i] += g * T(1/(1+math.Exp(-float64(x[i]))))
+		}
+	case Mish:
+		if gx, ok := any(gx).([]float32); ok {
+			mish32Grad(gx, any(gy).([]float32), any(x).([]float32))
+			return
+		}
+		for i, g := range gy {
+			t, s := mishParts(x[i], T(math.Exp(-math.Abs(float64(x[i])))))
+			gx[i] += g * (t + x[i]*(1-t*t)*s)
+		}
+	case HardSwish:
+		for i, g := range gy {
+			switch v := x[i]; {
+			case v >= 3:
+				gx[i] += g
+			case v > -3:
+				gx[i] += g * (2*v + 3) / 6
 			}
 		}
 	}

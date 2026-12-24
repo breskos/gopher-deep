@@ -66,6 +66,7 @@ type Network struct {
 	dense         []namedDense
 	convs         []*conv
 	joins         []pairing
+	tables        map[*grad.Param]bool
 	fixed         bool      // made by Optimize with Int8, cannot be trained
 	pool          sync.Pool // *Predictor
 	temperature   float64   // 0 stands for 1
@@ -121,6 +122,7 @@ func build(cfg Config, b *Builder) (*Network, error) {
 		input: slices.Clone(cfg.Input), output: out,
 		batchOfOne: append([]int{1}, cfg.Input...),
 		labels:     slices.Clone(cfg.Labels), body: body, params: b.params, dense: b.dense, convs: b.convs, joins: b.joins,
+		tables: b.tables,
 	}, nil
 }
 
