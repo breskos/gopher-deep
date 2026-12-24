@@ -16,8 +16,11 @@ marks, err := nn.New(nn.Config{Input: []int{1, 32, 32, 32}, Layers: models.UNet(
 **Few layers, far apart.** Many scans have hundreds of pixels per layer but only 20 layers. With the option `Flat`, filters and windows are one layer deep, so the depth stays as it is:
 
 ```go
-nn.Conv(16, 3, nn.Flat()), nn.ReLU(), nn.MaxPool(2, nn.Flat()), // within the layers
-nn.Conv(32, 3), nn.ReLU(), nn.MaxPool(2), // then also across them
+Layers: []nn.Layer{
+	nn.Conv(16, 3, nn.Flat()), nn.ReLU(), nn.MaxPool(2, nn.Flat()), // within the layers
+	nn.Conv(32, 3), nn.ReLU(), nn.MaxPool(2), // then also across them
+	nn.GlobalAvgPool(), nn.Dense(4),
+}
 ```
 
 **Memory.** A volume of 128³ values is as large as 32 images of 256×256, and every channel needs that much again. Start with a small size or cut volumes into blocks, use batches of 2 to 8 with `GroupNorm` instead of `BatchNorm`, and see [little memory](training.md#little-memory).
@@ -33,8 +36,10 @@ net, err := nn.New(nn.Config{Input: []int{16, 3, 64, 64}, Layers: models.Video(l
 You can put together your own version. `nn.Twins` applies layers to every frame; behind it stands an ordinary [sequence](sequences.md):
 
 ```go
-nn.Twins(append(pretrained, nn.Flatten())...), // any network for images
-nn.Conv1D(64, 3), nn.ReLU(), nn.MaxSteps(), nn.Dense(4),
+Layers: []nn.Layer{
+	nn.Twins(append(pretrained, nn.Flatten())...), // any network for images
+	nn.Conv1D(64, 3), nn.ReLU(), nn.MaxSteps(), nn.Dense(4),
+}
 ```
 
 ## Load

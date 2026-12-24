@@ -3,6 +3,19 @@ All notable changes to this project will be documented in this file.
 
 Nothing is published yet. The versions below are steps of the development; the first release contains them all.
 
+## [1.10.0]
+
+Graphs, learning by reward, volumes and videos. See [docs/graphs.md](docs/graphs.md), [docs/agents.md](docs/agents.md) and [docs/volumes.md](docs/volumes.md).
+
+### Added
+- package `graphs`: `Classifier`, `Nodes`, `EveryNode` and `Pairs`, samples from many small graphs or from the neighborhoods of one large graph
+- `nn.Linked`, `nn.Message` and `nn.LinkAttention`: layers for graphs, with values for the links
+- package `agents`: `TrainPPO` and `TrainDQN` learn by reward, with several worlds at the same time, choices or values, and choices that are not always allowed
+- all layers for images, `models.CNN` and `models.UNet` accept volumes `[channels, depth, height, width]`; the option `nn.Flat` for filters within the layers of a scan
+- `models.Video` and `data.FrameFolder`
+- `Tape.Conv3D`, `ConvTranspose3D`, `MaxPool3D`, `AvgPool3D`, `Upsample3D`, `SetLinks`, `Gather` and `LinkAttention`
+- examples `graphs`, `agents` and `volumes`
+
 ## [1.9.0]
 
 Creating new images, measurements and rows. See [docs/generate.md](docs/generate.md).

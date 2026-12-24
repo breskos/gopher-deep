@@ -113,6 +113,9 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 | Mark regions | `models.UNet` | [Images](docs/images.md#a-class-for-every-pixel) | |
 | Search with images or sentences | `nn.Contrastive`, `nn.Towers` | [Similarity](docs/similarity.md) | [similar](examples/similar), [photosearch](examples/photosearch) |
 | Suggest products | `models.Recommender` | [Similarity](docs/similarity.md#recommendations) | [recommend](examples/recommend) |
+| Molecules, networks of people, missing links | `graphs.Classifier` | [Graphs](docs/graphs.md) | [graphs](examples/graphs) |
+| Games and control, by trying | `agents.TrainPPO` | [Learning by reward](docs/agents.md) | [agents](examples/agents) |
+| Scans and videos | `models.UNet`, `models.Video` | [Volumes and videos](docs/volumes.md) | [volumes](examples/volumes) |
 | Draw new images, fill gaps | `generate.TrainDiffusion` | [Create](docs/generate.md) | [generate](examples/generate) |
 | Find unusual images | `models.Autoencoder` | [Images](docs/images.md#without-labels) | |
 

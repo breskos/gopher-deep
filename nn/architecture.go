@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/breskos/gopher-deep/grad"
 	"github.com/breskos/gopher-deep/tensor"
 )
 
@@ -45,6 +46,7 @@ type spec struct {
 
 	Dilation int  `json:"dilation,omitempty"`
 	Flat     bool `json:"flat,omitempty"`
+	Gather   int  `json:"gather,omitempty"`
 }
 
 // specifier is implemented by all built-in layers.
@@ -196,6 +198,12 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 			out[i] = Parallel(inner...)
 		case "skip":
 			out[i] = Skip(inner...)
+		case "linked":
+			out[i] = Linked(s.Entries, s.Size, inner...)
+		case "message":
+			out[i] = &message{size: s.Size, how: grad.Gathering(s.Gather)}
+		case "linkattention":
+			out[i] = LinkAttention(s.Heads)
 		case "modulate":
 			out[i] = Modulate()
 		case "inputs", "towers", "conditional":

@@ -17,9 +17,10 @@ nn: layer 2 (dense): input [128]: outputs must be positive, got 0
 | `Sequential(layers...)` | Several layers as one |
 | `Parallel(layers...)` | Several layers with the same input; their results stand side by side |
 | `Skip(layers...)` | Input and result side by side |
-| `Conv`, `ConvTranspose`, `Upsample`, `MaxPool`, `AvgPool`, `GlobalAvgPool`, `ChannelsLast`, `PixelSteps` | For images, see [images](images.md) |
+| `Conv`, `ConvTranspose`, `Upsample`, `MaxPool`, `AvgPool`, `GlobalAvgPool`, `ChannelsLast`, `PixelSteps` | For images, see [images](images.md), and for [volumes](volumes.md) |
 | `Embedding`, `GRU`, `LSTM`, `Conv1D`, `LastStep`, `MeanSteps`, `MaxSteps` | For time series and text, see [sequences](sequences.md) |
 | `Towers`, `Twins`, `UnitLength`, `Dot` | For [similarity](similarity.md) |
+| `Linked`, `Message`, `LinkAttention` | For [graphs](graphs.md) |
 | `Conditional`, `Modulate`, `Variational` | For networks that [create](generate.md) something, and for [extra values](#extra-values) that change what a network does |
 | `Recompute(layers...)` | Saves memory in training, see [training](training.md#little-memory) |
 | `Attention`, `Positions`, `LayerNorm`, `GELU` | For [transformers](transformers.md) |

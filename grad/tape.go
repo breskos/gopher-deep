@@ -126,7 +126,9 @@ type Tape struct {
 	padding []bool
 	// condition is the value of SetCondition.
 	condition *Var
-	work      int64
+	// links is the value of SetLinks.
+	links *Links
+	work  int64
 
 	// Vars and buffers are reused after Reset.
 	pass int
@@ -222,7 +224,7 @@ func (t *Tape) Reset() {
 	}
 	clear(t.back)
 	t.back = t.back[:0]
-	t.used, t.err, t.padding, t.condition, t.work = 0, nil, nil, nil, 0
+	t.used, t.err, t.padding, t.condition, t.links, t.work = 0, nil, nil, nil, nil, 0
 	t.splitsUsed, t.owned = 0, t.owned[:0]
 	t.pass++
 }

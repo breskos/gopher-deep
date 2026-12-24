@@ -39,9 +39,8 @@ func lossSlope(t *testing.T, name string, loss Loss, x *tensor.Tensor, b data.Ba
 }
 
 func TestLossGradients(t *testing.T) {
-	rng := seeded(5)
 	classes := []int{0, 1, 0, 2, 1, -1}
-	y := random(t, rng, 6, 1)
+	y := random(t, seeded(5), 6, 1)
 	for name, c := range map[string]struct {
 		loss  Loss
 		shape []int
@@ -58,7 +57,9 @@ func TestLossGradients(t *testing.T) {
 		"dice":        {Dice, []int{6, 3}, data.Batch{Classes: classes}},
 		"combined":    {Combine(CrossEntropy, Dice), []int{2, 3, 3}, data.Batch{Classes: classes}},
 	} {
-		lossSlope(t, name, c.loss, random(t, rng, c.shape...), c.b)
+		// Always the same values: Triplet jumps where another sample becomes the nearest one,
+		// and there is no slope at such a place.
+		lossSlope(t, name, c.loss, random(t, seeded(6), c.shape...), c.b)
 	}
 }
 

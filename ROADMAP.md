@@ -23,17 +23,19 @@ gopher-deep covers all disciplines of deep learning with networks that an ordina
 | Objects | What is where in an image, vision transformers, images and sentences together | 1.7 |
 | Speech | Whole sentences, live or afterwards | 1.8 |
 | Create | Diffusion, variational autoencoders, two networks against each other | 1.9 |
+| Graphs | Molecules, networks of people, missing links | 1.10 |
+| Rewards | Learning by trying, for games and control | 1.10 |
+| Volumes and videos | A third dimension for all image layers | 1.10 |
 | Many cores | Batches divided into parts, for training and predictions | 1.5 |
 
 The [changelog](CHANGELOG.md) has the details of every step. Nothing is published yet.
 
 ## Next
 
-New disciplines first, because they help most, then more speed and size:
+The important disciplines are there. Now come more speed and size:
 
 | Version | Contents |
 | --- | --- |
-| 1.10 Graphs and rewards | Networks for graphs, learning by reward, volumes and videos |
 | 1.11 Faster predictions | Computing with int8, AVX-512 |
 | 1.12 Ready-made models | Loading by name with a checksum, more ONNX operators |
 | 1.13 Graphics cards | As a separate module, so this one stays without dependencies. A prototype decides |

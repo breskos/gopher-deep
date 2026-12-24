@@ -22,6 +22,9 @@ New here? Read [getting started](getting-started.md) first, then the guide for y
 | [Similarity and recommendations](similarity.md) | Find similar things, learn without labels, suggest products |
 | [Write down speech](speech.md) | Whole sentences from recordings, live or afterwards |
 | [Create something new](generate.md) | Images, measurements and rows like those of your data, filling gaps |
+| [Volumes and videos](volumes.md) | Scans and films |
+| [Graphs](graphs.md) | Things and the links between them: molecules, networks of people |
+| [Learning by reward](agents.md) | Games, control, decisions with late consequences |
 | [Transformers](transformers.md) | Classify and write texts, turn one sequence into another |
 
 ## Train

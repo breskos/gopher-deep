@@ -143,3 +143,28 @@ Shows how to write a layer of your own: a gated block that combines two dense la
 ```
 go run ./examples/custom-layer
 ```
+
+## Volumes
+
+Marks things in noisy scans, or tells in which direction something moves in a video. See [docs/volumes.md](../docs/volumes.md).
+
+```
+go run ./examples/volumes -what scans
+go run ./examples/volumes -what videos
+```
+
+## Graphs
+
+Tells which molecules react, to which group people in a network belong, and who probably knows whom. See [docs/graphs.md](../docs/graphs.md).
+
+```
+go run ./examples/graphs -what molecules
+```
+
+## Agents
+
+Learns by reward to balance a pole, to swing up a pendulum, or to find the way out of a maze. See [docs/agents.md](../docs/agents.md).
+
+```
+go run ./examples/agents -world pendulum
+```

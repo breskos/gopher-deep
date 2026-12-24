@@ -99,6 +99,7 @@ func (s *split) prepare(t *Tape, x *Var, parts int) {
 		if x.grad != nil {
 			v.grad = x.grad[lo*size : hi*size]
 		}
+		c.links = t.links.part(lo, hi, n)
 		if on := t.condition; on != nil && on.shape[0] == n {
 			k := len(on.data) / n
 			c.condition = c.newVar(on.shape)

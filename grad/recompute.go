@@ -37,6 +37,7 @@ func (t *Tape) Recompute(x *Var, f func(t *Tape, x *Var) *Var) *Var {
 				c.rng = c.drop
 			}
 		}
+		c.links = t.links
 		if on := t.condition; on != nil {
 			c.condition = c.newVar(on.shape)
 			c.condition.data = on.data

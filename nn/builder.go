@@ -22,6 +22,8 @@ type Builder struct {
 	err    error
 	// condition is the number of values that Conditional gives to Modulate.
 	condition int
+	// links and linkValues are the settings of Linked for the layers inside.
+	links, linkValues int
 }
 
 // namedDense is a dense layer somewhere inside a network.
