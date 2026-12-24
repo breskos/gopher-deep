@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/breskos/gopher-deep/grad"
+	"github.com/breskos/gopher-deep/tensor"
 )
 
 // ConvOption changes the defaults of Conv, Conv1D, MaxPool and AvgPool.
@@ -29,8 +30,10 @@ func NoBias() ConvOption { return func(c *conv) { c.noBias = true } }
 // many groups as channels, it is called a depthwise convolution.
 func Groups(n int) ConvOption { return func(c *conv) { c.groups = n } }
 
-// Dilation leaves gaps in the filters of Conv1D: they look at every n-th step.
-// With the same number of weights, they cover n times as much time.
+// Dilation leaves gaps in the filters of Conv1D and Conv on images: they look
+// at every n-th step or pixel. With the same number of weights, they cover n
+// times as much time or space, which segmentation and sound networks use. Conv
+// then pads by default so that the size stays as it is.
 func Dilation(n int) ConvOption { return func(c *conv) { c.dilation = n } }
 
 // Flat makes the filters or windows for volumes only one layer deep, so the depth
@@ -88,10 +91,16 @@ func (c *conv) Build(b *Builder, in []int) ([]int, error) {
 	if err := c.check(); err != nil {
 		return nil, err
 	}
-	if c.dilation != 0 || c.past {
-		return nil, errors.New("Dilation and PastOnly are options for Conv1D")
+	if c.past {
+		return nil, errors.New("PastOnly is an option for Conv1D")
 	}
-	if c.pad >= c.size {
+	if c.dilation < 0 || c.dilation > 1<<20 || c.dilation > 1 && len(in) != 3 {
+		return nil, fmt.Errorf("Dilation %d works with images, not with %v", c.dilation, in)
+	}
+	if c.dilation > 1 && !c.padSet {
+		c.pad = c.reach() / 2
+	}
+	if c.pad >= c.reach() {
 		return nil, fmt.Errorf("padding %d must be smaller than the filter size %d", c.pad, c.size)
 	}
 	out := []int{c.filters}
@@ -130,22 +139,48 @@ func (c *conv) shape(in []int) error {
 	return nil
 }
 
-// along returns the settings for dimension i after the channels.
+// reach returns the width of the filters with their gaps.
+func (c *conv) reach() int { return (c.size-1)*max(c.dilation, 1) + 1 }
+
+// along returns the settings for dimension i after the channels, with the
+// width of the filters with their gaps.
 func (c *conv) along(in []int, i int) (size, stride, pad int) {
 	if c.flat && len(in) == 4 && i == 0 {
 		return 1, 1, 0
 	}
-	return c.size, c.stride, c.pad
+	return c.reach(), c.stride, c.pad
 }
 
 // window returns the shape of a filter and its number of values.
 func (c *conv) window(in []int) (shape []int, area int) {
 	area = 1
 	for i := range in[1:] {
-		size, _, _ := c.along(in, i)
+		size := c.size
+		if c.flat && i == 0 {
+			size = 1
+		}
 		shape, area = append(shape, size), area*size
 	}
 	return shape, area
+}
+
+// spread puts gaps of zeros into filters [filters, channels, size, size].
+func spread(t *grad.Tape, w *grad.Var, d int) *grad.Var {
+	s := w.Shape()
+	f, c, k := s[0], s[1], s[2]
+	zeros := func(shape ...int) *grad.Var {
+		z, err := tensor.New(shape...)
+		if err != nil {
+			return t.Fail(err)
+		}
+		return t.Const(z)
+	}
+	w = t.Reshape(w, f, c, k, 1, k, 1)
+	w = t.Concat(3, w, zeros(f, c, k, d-1, k, 1))
+	w = t.Concat(5, w, zeros(f, c, k, d, k, d-1))
+	w = t.Reshape(w, f, c, k*d, k*d)
+	r := (k-1)*d + 1
+	return t.Slice(t.Slice(w, 2, 0, r), 3, 0, r)
 }
 
 // deep returns stride and padding for the depth of volumes and for the rest.
@@ -168,13 +203,20 @@ func (c *conv) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 		stride, pad := c.deep()
 		return t.Conv3D(x, t.Param(c.weight), bias, stride, pad)
 	}
-	return t.GroupedConv2D(x, t.Param(c.weight), bias, c.stride, c.pad, max(c.groups, 1))
+	w := t.Param(c.weight)
+	if c.dilation > 1 {
+		w = spread(t, w, c.dilation)
+	}
+	return t.GroupedConv2D(x, w, bias, c.stride, c.pad, max(c.groups, 1))
 }
 
 func (c *conv) spec() spec {
 	s := spec{Type: "conv", Size: c.filters, Kernel: c.size, Stride: c.stride, Pad: c.pad, NoBias: c.noBias, Flat: c.flat}
 	if c.groups > 1 {
 		s.Groups = c.groups
+	}
+	if c.dilation > 1 {
+		s.Dilation = c.dilation
 	}
 	return s
 }

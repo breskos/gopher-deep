@@ -54,7 +54,8 @@ func (r *importer) operator(o operator) ([]value, error) {
 	least := map[string]int{"Constant": 0, "Range": 3, "Where": 3, "Conv": 2, "ConvTranspose": 2, "Gemm": 2, "MatMul": 2, "Gather": 2, "Expand": 2,
 		"BatchNormalization": 5, "InstanceNormalization": 3, "GroupNormalization": 3, "LayerNormalization": 2, "GRU": 3, "LSTM": 3,
 		"Sub": 2, "Div": 2, "Pow": 2, "Equal": 2, "Less": 2, "Greater": 2, "LessOrEqual": 2, "GreaterOrEqual": 2, "And": 2, "Or": 2,
-		"Xor": 2, "PRelu": 2, "CumSum": 2, "Tile": 2, "OneHot": 3, "DequantizeLinear": 2, "RMSNormalization": 2}
+		"Xor": 2, "PRelu": 2, "CumSum": 2, "Tile": 2, "OneHot": 3, "DequantizeLinear": 2, "RMSNormalization": 2,
+		"QuantizeLinear": 2, "QLinearMatMul": 8, "QLinearConv": 8, "MatMulInteger": 2, "ConvInteger": 2, "TopK": 2}
 	count, ok := least[o.op]
 	if !ok {
 		count = 1
@@ -62,8 +63,16 @@ func (r *importer) operator(o operator) ([]value, error) {
 	if len(in) < count || slices.ContainsFunc(in[:count], func(v value) bool { return v.absent }) {
 		return nil, fmt.Errorf("%w: got %d inputs", ErrFormat, len(in))
 	}
-	if o.op == "Split" {
+	if carried, ok, err := r.carry(o, in); ok {
+		return carried, err
+	}
+	switch o.op {
+	case "Split":
 		return r.split(o, in)
+	case "TopK":
+		return r.topK(o, in)
+	case "DynamicQuantizeLinear":
+		return r.dynamic(in[0])
 	}
 	if o.op == "GRU" || o.op == "LSTM" {
 		return r.recurrent(o, in)
@@ -162,6 +171,12 @@ func (r *importer) single(o operator, in []value) (value, error) {
 		return r.gemm(o, in)
 	case "Conv", "ConvTranspose":
 		return r.conv(o, in)
+	case "QuantizeLinear":
+		return r.quantize(o, in)
+	case "QLinearMatMul", "QLinearConv":
+		return r.qlinear(o, in)
+	case "MatMulInteger", "ConvInteger":
+		return r.integer(o, in)
 	case "MaxPool", "AveragePool":
 		return r.pool(o, x)
 	case "Resize", "Upsample":
@@ -386,7 +401,9 @@ func (r *importer) unary(op string, x value) (value, error) {
 		return x, nil
 	}
 	switch op {
-	case "floor", "ceil", "round", "sin", "cos", "sign":
+	case "round": // to the even number, as the rounding to 8 bits with a scale of 1
+		return r.emit("quantize", x.inner, nil, []float64{1, 0, -1 << 30, 1 << 30}, x), nil
+	case "floor", "ceil", "sin", "cos", "sign":
 		return x, unsupported("this operator")
 	}
 	return r.emit(op, x.inner, nil, nil, x), nil

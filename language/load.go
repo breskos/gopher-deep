@@ -3,6 +3,7 @@ package language
 import (
 	"fmt"
 	"math"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -38,14 +39,38 @@ type settings struct {
 	words    *data.Vocabulary
 	template string
 	ends     []int
+	// count is the number of experts, zero without; used of them compute every token.
+	// normTop makes the weights of those add up to 1.
+	count, used int
+	normTop     bool
+	// gemma marks Gemma 3: norms after attention and the dense part, GELU with tanh and a
+	// grown embedding. Blocks for which windowed is true see only the last slide tokens and
+	// turn their positions with the base localBase. scale replaces 1/sqrt(size) if not zero.
+	gemma            bool
+	slide            int
+	windowed         []bool
+	localBase, scale float64
+	// shift is added to the gains of the norms, which Gemma stores without the 1.
+	shift float32
 }
 
 // architectures tells which networks forward can compute.
-var architectures = map[string]bool{"llama": true, "mistral": true, "qwen2": true, "qwen3": true}
+var architectures = map[string]bool{"llama": true, "mistral": true, "mixtral": true, "qwen2": true, "qwen3": true, "qwen2moe": true, "qwen3moe": true, "phi3": true, "gemma3": true}
+
+// limit limits the context to the window that Mistral and Phi 3 let every token see: they
+// learned with it, and this package computes without.
+func (s *settings) limit(n int) {
+	if (s.architecture == "phi3" || s.architecture == "mistral") && n > 0 && n < s.context {
+		s.context = n
+	}
+}
 
 func (s *settings) check() error {
 	if !architectures[s.architecture] {
-		return fmt.Errorf("%w: architecture %q; known are llama, mistral, qwen2 and qwen3", ErrModel, s.architecture)
+		return fmt.Errorf("%w: architecture %q; known are gemma3, llama, mistral, mixtral, phi3, qwen2, qwen3, qwen2moe and qwen3moe", ErrModel, s.architecture)
+	}
+	if s.count < 0 || s.count > 1024 || s.count > 0 && (s.used < 1 || s.used > s.count) {
+		return fmt.Errorf("%w: %d of %d experts for every token", ErrModel, s.used, s.count)
 	}
 	if s.heads < 1 || s.keyHeads < 1 || s.heads%s.keyHeads != 0 || s.blocks < 1 || s.blocks > 10000 || s.width < 1 || s.context < 1 ||
 		s.size < 2 || s.size%2 != 0 || s.size > 1<<16 || !(s.epsilon > 0) {
@@ -77,7 +102,13 @@ func load(s source, cfg Config) (*Model, error) {
 	}
 	m := &Model{
 		cfg: cfg, words: l.words, heads: l.heads, keyHeads: l.keyHeads, size: l.size, epsilon: l.epsilon, speeds: l.speeds,
-		blocks: make([]block, l.blocks),
+		blocks: make([]block, l.blocks), scale: l.scale, tanh: l.gemma,
+	}
+	if l.gemma {
+		m.grow = math.Sqrt(float64(l.width))
+	}
+	if l.localBase > 0 {
+		m.local = grad.RotarySpeeds(l.size, l.localBase)
 	}
 	shape, _, ok := s.shape("token_embd.weight")
 	if !ok || len(shape) != 2 || shape[0] < l.words.Len() {
@@ -94,8 +125,18 @@ func load(s source, cfg Config) (*Model, error) {
 		name := func(s string) string { return fmt.Sprintf("blk.%d.%s.weight", i, s) }
 		b := &m.blocks[i]
 		b.attentionNorm, b.denseNorm = l.vector(name("attn_norm"), l.width, 0, true), l.vector(name("ffn_norm"), l.width, 0, true)
-		hidden, _, ok := s.shape(name("ffn_up"))
-		if !ok || len(hidden) != 2 {
+		if l.gemma {
+			b.postAttention, b.postDense = l.vector(name("post_attention_norm"), l.width, 0, true), l.vector(name("post_ffw_norm"), l.width, 0, true)
+		}
+		if i < len(l.windowed) && l.windowed[i] {
+			b.window = l.slide
+		}
+		hidden := []int{0}
+		if l.count > 0 {
+			b.moe = l.experts(i)
+		} else if shape, _, ok := s.shape(name("ffn_up")); ok && len(shape) == 2 {
+			hidden = shape
+		} else {
 			return nil, fmt.Errorf("%w: no %s", ErrModel, name("ffn_up"))
 		}
 		turned := 0
@@ -111,6 +152,9 @@ func load(s source, cfg Config) (*Model, error) {
 			output: {"attn_output", l.width, queries, 0}, gate: {"ffn_gate", hidden[0], l.width, 0},
 			up: {"ffn_up", hidden[0], l.width, 0}, down: {"ffn_down", l.width, hidden[0], 0},
 		} {
+			if c.out == 0 || c.in == 0 { // the experts replace them
+				continue
+			}
 			b.linears[kind] = linear{l.packed(name(c.name), c.out, c.in, c.turned), l.vector(fmt.Sprintf("blk.%d.%s.bias", i, c.name), c.out, c.turned, false)}
 		}
 		if l.err == nil && (b.queryNorm == nil) != (b.keyNorm == nil) {
@@ -156,6 +200,9 @@ func (l *loader) vector(name string, n, head int, needed bool) *tensor.Tensor {
 	if !ok && !needed {
 		return nil
 	}
+	if len(shape) == 2 && shape[0] == 1 {
+		shape = shape[1:]
+	}
 	if !ok || len(shape) != 1 || shape[0] != n {
 		l.err = fmt.Errorf("%w: %s has shape %v, not [%d]", ErrModel, name, shape, n)
 		return nil
@@ -171,6 +218,9 @@ func (l *loader) vector(name string, n, head int, needed bool) *tensor.Tensor {
 	}
 	for i := range x {
 		y.Data()[i] = x[from(i, head)]
+		if l.shift != 0 && strings.HasSuffix(name, "norm.weight") {
+			y.Data()[i] += l.shift
+		}
 	}
 	l.weights, l.bytes = l.weights+n, l.bytes+4*n
 	return y

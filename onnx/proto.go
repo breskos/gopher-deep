@@ -149,3 +149,26 @@ func (g *graph) encode(in result, kind int, out []int) message {
 	m.bytes(12, describe("output", typeFloat, out))
 	return m
 }
+
+// small stores a whole number with 8 or 16 bits and returns its name.
+func (g *graph) small(kind, v int) string {
+	var m message
+	m.int(2, int64(kind))
+	name := g.name("zero")
+	m.string(8, name)
+	raw := []byte{byte(v)}
+	if kind == kindUint16 || kind == kindInt16 {
+		raw = binary.LittleEndian.AppendUint16(nil, uint16(v))
+	}
+	m.bytes(9, raw)
+	g.constants = append(g.constants, m)
+	return name
+}
+
+// twice adds an operator with two results and returns their names.
+func (g *graph) twice(op string, in []string, attributes ...attribute) (a, b string) {
+	a, b = g.name(op), g.name(op)
+	g.node(op, in, a, attributes...)
+	g.nodes[len(g.nodes)-1].string(2, b)
+	return a, b
+}

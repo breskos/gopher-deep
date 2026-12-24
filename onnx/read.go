@@ -161,7 +161,12 @@ type value struct {
 	// whole is true for values that must turn out to be whole numbers, because
 	// the file removes the fractions.
 	whole  bool
-	absent bool // an optional input that is not used
+	absent bool  // an optional input that is not used
+	grid   *grid // the values stand for whole numbers with 8 bits
+	// dyn is not zero for values that are multiplied by the scale of a
+	// DynamicQuantizeLinear to the power power. zero marks its zero.
+	dyn, power int
+	zero       bool
 }
 
 // shape returns the shape in the file.

@@ -2,6 +2,7 @@ package language
 
 import (
 	"fmt"
+	"math"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -45,11 +46,25 @@ func (s *ggufSource) read(cfg Config) error {
 		epsilon: s.Float(key("attention.layer_norm_rms_epsilon"), 0), apart: arch != "llama", template: s.Text("tokenizer.chat_template"),
 	}
 	set := &s.set
-	if s.Int(key("expert_count"), 0) > 0 {
-		return fmt.Errorf("%w: a model with experts", ErrModel)
-	}
+	set.count, set.used = s.Int(key("expert_count"), 0), s.Int(key("expert_used_count"), 0)
+	set.normTop = s.Bool(key("expert_weights_norm"), arch != "qwen2moe")
 	if heads > 0 {
 		set.size = s.Int(key("attention.key_length"), set.width/heads)
+	}
+	if _, ok := s.Tensor("rope_factors_long.weight"); ok {
+		return fmt.Errorf("%w: the positions of long texts (longrope)", ErrModel)
+	}
+	set.limit(s.Int(key("attention.sliding_window"), 0))
+	if arch == "gemma3" {
+		// Every sixth block sees everything, the others a window, as llama.cpp computes it.
+		set.gemma, set.slide, set.localBase = true, s.Int(key("attention.sliding_window"), 0), 10000
+		pattern := s.Int(key("attention.sliding_window_pattern"), 6)
+		for i := range set.blocks {
+			set.windowed = append(set.windowed, pattern > 0 && (i+1)%pattern != 0)
+		}
+		if set.width == 5376 && heads > 0 { // the scale of Gemma 3 27B
+			set.scale = 1 / math.Sqrt(float64(set.width/heads))
+		}
 	}
 	if err := set.check(); err != nil {
 		return err
@@ -142,33 +157,48 @@ func (s *ggufSource) tokenizer() (*data.Vocabulary, error) {
 	return data.NewTokenizer(cfg)
 }
 
+// tensor finds a tensor. The weights of an expert are part of the tensor of all experts
+// [experts, out, in]; first is the row where they begin.
+func (s *ggufSource) tensor(name string) (t gguf.Tensor, first int, shape []int, ok bool) {
+	block, kind, e, expert := part(name)
+	if !expert {
+		t, ok = s.Tensor(name)
+		return t, 0, t.Shape, ok
+	}
+	t, ok = s.Tensor("blk." + block + "." + kind + "_exps.weight")
+	if !ok || len(t.Shape) != 3 || e >= t.Shape[0] {
+		return t, 0, nil, false
+	}
+	return t, e * t.Shape[1], t.Shape[1:], true
+}
+
 func (s *ggufSource) shape(name string) ([]int, int, bool) {
-	t, ok := s.Tensor(name)
+	t, _, shape, ok := s.tensor(name)
 	if !ok {
 		return nil, 0, false
 	}
-	return t.Shape, t.Type.Bits(), true
+	return shape, t.Type.Bits(), true
 }
 
 func (s *ggufSource) suggest(name string) int {
-	if t, _ := s.Tensor(name); t.Type == gguf.Q2_K || t.Type == gguf.Q3_K {
+	if t, _, _, _ := s.tensor(name); t.Type == gguf.Q2_K || t.Type == gguf.Q3_K {
 		return 4
 	}
 	return 8
 }
 
 func (s *ggufSource) rows(name string, first, n int, buffer []byte) ([]byte, error) {
-	t, _ := s.Tensor(name)
-	return s.Bytes(t, first, n, buffer)
+	t, start, _, _ := s.tensor(name)
+	return s.Bytes(t, start+first, n, buffer)
 }
 
 func (s *ggufSource) decode(name string, b []byte, x []float32) error {
-	t, _ := s.Tensor(name)
+	t, _, _, _ := s.tensor(name)
 	t.Type.Decode(x, b)
 	return nil
 }
 
 func (s *ggufSource) groups(name string, b []byte, f func(int, *gguf.Group)) {
-	t, _ := s.Tensor(name)
+	t, _, _, _ := s.tensor(name)
 	t.Type.Groups(b, f)
 }

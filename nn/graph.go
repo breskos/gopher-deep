@@ -3,6 +3,7 @@ package nn
 import (
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 
@@ -64,6 +65,9 @@ type graphValue struct {
 //	softplus, mish, hardswish,
 //	exp, log, sqrt, abs, erf                   one input, applied to every value
 //	softmax, logsoftmax                        one input, over the last dimension
+//	topk                                       one input, the Dims[0] largest values of the last dimension;
+//	                                           with Args 1 their positions instead, as numbers
+//	quantize                                   one input, rounded as 8 bits do; Args are scale, zero, low, high, see grad.Tape.Quantize
 //	scale, power                               one input, Args is the factor or exponent
 //	clamp                                      one input, Args is the smallest and largest value
 //	reshape, expand                            one input, Dims is the new shape
@@ -80,7 +84,7 @@ var graphOps = map[string]int{
 	"layer": 1, "parameter": 0, "constant": 0, "concat": -1, "lookup": 2, "matmul": 2,
 	"add": 2, "subtract": 2, "multiply": 2, "divide": 2, "maximum": 2, "minimum": 2, "equal": 2, "less": 2,
 	"relu": 1, "sigmoid": 1, "tanh": 1, "gelu": 1, "silu": 1, "exp": 1, "log": 1, "sqrt": 1, "abs": 1, "erf": 1,
-	"softplus": 1, "mish": 1, "hardswish": 1, "softmax": 1, "logsoftmax": 1,
+	"softplus": 1, "mish": 1, "hardswish": 1, "quantize": 1, "topk": 1, "softmax": 1, "logsoftmax": 1,
 	"scale": 1, "power": 1, "clamp": 1, "reshape": 1, "expand": 1, "permute": 1, "slice": 1, "select": 1, "mean": 1, "sum": 1, "max": 1,
 }
 
@@ -134,9 +138,12 @@ func (g *graph) build(b *Builder, i int) (graphValue, error) {
 			return none, fmt.Errorf("invalid number %v", a)
 		}
 	}
-	args := map[string]int{"scale": 1, "power": 1, "clamp": 2}[n.Op] // zero for all others
+	args := map[string]int{"scale": 1, "power": 1, "clamp": 2, "quantize": 4}[n.Op] // zero for all others
 	if reduces(n.Op) && len(n.Args) == 1 {
 		args = 1
+	}
+	if n.Op == "topk" && len(n.Args) <= 1 {
+		args = len(n.Args)
 	}
 	if len(n.Args) != args || (n.Layer != nil) != (n.Op == "layer") {
 		return none, errors.New("wrong settings")
@@ -169,6 +176,17 @@ func (g *graph) build(b *Builder, i int) (graphValue, error) {
 		if n.Args[0] > n.Args[1] {
 			return none, fmt.Errorf("invalid limits %v", n.Args)
 		}
+	case "quantize":
+		a := n.Args
+		if !(a[0] > 0) || a[2] >= a[3] || a[1] != math.Trunc(a[1]) || a[2] != math.Trunc(a[2]) || a[3] != math.Trunc(a[3]) || max(math.Abs(a[2]), math.Abs(a[3])) > 1<<30 {
+			return none, fmt.Errorf("invalid settings %v", a)
+		}
+	case "topk":
+		last := len(shape) - 1
+		if len(n.Dims) != 1 || n.Dims[0] < 1 || n.Dims[0] > shape[last] || len(n.Args) == 1 && n.Args[0] != 0 && n.Args[0] != 1 {
+			return none, fmt.Errorf("%v values of %v", n.Dims, shape)
+		}
+		shape[last] = n.Dims[0]
 	case "reshape":
 		have, _ := tensor.Size(shape)
 		if want, err := tensor.Size(n.Dims); err != nil || want != have {
@@ -470,6 +488,23 @@ func (r *graphRun) node(i int) *grad.Var {
 		return t.Erf(x)
 	case "softmax":
 		return t.Softmax(x)
+	case "quantize":
+		a := n.Args
+		return t.Quantize(x, a[0], int(a[1]), int(a[2]), int(a[3]))
+	case "topk":
+		values, positions := t.TopK(x, n.Dims[0])
+		if len(n.Args) == 0 || n.Args[0] == 0 || t.Err() != nil {
+			return values
+		}
+		p := make([]float32, len(positions))
+		for i, v := range positions {
+			p[i] = float32(v)
+		}
+		pt, err := tensor.FromSlice(p, values.Shape()...)
+		if err != nil {
+			return t.Fail(err)
+		}
+		return t.Const(pt)
 	case "logsoftmax":
 		return t.LogSoftmax(x)
 	case "scale":

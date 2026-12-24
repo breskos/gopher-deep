@@ -59,7 +59,7 @@ nn.Graph(
 )
 ```
 
-It is saved and exported like the other layers, and [`onnx.Load`](onnx.md) uses it for networks of other programs. The documentation of the function lists all operations.
+It is saved and exported like the other layers, and [`onnx.Load`](onnx.md) uses it for networks of other programs. The documentation of the function lists all operations. Among them are `topk`, the largest values of the last dimension or their positions, and `quantize`, which rounds values as 8 bits do: a network learns with it how it will compute later with 8 bits.
 
 ## Extra values
 

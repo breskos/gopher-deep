@@ -332,7 +332,7 @@ func decodeSetting(b []byte, load external) (name string, a setting, err error) 
 
 // types of values in tensors
 const (
-	kindFloat, kindUint8, kindInt8, kindInt32, kindInt64, kindBool, kindHalf, kindDouble, kindBrain = 1, 2, 3, 6, 7, 9, 10, 11, 16
+	kindFloat, kindUint8, kindInt8, kindUint16, kindInt16, kindInt32, kindInt64, kindBool, kindHalf, kindDouble, kindBrain = 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 16
 )
 
 func decodeArray(b []byte, load external) (string, *array, error) {
@@ -391,7 +391,7 @@ func decodeArray(b []byte, load external) (string, *array, error) {
 	if err != nil {
 		return "", nil, fmt.Errorf("%w: %s", err, name)
 	}
-	width := map[int]int{kindFloat: 4, kindUint8: 1, kindInt8: 1, kindInt32: 4, kindInt64: 8, kindBool: 1, kindHalf: 2, kindDouble: 8, kindBrain: 2}[kind]
+	width := map[int]int{kindFloat: 4, kindUint8: 1, kindInt8: 1, kindUint16: 2, kindInt16: 2, kindInt32: 4, kindInt64: 8, kindBool: 1, kindHalf: 2, kindDouble: 8, kindBrain: 2}[kind]
 	if width == 0 {
 		return "", nil, fmt.Errorf("%w: %s has values of type %d", ErrUnsupported, name, kind)
 	}
@@ -400,6 +400,7 @@ func decodeArray(b []byte, load external) (string, *array, error) {
 			return "", nil, fmt.Errorf("weights %s: %w", name, err)
 		}
 	}
+	a.kind = kind
 	a.whole = kind != kindFloat && kind != kindHalf && kind != kindDouble && kind != kindBrain
 	switch {
 	case raw != nil:
@@ -450,6 +451,10 @@ func (a *array) unpack(raw []byte, kind, size, width int) {
 			a.ints[i] = int64(int32(binary.LittleEndian.Uint32(b)))
 		case kindInt8:
 			a.ints[i] = int64(int8(b[0]))
+		case kindUint16:
+			a.ints[i] = int64(binary.LittleEndian.Uint16(b))
+		case kindInt16:
+			a.ints[i] = int64(int16(binary.LittleEndian.Uint16(b)))
 		default:
 			a.ints[i] = int64(b[0])
 		}

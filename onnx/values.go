@@ -21,6 +21,7 @@ type array struct {
 	floats []float32
 	ints   []int64 // instead of floats if whole
 	whole  bool    // whole numbers, or true and false
+	kind   int     // the type in the file, if it is known
 	// trained is true for weights, also after their order or shape has changed.
 	trained bool
 }

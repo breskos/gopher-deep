@@ -3,6 +3,25 @@ All notable changes to this project will be documented in this file.
 
 Nothing is published yet. The versions below are steps of the development; the first release contains them all.
 
+## [1.19.0]
+
+More models. See [docs/language.md](docs/language.md#choose-a-model) and [docs/onnx.md](docs/onnx.md#quantized-files).
+
+### Added
+- language models with experts: Mixtral, Qwen 2 and Qwen 3 with experts. Every expert computes the tokens that chose it at once
+- Gemma 3 (text) and Phi 3, from GGUF files and from folders of Hugging Face
+- ONNX files with 8 bits: `QuantizeLinear`, `DequantizeLinear` for values, `QLinearConv`, `QLinearMatMul`, `DynamicQuantizeLinear`, `MatMulInteger`, `ConvInteger`; also weights with 16 bits
+- ONNX: `TopK` and `Round`
+- `nn.Dilation` for `Conv` on images, also in saved files and in ONNX files, which read such filters as they are instead of making them larger
+- `Tape.Quantize` and the graph steps `quantize` and `topk`
+- `AttentionConfig.Window` and `AttentionConfig.Scale`, also for `AttentionCached`
+- the compatibility test reads a file with filters with gaps and rounding
+
+### Changed
+- `onnx.Load` reads `Round` of values that depend on the input
+- Mistral and Phi 3 read at most as many tokens as their sliding window
+- coverage is counted over the tests of all packages (`make cover`)
+
 ## [1.16.0]
 
 Building blocks. See [docs/layers.md](docs/layers.md), [docs/grad.md](docs/grad.md#products-with-einsum) and [docs/training.md](docs/training.md#adam-or-muon).

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/breskos/gopher-deep/data"
 	"github.com/breskos/gopher-deep/grad"
@@ -97,18 +98,31 @@ func openFolder(path string, cfg Config) (source, error) {
 
 func (f *folder) open(path string, cfg Config) error {
 	var c struct {
-		Type       string  `json:"model_type"`
-		Width      int     `json:"hidden_size"`
-		Blocks     int     `json:"num_hidden_layers"`
-		Heads      int     `json:"num_attention_heads"`
-		KeyHeads   int     `json:"num_key_value_heads"`
-		Size       int     `json:"head_dim"`
-		Context    int     `json:"max_position_embeddings"`
-		Epsilon    float64 `json:"rms_norm_eps"`
-		Theta      float64 `json:"rope_theta"`
-		Scaling    *rope   `json:"rope_scaling"`
-		Parameters *rope   `json:"rope_parameters"`
-		Ends       numbers `json:"eos_token_id"`
+		Type       string   `json:"model_type"`
+		Width      int      `json:"hidden_size"`
+		Blocks     int      `json:"num_hidden_layers"`
+		Heads      int      `json:"num_attention_heads"`
+		KeyHeads   int      `json:"num_key_value_heads"`
+		Size       int      `json:"head_dim"`
+		Context    int      `json:"max_position_embeddings"`
+		Epsilon    float64  `json:"rms_norm_eps"`
+		Theta      float64  `json:"rope_theta"`
+		Scaling    *rope    `json:"rope_scaling"`
+		Parameters *rope    `json:"rope_parameters"`
+		Ends       numbers  `json:"eos_token_id"`
+		Experts    int      `json:"num_experts"`
+		Local      int      `json:"num_local_experts"`
+		Used       int      `json:"num_experts_per_tok"`
+		NormTop    *bool    `json:"norm_topk_prob"`
+		Sparse     int      `json:"decoder_sparse_step"`
+		Dense      []int    `json:"mlp_only_layers"`
+		Window     int      `json:"sliding_window"`
+		Pattern    int      `json:"sliding_window_pattern"`
+		Layers     []string `json:"layer_types"`
+		LocalBase  float64  `json:"rope_local_base_freq"`
+		Scalar     float64  `json:"query_pre_attn_scalar"`
+		AttnCap    *float64 `json:"attn_logit_softcapping"`
+		FinalCap   *float64 `json:"final_logit_softcapping"`
 	}
 	if err := readJSON(filepath.Join(path, "config.json"), &c); err != nil {
 		return err
@@ -118,6 +132,21 @@ func (f *folder) open(path string, cfg Config) error {
 		context: c.Context, epsilon: c.Epsilon, apart: true, ends: c.Ends,
 	}
 	set := &f.set
+	set.architecture = strings.ReplaceAll(set.architecture, "_moe", "moe")
+	set.limit(c.Window)
+	if set.architecture == "gemma3_text" {
+		if err := gemma(set, c.Window, c.Pattern, c.Layers, c.LocalBase, c.Scalar, c.AttnCap, c.FinalCap); err != nil {
+			return err
+		}
+	}
+	set.count, set.used = max(c.Experts, c.Local), c.Used
+	set.normTop = set.architecture != "qwen2moe"
+	if c.NormTop != nil {
+		set.normTop = *c.NormTop
+	}
+	if set.count > 0 && (c.Sparse > 1 || len(c.Dense) > 0) {
+		return fmt.Errorf("%w: experts in only some blocks", ErrModel)
+	}
 	if set.keyHeads == 0 {
 		set.keyHeads = set.heads
 	}
@@ -159,6 +188,33 @@ func (f *folder) open(path string, cfg Config) error {
 		}
 	}
 	return f.weights(path)
+}
+
+// gemma sets what Gemma 3 needs.
+func gemma(set *settings, window, pattern int, layers []string, local, scalar float64, caps ...*float64) error {
+	for _, c := range caps {
+		if c != nil && *c != 0 {
+			return fmt.Errorf("%w: scores that are capped (Gemma 2)", ErrModel)
+		}
+	}
+	set.architecture, set.gemma, set.slide, set.localBase, set.shift = "gemma3", true, window, local, 1
+	if set.localBase == 0 {
+		set.localBase = 10000
+	}
+	if pattern == 0 {
+		pattern = 6
+	}
+	for i := range set.blocks {
+		if layers != nil {
+			set.windowed = append(set.windowed, i < len(layers) && layers[i] == "sliding_attention")
+		} else {
+			set.windowed = append(set.windowed, (i+1)%pattern != 0)
+		}
+	}
+	if scalar > 0 {
+		set.scale = 1 / math.Sqrt(scalar)
+	}
+	return nil
 }
 
 func (f *folder) weights(path string) error {
@@ -206,21 +262,47 @@ var folderNames = map[string]string{
 	"attn_norm": "input_layernorm", "ffn_norm": "post_attention_layernorm", "attn_q": "self_attn.q_proj", "attn_k": "self_attn.k_proj",
 	"attn_v": "self_attn.v_proj", "attn_output": "self_attn.o_proj", "attn_q_norm": "self_attn.q_norm", "attn_k_norm": "self_attn.k_norm",
 	"ffn_gate": "mlp.gate_proj", "ffn_up": "mlp.up_proj", "ffn_down": "mlp.down_proj",
+	"ffn_gate_inp": "mlp.gate", "ffn_gate_shexp": "mlp.shared_expert.gate_proj", "ffn_up_shexp": "mlp.shared_expert.up_proj",
+	"ffn_down_shexp": "mlp.shared_expert.down_proj", "ffn_gate_inp_shexp": "mlp.shared_expert_gate",
+	"attn_qkv": "self_attn.qkv_proj",
 }
+
+// gemmaNames are the names of the norms of Gemma, where post_attention_layernorm follows
+// attention instead of coming before the dense part.
+var gemmaNames = map[string]string{"ffn_norm": "pre_feedforward_layernorm", "post_attention_norm": "post_attention_layernorm", "post_ffw_norm": "post_feedforward_layernorm"}
+
+// expertNames are the names of the layers of experts in Qwen and in Mixtral.
+var expertNames = map[string][2]string{"ffn_gate": {"gate_proj", "w1"}, "ffn_up": {"up_proj", "w3"}, "ffn_down": {"down_proj", "w2"}}
 
 // find translates a name of GGUF.
 func (f *folder) find(name string) (*safetensors.File, safetensors.Tensor, bool) {
-	if m := blockName.FindStringSubmatch(name); m != nil {
-		name = "model.layers." + m[1] + "." + folderNames[m[2]] + "." + m[3]
+	var names []string
+	if block, kind, e, ok := part(name); ok {
+		at := "model.layers." + block
+		names = []string{fmt.Sprintf("%s.mlp.experts.%d.%s.weight", at, e, expertNames[kind][0]),
+			fmt.Sprintf("%s.block_sparse_moe.experts.%d.%s.weight", at, e, expertNames[kind][1])}
+	} else if m := blockName.FindStringSubmatch(name); m != nil {
+		kind := folderNames[m[2]]
+		if f.set.gemma && gemmaNames[m[2]] != "" {
+			kind = gemmaNames[m[2]]
+		}
+		names = []string{"model.layers." + m[1] + "." + kind + "." + m[3]}
+		switch m[2] {
+		case "ffn_gate_inp":
+			names = append(names, "model.layers."+m[1]+".block_sparse_moe.gate."+m[3])
+		case "ffn_up": // Phi 3
+			names = append(names, "model.layers."+m[1]+".mlp.gate_up_proj."+m[3])
+		}
 	} else {
-		name = folderNames[name]
+		names = []string{folderNames[name]}
 	}
-	s, ok := f.in[name]
-	if !ok {
-		return nil, safetensors.Tensor{}, false
+	for _, name := range names {
+		if s, ok := f.in[name]; ok {
+			t, _ := s.Tensor(name)
+			return s, t, true
+		}
 	}
-	t, _ := s.Tensor(name)
-	return s, t, true
+	return nil, safetensors.Tensor{}, false
 }
 
 func (f *folder) shape(name string) ([]int, int, bool) {

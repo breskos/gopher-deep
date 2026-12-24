@@ -43,8 +43,15 @@ func examples() map[string]example {
 			nn.Graph(nn.Node{Op: "softplus", In: []int{0}}, nn.Node{Op: "mish", In: []int{0}}, nn.Node{Op: "hardswish", In: []int{0}},
 				nn.Node{Op: "add", In: []int{1, 2}}, nn.Node{Op: "multiply", In: []int{3, 4}}), nn.Dense(3),
 		}},
+		"rounded": {input: []int{8}, layers: []nn.Layer{
+			nn.Dense(10), nn.Graph(nn.Node{Op: "quantize", In: []int{0}, Args: []float64{0.05, 128, 0, 255}},
+				nn.Node{Op: "quantize", In: []int{0}, Args: []float64{0.1, -3, -128, 127}},
+				nn.Node{Op: "quantize", In: []int{0}, Args: []float64{0.02, 5, -40, 40}},
+				nn.Node{Op: "topk", In: []int{2}, Dims: []int{4}}, nn.Node{Op: "topk", In: []int{3}, Dims: []int{4}, Args: []float64{1}},
+				nn.Node{Op: "concat", In: []int{4, 5}, Dims: []int{-1}}), nn.Dense(3),
+		}},
 		"image": {input: []int{2, 9, 8}, layers: []nn.Layer{
-			nn.Normalize([]float32{0.1, 0.2}, []float32{2, 0.5}), nn.Conv(4, 3, nn.Stride(2), nn.Padding(2)), nn.BatchNorm(), nn.SiLU(),
+			nn.Normalize([]float32{0.1, 0.2}, []float32{2, 0.5}), nn.Conv(2, 3, nn.Dilation(2)), nn.Conv(4, 3, nn.Stride(2), nn.Padding(2)), nn.BatchNorm(), nn.SiLU(),
 			nn.Conv(6, 3, nn.Groups(2), nn.NoBias()), nn.GroupNorm(3), nn.LeakyReLU(0.1), nn.Residual(nn.Conv(4, 3, nn.Stride(2)), nn.ReLU6()),
 			nn.MaxPool(3, nn.Stride(1), nn.Padding(1)), nn.AvgPool(3, nn.Stride(1), nn.Padding(1)), nn.GlobalAvgPool(), nn.Dense(3),
 		}},

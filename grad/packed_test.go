@@ -172,3 +172,55 @@ func ones(n int) *tensor.Tensor {
 	}
 	return x
 }
+
+// A window lets every query see only the last keys; the cache gives the same.
+func TestAttentionWindow(t *testing.T) {
+	rng := rand.New(rand.NewPCG(12, 2))
+	const steps, size, heads, window = 9, 8, 2, 3
+	q, k, v := param(t, rng, 1, steps, size), param(t, rng, 1, steps, size), param(t, rng, 1, steps, size)
+	cfg := AttentionConfig{Heads: heads, Causal: true, Window: window, Scale: 0.7}
+	tp := NewTape(NoGrad())
+	got := tp.AttentionWith(tp.Const(q.Value), tp.Const(k.Value), tp.Const(v.Value), cfg).Data()
+	d := size / heads
+	for i := range steps {
+		for h := range heads {
+			at := func(x *Param, s int) []float32 { return x.Value.Data()[s*size+h*d : s*size+h*d+d] }
+			var weights []float64
+			sum := 0.0
+			for j := max(0, i-window+1); j <= i; j++ {
+				w := 0.0
+				for c, a := range at(q, i) {
+					w += float64(a) * float64(at(k, j)[c])
+				}
+				weights = append(weights, math.Exp(0.7*w))
+				sum += weights[len(weights)-1]
+			}
+			for c := range d {
+				want := 0.0
+				for n, w := range weights {
+					want += w / sum * float64(at(v, max(0, i-window+1)+n)[c])
+				}
+				if g := got[i*size+h*d+c]; math.Abs(float64(g)-want) > 1e-5 {
+					t.Fatalf("step %d, head %d: %v, want %v", i, h, g, want)
+				}
+			}
+		}
+	}
+	var cache KeyCache
+	tp = NewTape(NoGrad())
+	for _, r := range [][2]int{{0, 4}, {4, 5}, {5, steps}} {
+		part := func(p *Param) *Var { return tp.Slice(tp.Const(p.Value), 1, r[0], r[1]) }
+		y := tp.AttentionCached(part(q), part(k), part(v), &cache, cfg).Data()
+		for i, v := range y {
+			if math.Abs(float64(v-got[r[0]*size+i])) > 1e-5 {
+				t.Fatalf("cache, steps %d to %d: value %d is %v, want %v", r[0], r[1], i, v, got[r[0]*size+i])
+			}
+		}
+	}
+	for _, bad := range []AttentionConfig{{Heads: 2, Window: 2}, {Heads: 2, Causal: true, Window: -1}, {Heads: 2, Scale: math.NaN()}} {
+		tp := NewTape(NoGrad())
+		if tp.AttentionWith(tp.Const(q.Value), tp.Const(k.Value), tp.Const(v.Value), bad); !errors.Is(tp.Err(), ErrValue) {
+			t.Errorf("%+v: %v", bad, tp.Err())
+		}
+	}
+}

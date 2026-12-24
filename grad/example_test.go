@@ -49,3 +49,12 @@ func ExampleTape_TopK() {
 	fmt.Println(values.Data(), positions)
 	// Output: [0.7 0.2] [1 2]
 }
+
+func ExampleTape_Quantize() {
+	x, _ := tensor.FromSlice([]float32{0.12, -0.3, 2}, 3)
+	tp := grad.NewTape(grad.NoGrad())
+	// As uint8 with a scale of 0.1 and the zero at 10: from -1 to 24.5.
+	y := tp.Quantize(tp.Const(x), 0.1, 10, 0, 255)
+	fmt.Println(y.Data(), tp.Err())
+	// Output: [0.1 -0.3 2] <nil>
+}

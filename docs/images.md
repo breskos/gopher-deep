@@ -61,7 +61,7 @@ Use `Parallel` inside of `Apply`, because random changes need a fixed order. For
 
 | Layer | Result for `[c, h, w]` | Purpose |
 | --- | --- | --- |
-| `Conv(filters, size)` | `[filters, h, w]` | Finds the same pattern everywhere. Options: `Stride`, `Padding`, `NoBias`, `Groups` |
+| `Conv(filters, size)` | `[filters, h, w]` | Finds the same pattern everywhere. Options: `Stride`, `Padding`, `NoBias`, `Groups`, `Dilation` for filters with gaps that see more of the image |
 | `MaxPool(n)`, `AvgPool(n)` | `[c, h/n, w/n]` | Makes the image smaller. Both also take `Stride` and `Padding` |
 | `GlobalAvgPool()` | `[c]` | One value per channel, for the end of deep networks |
 | `ConvTranspose(filters, size)` | larger with `Stride` | The reverse of `Conv`: enlarges images |

@@ -334,6 +334,9 @@ func (r *importer) blocks(o operator, x value) (value, error) {
 // dequantize computes weights that are stored as small whole numbers.
 func (r *importer) dequantize(o operator, in []value) (value, error) {
 	x := in[0]
+	if x.grid != nil {
+		return r.unround(x, in[1], optional(in, 2))
+	}
 	a, err1 := known(x, "values with 8 bits; only weights may have them, so the values")
 	scale, err2 := known(in[1], "the scale")
 	if err := errors.Join(err1, err2); err != nil {

@@ -52,22 +52,32 @@ Anything else is refused with `onnx.ErrUnsupported` and the name of the operator
 
 | Group | Operators |
 | --- | --- |
-| Layers | `Conv` (one to three dimensions, in two also with gaps and any height and width), `ConvTranspose` (two dimensions), `Gemm`, `MatMul`, `GRU`, `LSTM`, `MaxPool`, `AveragePool`, `GlobalAveragePool`, `GlobalMaxPool`, `BatchNormalization`, `InstanceNormalization`, `GroupNormalization`, `LayerNormalization`, `RMSNormalization`, `LpNormalization` |
+| Layers | `Conv` (one to three dimensions, in two also with gaps and any height and width), `ConvTranspose` (two dimensions), `QLinearConv`, `ConvInteger`, `QLinearMatMul`, `MatMulInteger`, `Gemm`, `MatMul`, `GRU`, `LSTM`, `MaxPool`, `AveragePool`, `GlobalAveragePool`, `GlobalMaxPool`, `BatchNormalization`, `InstanceNormalization`, `GroupNormalization`, `LayerNormalization`, `RMSNormalization`, `LpNormalization` |
 | Functions | `Relu`, `LeakyRelu`, `Clip`, `Sigmoid`, `HardSigmoid`, `HardSwish`, `Tanh`, `Gelu`, `Elu`, `Selu`, `Celu`, `PRelu`, `ThresholdedRelu`, `Softplus`, `Softsign`, `Mish`, `Swish`, `Erf`, `Exp`, `Log`, `Sqrt`, `Abs`, `Neg`, `Reciprocal`, `Softmax`, `LogSoftmax`, `Dropout` |
 | Two values | `Add`, `Sub`, `Mul`, `Div`, `Pow`, `Max`, `Min`, `Sum`, `Mean`, `Einsum`, `Where`, `Equal`, `Less`, `Greater`, `LessOrEqual`, `GreaterOrEqual`, `And`, `Or`, `Xor`, `Not` |
-| Summaries | `ReduceMean`, `ReduceSum`, `ReduceMax`, `ReduceMin`, `ReduceL1`, `ReduceL2`, `ReduceSumSquare`, `ReduceLogSum`, `ReduceLogSumExp`, `ArgMax`, `ArgMin`, `CumSum` |
+| Summaries | `ReduceMean`, `ReduceSum`, `ReduceMax`, `ReduceMin`, `ReduceL1`, `ReduceL2`, `ReduceSumSquare`, `ReduceLogSum`, `ReduceLogSumExp`, `ArgMax`, `ArgMin`, `CumSum`, `TopK` |
+| 8 bits | `QuantizeLinear`, `DequantizeLinear`, `DynamicQuantizeLinear`, `Round`, with 8 bits and 16 bits, see [quantized files](#quantized-files) |
 | Arrangement | `Reshape`, `Flatten`, `Squeeze`, `Unsqueeze`, `Transpose`, `Slice`, `Split`, `Concat`, `Expand`, `Tile`, `Gather`, `OneHot`, `DepthToSpace`, `SpaceToDepth`, `Pad`, `Resize`, `Upsample`, `Identity`, `Cast` |
-| Constants | `Constant`, `ConstantOfShape`, `Range`, `Shape`, `Size`, `Trilu`, `DequantizeLinear` for weights, and `Floor`, `Ceil`, `Round`, `Sign`, `Sin`, `Cos`, `ReduceProd` if they only depend on constants |
+| Constants | `Constant`, `ConstantOfShape`, `Range`, `Shape`, `Size`, `Trilu`, and `Floor`, `Ceil`, `Sign`, `Sin`, `Cos`, `ReduceProd` if they only depend on constants |
 
 Limits:
 
 - The first dimension of every input is the samples, and samples do not influence each other.
 - The shapes are fixed when the file is read. A network for texts reads one number of tokens.
 - Strides, and the windows of pooling, must be the same in both directions.
-- Filters with gaps, or with another height than width, become larger square ones with zeros. The results are the same, but they need more time.
+- Filters for images with the same gaps in both directions become `Conv` with `Dilation`. Other gaps, and filters with another height than width, become larger square ones with zeros. The results are the same, but they need more time.
 - `Resize` knows `nearest`, `linear` and `cubic`, without `antialias`.
 - `GRU` and `LSTM` start with a state of zeros and return the values of the steps, not the inner state of the `LSTM`.
-- Loops, conditions, activations with 8 bits and operators of other vendors are not supported. Export the model without quantization, or with quantized weights only; [`nn.Int8`](performance.md#faster-predictions) does the rest here.
+- Loops, conditions and operators of other vendors are not supported.
+
+## Quantized files
+
+The quantization tools of ONNX Runtime write files in which values are rounded to 8 bits. They work here as they are:
+
+- **Static** (`quantize_static`, operators with `QuantizeLinear` and `DequantizeLinear` around every layer, or `QLinearConv` and `QLinearMatMul`): the values are rounded exactly as there, to the even number. The weights are computed with float32; [`nn.Int8`](performance.md#faster-predictions) makes the network fast again.
+- **Dynamic** (`quantize_dynamic`, `DynamicQuantizeLinear` with `MatMulInteger` or `ConvInteger`): the scale of these values depends on all values of a batch, so the results of a sample would depend on the others. Here the values are not rounded at all, only the weights are. The results are a little more exact than those of ONNX Runtime and the same for every sample.
+
+A scale for every channel works for weights; values that depend on the input need one scale. `onnx.Save` writes the graph step `quantize` as `QuantizeLinear` with `DequantizeLinear`.
 
 ## How a file becomes a network
 
@@ -83,7 +93,7 @@ All layers of package `nn` can be exported, layers of your own cannot. The input
 
 ## How it is tested
 
-- 152 small models cover every operator above. Their results were computed with ONNX Runtime 1.19.2 and are part of the tests, so nobody needs Python to run them. 27 more must be refused with the right reason.
+- 152 small models cover most operators above. Their results were computed with ONNX Runtime 1.19.2 and are part of the tests, so nobody needs Python to run them. 25 more must be refused with the right reason. The operators for 8 bits and `TopK` are compared with computations in the tests that follow their description; their cases in `testdata/operators.py` wait for the next run of ONNX Runtime.
 - Every one of these models is written and read again, and the exported files were run with ONNX Runtime.
 - Files of the official ONNX test collection, among them ResNet-50, DenseNet-121, Inception v2 and ShuffleNet, give the expected results. AlexNet and Inception v1 are refused because of `LRN`.
 - A fuzz test changes files at random; damaged files are an error, never a crash.

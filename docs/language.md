@@ -12,7 +12,17 @@ Try it: `go run ./examples/language chat model.gguf`
 
 ## Choose a model
 
-`Open` reads files in the format GGUF, in which most free models are offered, and folders of [Hugging Face](https://huggingface.co/models?library=gguf) with `config.json`, `tokenizer.json` and `*.safetensors`. It knows the architectures of Llama (also SmolLM, TinyLlama and Mistral), Qwen 2, Qwen 2.5 and Qwen 3.
+`Open` reads files in the format GGUF, in which most free models are offered, and folders of [Hugging Face](https://huggingface.co/models?library=gguf) with `config.json`, `tokenizer.json` and `*.safetensors`. It knows these architectures:
+
+| Architecture | Models |
+| --- | --- |
+| `llama` | Llama 2 and 3, SmolLM, TinyLlama, Mistral, Falcon 3 |
+| `qwen2`, `qwen3` | Qwen 2, Qwen 2.5, Qwen 3 |
+| `gemma3` | Gemma 3, the text part; every sixth block sees everything, the others a window |
+| `phi3` | Phi 3 with up to 4096 tokens |
+| models with experts | Mixtral, Qwen 2 and Qwen 3 with experts, such as Qwen3-30B-A3B |
+
+Models with **experts** have many dense parts, of which a router chooses a few for every token. All weights must be in memory, but every token computes only the chosen ones: Qwen3-30B-A3B has 30 billion weights, needs about 17 GB with 4 bits and writes about as fast as a model of 3 billion.
 
 | Weights | Memory with 4 bits | Good for |
 | ---: | ---: | --- |
@@ -120,4 +130,4 @@ The [graphics card](gpu.md) does not help yet: these weights are computed on the
 
 - **Another tokenizer or template:** if `Open` or `Chat` reports an unknown one, pass `Config.Tokenizer` with the `tokenizer.json` of the model, or write a `Config.Template`. `language.ChatML` shows how short that is.
 - **Train a small model from scratch:** see [transformers](transformers.md#write-texts). `nn.RMSNorm`, `nn.SwiGLU` and the options `nn.Rotary` and `nn.KeyHeads` build networks like Llama.
-- **Not supported:** models with experts, images as input, and other architectures such as Gemma and Phi.
+- **Not supported:** images as input, Gemma 2 (its scores are capped), Phi 3 and 4 for long texts (longrope), DeepSeek and other architectures. Mistral and Phi 3 read at most as many tokens as their window, because they learned with one.

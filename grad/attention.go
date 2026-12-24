@@ -1,6 +1,7 @@
 package grad
 
 import (
+	"math"
 	"slices"
 
 	"github.com/breskos/gopher-deep/internal/kernels"
@@ -32,6 +33,11 @@ type AttentionConfig struct {
 	// queries share them: k and v have KeyHeads·size/Heads values per step then. It must
 	// divide Heads. Zero means as many as Heads. Large language models save memory with it.
 	KeyHeads int
+	// Window lets a query of Causal see only the last Window keys up to its own, as in
+	// models with sliding windows. Zero means all.
+	Window int
+	// Scale multiplies the scores instead of 1/sqrt(size of a head), if it is not zero.
+	Scale float64
 }
 
 // AttentionWeights tells how much every query looked at every key.
@@ -46,7 +52,7 @@ func WatchAttention(f func(AttentionWeights)) Option { return func(t *Tape) { t.
 
 // AttentionWith is Attention with more settings.
 func (t *Tape) AttentionWith(q, k, v *Var, cfg AttentionConfig) *Var {
-	if t.on != nil {
+	if t.on != nil && cfg.Window == 0 && cfg.Scale == 0 {
 		if y := t.on.attention(t, q, k, v, cfg); y != nil {
 			return y
 		}
@@ -80,7 +86,12 @@ func (t *Tape) attends(q, k, v *Var, cfg AttentionConfig) (kernels.Attention, bo
 	if !t.ready("Attention", q, k, v) {
 		return kernels.Attention{}, false
 	}
-	a := kernels.Attention{Steps: q.Dim(1), Keys: k.Dim(1), Size: q.Dim(2), Heads: cfg.Heads, KeyHeads: cfg.KeyHeads, Causal: cfg.Causal, Past: cfg.Past}
+	a := kernels.Attention{Steps: q.Dim(1), Keys: k.Dim(1), Size: q.Dim(2), Heads: cfg.Heads, KeyHeads: cfg.KeyHeads, Causal: cfg.Causal, Past: cfg.Past,
+		Window: cfg.Window, Scale: cfg.Scale}
+	if a.Window < 0 || a.Window > 0 && !a.Causal || math.IsNaN(a.Scale) || math.IsInf(a.Scale, 0) {
+		t.fail("Attention", ErrValue, "window %d without Causal, or scale %v", a.Window, a.Scale)
+		return a, false
+	}
 	if a.Heads < 1 || a.Size%a.Heads != 0 {
 		t.fail("Attention", ErrValue, "%d values cannot be divided among %d heads", a.Size, a.Heads)
 		return a, false

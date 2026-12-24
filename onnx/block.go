@@ -120,6 +120,15 @@ func (g *graph) block(l layer, path string, x result) (result, error) {
 			out.result = y
 		case "softmax":
 			out.result = result{name: g.add("Softmax", names, attribute{"axis", -1}), shape: shape}
+		case "quantize":
+			out.result = result{name: g.quantize(names[0], n.Args), shape: shape}
+		case "topk":
+			shape[len(shape)-1] = n.Dims[0]
+			values, positions := g.twice("TopK", []string{names[0], g.ints(n.Dims[0])}, attribute{"axis", -1})
+			if len(n.Args) == 1 && n.Args[0] == 1 {
+				values = g.add("Cast", []string{positions}, attribute{"to", typeFloat})
+			}
+			out.result = result{name: values, shape: shape}
 		case "logsoftmax":
 			out.result = result{name: g.add("LogSoftmax", names, attribute{"axis", -1}), shape: shape}
 		case "scale":

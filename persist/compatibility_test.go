@@ -68,6 +68,11 @@ func TestOldFiles(t *testing.T) {
 			nn.PReLU(), nn.Conv(3, 3), nn.Mish(), nn.Flatten(), nn.Dense(6), nn.HardSwish(), nn.Dense(4), nn.PReLU(), nn.Dense(4), nn.Softplus(),
 			nn.Graph(nn.Node{Op: "softplus", In: []int{0}}, nn.Node{Op: "mish", In: []int{1}}, nn.Node{Op: "hardswish", In: []int{2}}), nn.Dense(2),
 		}},
+		"v1.19-gaps-and-rounding": {input: []int{2, 5, 5}, layers: []nn.Layer{
+			nn.Conv(3, 3, nn.Dilation(2)), nn.ReLU(), nn.Flatten(), nn.Dense(6),
+			nn.Graph(nn.Node{Op: "quantize", In: []int{0}, Args: []float64{0.05, 128, 0, 255}}, nn.Node{Op: "topk", In: []int{1}, Dims: []int{3}},
+				nn.Node{Op: "topk", In: []int{1}, Dims: []int{3}, Args: []float64{1}}, nn.Node{Op: "concat", In: []int{2, 3}, Dims: []int{-1}}), nn.Dense(2),
+		}},
 		"v1.4-past": {input: []int{8, 3}, layers: []nn.Layer{nn.Conv1D(4, 3, nn.PastOnly(), nn.Dilation(2)), nn.ReLU(), nn.Conv1D(4, 3, nn.Dilation(2), nn.Stride(2)), nn.LastStep(), nn.Dense(2)}},
 		"v1.10-volume": {input: []int{1, 4, 6, 6}, layers: []nn.Layer{
 			nn.Conv(2, 3, nn.Flat()), nn.ReLU(), nn.MaxPool(2, nn.Flat()), nn.Conv(2, 3), nn.GlobalAvgPool(), nn.Dense(2),

@@ -102,7 +102,7 @@ func (n *Network) shrink(skip map[*grad.Param]bool) (err error) {
 		d.layer.small = round(d.layer.weight)
 	}
 	for _, c := range n.convs {
-		if c.groups <= 1 && c.weight.Value.Dims() != 5 {
+		if c.groups <= 1 && c.dilation <= 1 && c.weight.Value.Dims() != 5 {
 			c.small = round(c.weight)
 		}
 	}

@@ -69,10 +69,17 @@ type Model struct {
 	heads, keyHeads, size int // size is that of a head
 	epsilon               float64
 	speeds                []float64
-	embedding, output     *grad.PackedWeights
-	norm                  *tensor.Tensor
-	blocks                []block
-	adapter               *adapter // nil without
+	// local are the speeds of the blocks with a window if they differ (Gemma 3), or nil.
+	local []float64
+	// scale multiplies the scores of attention instead of 1/sqrt(size) if it is not zero, and
+	// grow the embedding if it is not zero.
+	scale, grow float64
+	// tanh computes GELU with tanh instead of SiLU in the dense parts.
+	tanh              bool
+	embedding, output *grad.PackedWeights
+	norm              *tensor.Tensor
+	blocks            []block
+	adapter           *adapter // nil without
 }
 
 // Info describes a model.
@@ -90,7 +97,12 @@ type Info struct {
 type block struct {
 	attentionNorm, denseNorm *tensor.Tensor
 	queryNorm, keyNorm       *tensor.Tensor // nil if the model has none
-	linears                  [linears]linear
+	// postAttention and postDense normalize the results of attention and of the dense part
+	// before they are added (Gemma), or are nil.
+	postAttention, postDense *tensor.Tensor
+	window                   int             // the keys that a token sees, or zero for all
+	linears                  [linears]linear // without gate, up and down if there are experts
+	moe                      *experts        // nil without
 }
 
 // The dense layers of a block.
@@ -127,7 +139,8 @@ func (m *Model) String() string {
 
 // Open loads a model from a GGUF file, or from a folder of Hugging Face with config.json,
 // tokenizer.json and one or several files *.safetensors. It knows the architectures of Llama
-// (also SmolLM, TinyLlama and Mistral), Qwen 2, Qwen 2.5 and Qwen 3 without experts.
+// (also SmolLM, TinyLlama and Mistral), Qwen 2, Qwen 2.5 and Qwen 3, and those with experts:
+// Mixtral, Qwen 2 and Qwen 3 with experts, and Phi 3 with up to 4096 tokens.
 func Open(path string, cfg Config) (*Model, error) {
 	if cfg.Bits != 0 && cfg.Bits != 4 && cfg.Bits != 8 || cfg.Context < 0 || cfg.Workers < 0 {
 		return nil, fmt.Errorf("language: %d bits, context %d or %d workers are not possible", cfg.Bits, cfg.Context, cfg.Workers)
@@ -145,6 +158,9 @@ func Open(path string, cfg Config) (*Model, error) {
 	if err != nil {
 		return nil, err
 	}
+	if s.describe().architecture == "phi3" {
+		s = fused{s}
+	}
 	m, err := load(s, cfg)
 	if e := s.close(); err == nil {
 		err = e
@@ -157,8 +173,11 @@ func Open(path string, cfg Config) (*Model, error) {
 
 // forward computes the last hidden values [n, steps, width] for tokens x [n, steps]. With
 // caches, one per block, x continues what they have seen. ad may be nil.
-func (m *Model) forward(t *grad.Tape, x *grad.Var, turns *grad.Angles, caches []grad.KeyCache, ad *adapter) *grad.Var {
+func (m *Model) forward(t *grad.Tape, x *grad.Var, turns *turns, caches []grad.KeyCache, ad *adapter) *grad.Var {
 	x = t.EmbeddingPacked(m.embedding, x)
+	if m.grow != 0 {
+		x = t.Scale(x, m.grow)
+	}
 	for i := range m.blocks {
 		step := func(t *grad.Tape, x *grad.Var) *grad.Var {
 			var cache *grad.KeyCache
@@ -179,7 +198,7 @@ func (m *Model) forward(t *grad.Tape, x *grad.Var, turns *grad.Angles, caches []
 	return t.RMSNorm(x, t.Const(m.norm), m.epsilon)
 }
 
-func (m *Model) block(t *grad.Tape, x *grad.Var, i int, turns *grad.Angles, cache *grad.KeyCache, ad *adapter) *grad.Var {
+func (m *Model) block(t *grad.Tape, x *grad.Var, i int, turns *turns, cache *grad.KeyCache, ad *adapter) *grad.Var {
 	b := &m.blocks[i]
 	layer := func(kind int, x *grad.Var) *grad.Var {
 		l := b.linears[kind]
@@ -198,16 +217,67 @@ func (m *Model) block(t *grad.Tape, x *grad.Var, i int, turns *grad.Angles, cach
 	if b.queryNorm != nil {
 		q, k = m.normHeads(t, q, b.queryNorm), m.normHeads(t, k, b.keyNorm)
 	}
-	q, k = t.RotaryWith(q, turns), t.RotaryWith(k, turns)
-	cfg := grad.AttentionConfig{Heads: m.heads, KeyHeads: m.keyHeads, Causal: true}
+	angles := turns.of(b.window > 0)
+	q, k = t.RotaryWith(q, angles), t.RotaryWith(k, angles)
+	cfg := grad.AttentionConfig{Heads: m.heads, KeyHeads: m.keyHeads, Causal: true, Window: b.window, Scale: m.scale}
 	if cache != nil {
 		h = t.AttentionCached(q, k, v, cache, cfg)
 	} else {
 		h = t.AttentionWith(q, k, v, cfg)
 	}
-	x = t.Add(x, layer(output, h))
+	x = t.Add(x, m.after(t, layer(output, h), b.postAttention))
 	h = t.RMSNorm(x, t.Const(b.denseNorm), m.epsilon)
-	return t.Add(x, layer(down, t.Mul(t.SiLU(layer(gate, h)), layer(up, h))))
+	if b.moe != nil {
+		return t.Add(x, m.mixture(t, b.moe, h))
+	}
+	g := layer(gate, h)
+	if m.tanh {
+		g = geluTanh(t, g)
+	} else {
+		g = t.SiLU(g)
+	}
+	return t.Add(x, m.after(t, layer(down, t.Mul(g, layer(up, h))), b.postDense))
+}
+
+// after normalizes a result before it is added, if gain is not nil.
+func (m *Model) after(t *grad.Tape, y *grad.Var, gain *tensor.Tensor) *grad.Var {
+	if gain == nil {
+		return y
+	}
+	return t.RMSNorm(y, t.Const(gain), m.epsilon)
+}
+
+// geluTanh is GELU as Gemma computes it: x/2·(1 + tanh(sqrt(2/π)·(x + 0.044715·x³))).
+func geluTanh(t *grad.Tape, x *grad.Var) *grad.Var {
+	inner := t.Scale(t.Add(x, t.Scale(t.Mul(t.Mul(x, x), x), 0.044715)), math.Sqrt(2/math.Pi))
+	return t.Mul(t.Scale(x, 0.5), t.AddScalar(t.Tanh(inner), 1))
+}
+
+// turns holds the turns of the positions for the blocks, and for those with a window if they
+// turn at other speeds.
+type turns struct{ all, local *grad.Angles }
+
+func (m *Model) newTurns(first, steps int) *turns {
+	r := &turns{all: grad.NewAngles(first, steps, m.speeds)}
+	if m.local != nil {
+		r.local = grad.NewAngles(first, steps, m.local)
+	}
+	return r
+}
+
+func (r *turns) move(first, steps int) {
+	r.all.Move(first, steps)
+	if r.local != nil {
+		r.local.Move(first, steps)
+	}
+}
+
+// of returns the turns for a block.
+func (r *turns) of(window bool) *grad.Angles {
+	if window && r.local != nil {
+		return r.local
+	}
+	return r.all
 }
 
 // normHeads normalizes every head on its own.

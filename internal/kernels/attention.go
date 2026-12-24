@@ -13,12 +13,25 @@ import (
 //
 // With KeyHeads, there are fewer heads of keys and values than of queries, and
 // neighboring heads share them. Zero means as many. Size belongs to the queries.
+//
+// With Window and Causal, a query sees only the last Window keys up to its own. Scale
+// multiplies the scores instead of 1/sqrt(Size/Heads) if it is not zero.
 type Attention struct {
 	Steps, Keys, Size, Heads int
 	KeyHeads                 int
 	Causal                   bool
 	Past                     int
 	Ignore                   []bool // nil or one value per key
+	Window                   int
+	Scale                    float64
+}
+
+// scale returns the factor of the scores for heads of d values.
+func (a Attention) scale(d int) float64 {
+	if a.Scale != 0 {
+		return a.Scale
+	}
+	return 1 / math.Sqrt(float64(d))
 }
 
 // share returns the head of the keys and values for head h, and the size of a row of them.
@@ -75,7 +88,7 @@ func AttentionForward[T Float](a Attention, y, q, k, v, weights, scratch []T) {
 	d, n := a.Size/a.Heads, a.Steps*a.Keys
 	qh, yh := cut(&scratch, a.Steps*d), cut(&scratch, a.Steps*d)
 	kh, vh := cut(&scratch, a.Keys*d), cut(&scratch, a.Keys*d)
-	scale := T(1 / math.Sqrt(float64(d)))
+	scale := T(a.scale(d))
 	clear(y)
 	for h := range a.Heads {
 		w := weights[h*n : (h+1)*n]
@@ -90,12 +103,17 @@ func AttentionForward[T Float](a Attention, y, q, k, v, weights, scratch []T) {
 		MatMulT(w, qh, kh, a.Steps, a.Keys, d)
 		for i := range a.Steps {
 			row := w[i*a.Keys : (i+1)*a.Keys]
-			seen := a.seen(i)
-			if hide(row[:seen], a.Ignore) {
-				seen = 0 // nothing to look at
-			} else {
-				Softmax(row[:seen], row[:seen], seen)
+			first, seen := a.span(i)
+			var ignore []bool
+			if a.Ignore != nil {
+				ignore = a.Ignore[first:seen]
 			}
+			if hide(row[first:seen], ignore) {
+				seen = first // nothing to look at
+			} else {
+				Softmax(row[first:seen], row[first:seen], seen-first)
+			}
+			clear(row[:first])
 			clear(row[seen:])
 		}
 		clear(yh)
@@ -121,12 +139,16 @@ func hide[T Float](row []T, ignore []bool) bool {
 	return !left
 }
 
-// seen returns the number of keys that query i may look at.
-func (a Attention) seen(i int) int {
-	if a.Causal {
-		return min(a.Past+i+1, a.Keys)
+// span returns the keys that query i may look at, from first to seen.
+func (a Attention) span(i int) (first, seen int) {
+	if !a.Causal {
+		return 0, a.Keys
 	}
-	return a.Keys
+	seen = min(a.Past+i+1, a.Keys)
+	if a.Window > 0 {
+		first = max(seen-a.Window, 0)
+	}
+	return first, seen
 }
 
 // AttentionBackward adds the gradients of AttentionForward. gq, gk and gv may
@@ -136,7 +158,7 @@ func AttentionBackward[T Float](a Attention, gq, gk, gv, gy, q, k, v, weights, s
 	gyh, other := cut(&scratch, a.Steps*d), cut(&scratch, a.Steps*d)
 	keys, sum := cut(&scratch, a.Keys*d), cut(&scratch, a.Keys*d)
 	gw, turned := cut(&scratch, n), cut(&scratch, n)
-	scale := T(1 / math.Sqrt(float64(d)))
+	scale := T(a.scale(d))
 	for h := range a.Heads {
 		w := weights[h*n : (h+1)*n]
 		keyHead, keySize := a.share(h)
@@ -156,8 +178,9 @@ func AttentionBackward[T Float](a Attention, gq, gk, gv, gy, q, k, v, weights, s
 		MatMulT(turned, gyh, keys, a.Steps, a.Keys, d)
 		clear(gw)
 		for i := range a.Steps {
-			o, seen := i*a.Keys, a.seen(i)
-			SoftmaxGrad(gw[o:o+seen], turned[o:o+seen], w[o:o+seen], seen)
+			first, seen := a.span(i)
+			o := i * a.Keys
+			SoftmaxGrad(gw[o+first:o+seen], turned[o+first:o+seen], w[o+first:o+seen], seen-first)
 		}
 		for i := range gw {
 			gw[i] *= scale
@@ -393,7 +416,7 @@ func AttentionCached(run Workers, a Attention, y, q, k, v []float32, c *KeyCache
 	past := c.n
 	c.add(a, k, v)
 	d, keys := a.Size/a.Heads, c.n
-	scale := float32(1 / math.Sqrt(float64(d)))
+	scale := float32(a.scale(d))
 	work := func(lo, hi int) {
 		s := keySpaces.Get().(*[]float32)
 		defer keySpaces.Put(s)
@@ -413,8 +436,12 @@ func AttentionCached(run Workers, a Attention, y, q, k, v []float32, c *KeyCache
 			MatMulT(w, qh, c.keys[from][:keys*d], a.Steps, keys, d)
 			for i := range a.Steps {
 				row := w[i*keys : (i+1)*keys]
-				seen := past + i + 1
-				Softmax(row[:seen], row[:seen], seen)
+				seen, first := past+i+1, 0
+				if a.Window > 0 {
+					first = max(seen-a.Window, 0)
+				}
+				Softmax(row[first:seen], row[first:seen], seen-first)
+				clear(row[:first])
 				clear(row[seen:])
 			}
 			clear(yh)

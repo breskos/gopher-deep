@@ -448,7 +448,14 @@ func (g *graph) conv(l layer, path string, x result) (result, error) {
 		}
 		in = append(in, bias)
 	}
-	settings, shape := window(x.shape, l, l.Kernel, l.Stride), slid(x.shape, l, l.Kernel, l.Stride, l.Size)
+	reach := l.Kernel
+	if l.Dilation > 1 {
+		reach = (l.Kernel-1)*l.Dilation + 1
+	}
+	settings, shape := window(x.shape, l, l.Kernel, l.Stride), slid(x.shape, l, reach, l.Stride, l.Size)
+	if l.Dilation > 1 {
+		settings = append(settings, attribute{"dilations", slices.Repeat([]int{l.Dilation}, len(x.shape)-1)})
+	}
 	if l.Type == "convtranspose" {
 		return result{name: g.add("ConvTranspose", in, settings...), shape: shape}, nil
 	}

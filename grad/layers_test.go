@@ -27,6 +27,9 @@ func TestImageAndTextOperations(t *testing.T) {
 			return tp.AttentionWith(v[0], v[1], v[2], AttentionConfig{Heads: 2, Causal: causal, Past: 1, Ignore: ignore})
 		}, p(2, 2, 4), p(2, 3, 4), p(2, 3, 4))
 	}
+	checkOp(t, "AttentionWith, window", func(tp *Tape, v vars) *Var {
+		return tp.AttentionWith(v[0], v[1], v[2], AttentionConfig{Heads: 2, Causal: true, Past: 1, Window: 2, Scale: 0.3, Ignore: ignore})
+	}, p(2, 2, 4), p(2, 3, 4), p(2, 3, 4))
 }
 
 // Values of PyTorch 2.8: conv_transpose2d of a 2×2 image with a 3×3 filter of

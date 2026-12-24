@@ -45,6 +45,7 @@ func fields(t *testing.T, b []byte) []field {
 type slowArray struct {
 	shape []int
 	v     []float64
+	kind  int // of constants with whole numbers of 8 or 16 bits
 }
 
 type slowOperator struct {
@@ -107,11 +108,29 @@ func decodeTensor(t *testing.T, b []byte) (name string, a slowArray) {
 			raw = f.data
 		}
 	}
-	if kind == typeFloat {
+	a.kind = kind
+	switch kind {
+	case typeFloat:
 		for ; len(raw) > 0; raw = raw[4:] {
 			a.v = append(a.v, float64(math.Float32frombits(binary.LittleEndian.Uint32(raw))))
 		}
-	} else {
+	case kindUint8:
+		for _, b := range raw {
+			a.v = append(a.v, float64(b))
+		}
+	case kindInt8:
+		for _, b := range raw {
+			a.v = append(a.v, float64(int8(b)))
+		}
+	case kindUint16, kindInt16:
+		for ; len(raw) > 0; raw = raw[2:] {
+			v := float64(binary.LittleEndian.Uint16(raw))
+			if kind == kindInt16 {
+				v = float64(int16(binary.LittleEndian.Uint16(raw)))
+			}
+			a.v = append(a.v, v)
+		}
+	default:
 		for ; len(raw) > 0; raw = raw[8:] {
 			a.v = append(a.v, float64(int64(binary.LittleEndian.Uint64(raw))))
 		}
@@ -211,6 +230,10 @@ func (m model) run(t *testing.T, x slowArray) slowArray {
 		if _, ok := m.values[n.out[0]]; ok {
 			t.Fatalf("%q is computed twice", n.out[0])
 		}
+		if n.op == "TopK" {
+			m.values[n.out[0]], m.values[n.out[1]] = topK(in[0], int(in[1].v[0]))
+			continue
+		}
 		m.values[n.out[0]] = compute(t, n, in)
 	}
 	return m.values[m.out]
@@ -248,6 +271,22 @@ func compute(t *testing.T, n slowOperator, in []slowArray) slowArray {
 		return x
 	case "Relu":
 		return each1(func(v float64) float64 { return max(v, 0) })
+	case "Round":
+		return each1(math.RoundToEven)
+	case "QuantizeLinear":
+		// The range follows from the zero, which tells the type.
+		z, low, high := in[2].v[0], 0.0, 255.0
+		switch in[2].kind {
+		case kindInt8:
+			low, high = -128, 127
+		case kindUint16:
+			high = 65535
+		case kindInt16:
+			low, high = -32768, 32767
+		}
+		return each1(func(v float64) float64 { return min(max(math.RoundToEven(v/in[1].v[0])+z, low), high) })
+	case "DequantizeLinear":
+		return each1(func(v float64) float64 { return (v - in[2].v[0]) * in[1].v[0] })
 	case "Sigmoid":
 		return each1(sigmoid)
 	case "Tanh":
@@ -316,7 +355,7 @@ func compute(t *testing.T, n slowOperator, in []slowArray) slowArray {
 		if product(shape) != len(x.v) {
 			t.Fatalf("Reshape of %v to %v", x.shape, shape)
 		}
-		return slowArray{shape, x.v}
+		return slowArray{shape: shape, v: x.v}
 	case "Transpose":
 		order := n.ints["perm"]
 		shape := make([]int, len(order))
@@ -391,7 +430,7 @@ func compute(t *testing.T, n slowOperator, in []slowArray) slowArray {
 		}
 		return y
 	case "Softmax":
-		size, y := x.shape[len(x.shape)-1], slowArray{x.shape, slices.Clone(x.v)}
+		size, y := x.shape[len(x.shape)-1], slowArray{shape: x.shape, v: slices.Clone(x.v)}
 		for o := 0; o < len(y.v); o += size {
 			row, top, sum := y.v[o:o+size], slices.Max(y.v[o:o+size]), 0.0
 			for i := range row {
@@ -409,7 +448,7 @@ func compute(t *testing.T, n slowOperator, in []slowArray) slowArray {
 			return (x.get(at)-in[3].v[c])/math.Sqrt(in[4].v[c]+n.floatValues["epsilon"])*in[1].v[c] + in[2].v[c]
 		})
 	case "InstanceNormalization":
-		size, y := product(x.shape[2:]), slowArray{x.shape, slices.Clone(x.v)}
+		size, y := product(x.shape[2:]), slowArray{shape: x.shape, v: slices.Clone(x.v)}
 		for o := 0; o < len(y.v); o += size {
 			var mean, variance float64
 			for _, v := range y.v[o : o+size] {
@@ -591,3 +630,31 @@ func recur(t *testing.T, n slowOperator, in []slowArray) slowArray {
 }
 
 func (a slowArray) String() string { return fmt.Sprint(a.shape) }
+
+// topK returns the k largest values of the last dimension and their positions.
+func topK(x slowArray, k int) (values, positions slowArray) {
+	n := x.shape[len(x.shape)-1]
+	shape := slices.Clone(x.shape)
+	shape[len(shape)-1] = k
+	values, positions = slowArray{shape: shape}, slowArray{shape: shape}
+	for row := range len(x.v) / n {
+		v := x.v[row*n : row*n+n]
+		order := make([]int, n)
+		for i := range order {
+			order[i] = i
+		}
+		slices.SortStableFunc(order, func(a, b int) int {
+			if v[a] > v[b] {
+				return -1
+			}
+			if v[a] < v[b] {
+				return 1
+			}
+			return 0
+		})
+		for _, p := range order[:k] {
+			values.v, positions.v = append(values.v, v[p]), append(positions.v, float64(p))
+		}
+	}
+	return values, positions
+}

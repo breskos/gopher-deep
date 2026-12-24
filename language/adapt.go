@@ -52,7 +52,7 @@ type adapter struct {
 	kinds     []int
 	recompute bool
 	blocks    [][linears]correction
-	turns     *grad.Angles
+	turns     *turns
 }
 
 // correction adds up·down·x to the output of a dense layer.
@@ -72,7 +72,7 @@ func (m *Model) Adapt(cfg AdaptConfig) (*Adaptation, error) {
 	if cfg.Rank < 0 || cfg.Rank > m.info.Width || cfg.Steps < 1 || cfg.Steps > m.info.Context {
 		return nil, fmt.Errorf("language: rank %d or %d steps are not possible", cfg.Rank, cfg.Steps)
 	}
-	a := &adapter{m: m, rank: cfg.Rank, recompute: cfg.Recompute, turns: grad.NewAngles(0, cfg.Steps, m.speeds)}
+	a := &adapter{m: m, rank: cfg.Rank, recompute: cfg.Recompute, turns: m.newTurns(0, cfg.Steps)}
 	if cfg.Layers == nil {
 		cfg.Layers = linearNames[:]
 	}
@@ -96,6 +96,9 @@ func (a *adapter) Build(b *nn.Builder, in []int) ([]int, error) {
 	for i := range a.blocks {
 		for _, kind := range a.kinds {
 			w, name := a.m.blocks[i].linears[kind].w, fmt.Sprintf("blocks.%d.%s.", i, linearNames[kind])
+			if w == nil { // experts instead of a dense part
+				continue
+			}
 			a.blocks[i][kind] = correction{b.Weights(name+"down", w.In, a.rank, a.rank, w.In), b.Constant(name+"up", 0, w.Out, a.rank)}
 		}
 	}

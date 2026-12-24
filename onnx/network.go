@@ -106,7 +106,7 @@ func (w windows) slid(x value, channels, pad int, transposed bool) []int {
 		if transposed {
 			out = append(out, (n-1)*w.stride[i]+w.size[i]-2*p)
 		} else {
-			out = append(out, (n+2*p-w.size[i])/w.stride[i]+1)
+			out = append(out, (n+2*p-w.reach(i))/w.stride[i]+1)
 		}
 	}
 	return out
@@ -177,7 +177,7 @@ func (r *importer) filter(o operator, x value, weight *array, w windows, in []va
 	if transposed {
 		filters = weight.shape[1]
 	}
-	if !transposed && last > 0 && (!w.square() || slices.Max(w.spacing) > 1) && !slices.ContainsFunc(w.stride, func(s int) bool { return s != w.stride[0] }) {
+	if !transposed && last > 0 && (!w.square() || !w.spaced()) && !slices.ContainsFunc(w.stride, func(s int) bool { return s != w.stride[0] }) {
 		reach := 0
 		for i := range w.size {
 			reach = max(reach, w.reach(i))
@@ -194,7 +194,7 @@ func (r *importer) filter(o operator, x value, weight *array, w windows, in []va
 		}
 		w, weight = w.fill(weight)
 	}
-	if !w.square() || last > 0 && slices.Max(w.spacing) > 1 {
+	if !w.square() || last > 0 && !w.spaced() {
 		return x, unsupported("filters of %v with strides %v; the strides must be the same", w.size, w.stride)
 	}
 	params := map[string][]float32{}
@@ -238,6 +238,9 @@ func (r *importer) filter(o operator, x value, weight *array, w windows, in []va
 			opts = append(opts, nn.Groups(groups))
 		}
 		params["weight"] = weight.float32s()
+		if w.spacing[last] > 1 {
+			opts = append(opts, nn.Dilation(w.spacing[last]))
+		}
 		return r.layer(nn.Conv(filters, w.size[last], opts...), x, w.slid(x, filters, pad, false), params), nil
 	}
 	// Conv1D expects the steps before the values.
@@ -675,4 +678,13 @@ func (r *importer) recurrent(o operator, in []value) ([]value, error) {
 	y, last = r.reshape(y, []int{steps, directions, h}), r.reshape(last, []int{directions, h})
 	y.at, last.at = 2*at, at
 	return []value{y, last}, nil
+}
+
+// spaced reports whether the gaps are the same in both directions of images,
+// which Conv computes itself with Dilation, or whether there are none.
+func (w windows) spaced() bool {
+	if slices.Max(w.spacing) == 1 {
+		return true
+	}
+	return len(w.spacing) == 2 && w.spacing[0] == w.spacing[1]
 }

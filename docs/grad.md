@@ -19,7 +19,7 @@ A `Tape` records operations while they run. `Backward` walks the record in rever
 | Group | Operations |
 | --- | --- |
 | Arithmetic | `Add`, `Sub`, `Mul`, `Div`, `Scale`, `MatMul`, `Linear`, `Einsum` |
-| Functions | `Exp`, `Log`, `Sqrt`, `Pow`, `Abs`, `Clamp`, `ReLU`, `LeakyReLU`, `PReLU`, `GELU`, `SiLU`, `Mish`, `HardSwish`, `Softplus`, `Sigmoid`, `Tanh`, `Softmax`, `LogSoftmax` |
+| Functions | `Exp`, `Log`, `Sqrt`, `Pow`, `Abs`, `Clamp`, `ReLU`, `LeakyReLU`, `PReLU`, `GELU`, `SiLU`, `Mish`, `HardSwish`, `Softplus`, `Sigmoid`, `Tanh`, `Softmax`, `LogSoftmax`, `Quantize` |
 | Reduce | `Sum`, `Mean`, `MeanLast`, `MaxLast`, `TopK` |
 | Shape | `Reshape`, `Concat`, `Slice`, `Transpose`, `ReverseSteps` |
 | Losses | `CrossEntropy`, `SoftCrossEntropy`, `BinaryCrossEntropy`, `MSE`, `Huber` |
@@ -48,6 +48,18 @@ values, positions := t.TopK(x, 3) // along the last dimension, the largest first
 ```
 
 Only the chosen values receive a gradient. The positions are plain numbers for your own code, in the same order as `values.Data()`.
+
+## Rounding to 8 bits
+
+```go
+y := t.Quantize(x, 0.05, 128, 0, 255) // as uint8 with a scale of 0.05 and the zero at 128
+```
+
+The values become the nearest ones that 8 bits can hold, exactly as `QuantizeLinear` and `DequantizeLinear` of ONNX compute them. The gradient passes through unchanged inside the range, so a network can learn with the rounding it will meet later.
+
+## Attention with a window
+
+`AttentionConfig.Window` lets every query see only the last keys up to its own, as language models with sliding windows do, and `Scale` replaces the usual 1/√d. Both work with `AttentionWith` and `AttentionCached`, with gradients.
 
 ## More control
 

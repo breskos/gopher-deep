@@ -85,14 +85,14 @@ type Session struct {
 	tokens []int // that the caches know
 	caches []grad.KeyCache
 	tape   *grad.Tape
-	turns  *grad.Angles
+	turns  *turns
 }
 
 // NewSession starts a conversation, with instructions for the model if you like.
 func (m *Model) NewSession(system ...string) *Session {
 	s := &Session{
 		m: m, caches: make([]grad.KeyCache, len(m.blocks)), tape: grad.NewTape(grad.NoGrad(), grad.Workers(m.cfg.Workers)),
-		turns: grad.NewAngles(0, 0, m.speeds),
+		turns: m.newTurns(0, 0),
 	}
 	for _, text := range system {
 		s.Messages = append(s.Messages, Message{"system", text})
@@ -142,7 +142,7 @@ func (s *Session) read(ctx context.Context, tokens []int, all func(i int, scores
 		}
 		t := s.tape
 		t.Reset()
-		s.turns.Move(len(s.tokens), len(part))
+		s.turns.move(len(s.tokens), len(part))
 		h := s.m.forward(t, t.Const(x), s.turns, s.caches, s.m.adapter)
 		if t.Err() == nil && all == nil {
 			h = t.Slice(h, 1, len(part)-1, len(part))

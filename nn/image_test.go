@@ -135,3 +135,70 @@ func TestWorkersDoNotChangeTheResult(t *testing.T) {
 		}
 	}
 }
+
+// Filters with gaps compute the same as a direct sum over the pixels, learn,
+// keep their gaps and survive saving.
+func TestDilatedConv(t *testing.T) {
+	n, err := New(Config{Input: []int{2, 9, 8}, Layers: []Layer{Conv(3, 3, Dilation(2)), Conv(2, 2, Dilation(3), Stride(2), Padding(1), NoBias())}, Rand: seeded(1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := [][]int{{3, 9, 8}, {2, 4, 4}}; !slices.EqualFunc(n.body.shapes, want, slices.Equal[[]int]) {
+		t.Fatalf("shapes %v", n.body.shapes)
+	}
+	x := random(t, seeded(2), 2, 9, 8)
+	got, err := n.Predict(x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// direct computes one layer.
+	direct := func(in []float64, c, h, w int, l *conv, out []int) []float64 {
+		weights, d := l.weight.Value.Data(), l.dilation
+		y := make([]float64, out[0]*out[1]*out[2])
+		for f := range out[0] {
+			for i := range out[1] {
+				for j := range out[2] {
+					sum := 0.0
+					if l.bias != nil {
+						sum = float64(l.bias.Value.Data()[f])
+					}
+					for k := range c {
+						for a := range l.size {
+							for b := range l.size {
+								p, q := i*l.stride-l.pad+a*d, j*l.stride-l.pad+b*d
+								if p >= 0 && p < h && q >= 0 && q < w {
+									sum += in[(k*h+p)*w+q] * float64(weights[((f*c+k)*l.size+a)*l.size+b])
+								}
+							}
+						}
+					}
+					y[(f*out[1]+i)*out[2]+j] = sum
+				}
+			}
+		}
+		return y
+	}
+	in := make([]float64, 2*9*8)
+	for i, v := range x.Data() {
+		in[i] = float64(v)
+	}
+	first, second := n.body.layers[0].(*conv), n.body.layers[1].(*conv)
+	want := direct(direct(in, 2, 9, 8, first, []int{3, 9, 8}), 3, 9, 8, second, []int{2, 4, 4})
+	for i := range want {
+		if math.Abs(float64(got[i])-want[i]) > 1e-4 {
+			t.Fatalf("value %d is %v, want %v", i, got[i], want[i])
+		}
+	}
+	set, err := data.Regression(random(t, seeded(3), 8, 2, 9, 8), random(t, seeded(4), 8, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := slices.Clone(first.weight.Value.Data())
+	if _, err := Fit(context.Background(), n, set, nil, FitConfig{Epochs: 3, BatchSize: 4, LearningRate: 0.01, Rand: seeded(5)}); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Equal(before, first.weight.Value.Data()) || len(before) != 3*2*9 {
+		t.Error("the filters did not learn or have the wrong size")
+	}
+	checkRestore(t, n, x)
+}

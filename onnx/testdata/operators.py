@@ -272,7 +272,7 @@ case("text encoder", [
     inputs={"ids": ([6], T.INT64), "seen": ([6], T.BOOL)})
 
 # Networks that are refused, with a word of the message.
-case("unknown operator", [N("TopK", ["x", "k"], ["y", "z"])], [2, 3], {"k": i(1)}, refused="TopK")
+case("unknown operator", [N("NonZero", ["x"], ["y"])], [2, 3], refused="NonZero")
 case("Softmax over samples", [N("Softmax", ["x"], ["y"], axis=0)], [3], refused="samples")
 case("Floor", [N("Floor", ["x"], ["y"])], [3], refused="Floor")
 case("rounding", [N("Cast", ["x"], ["a"], to=T.INT64), N("Cast", ["a"], ["y"], to=T.FLOAT)], [3], refused="rounded")
@@ -365,7 +365,21 @@ case("Einsum, mixed samples", [N("Einsum", ["x", "x"], ["y"], equation="bi,cb->b
 case("DequantizeLinear", [
     N("DequantizeLinear", ["w", "s", "z"], ["f"], axis=0), N("DequantizeLinear", ["b", "s1"], ["g"]), N("Conv", ["x", "f", "g"], ["y"])],
     [2, 4, 4], {"w": rng.integers(-127, 127, size=(3, 2, 3, 3)).astype(np.int8), "s": np.float32([0.01, 0.02, 0.005]), "z": np.int8([0, 3, -4]), "b": np.int32([100, -50, 7]), "s1": np.float32(0.01)})
-case("QuantizeLinear", [N("QuantizeLinear", ["x", "s"], ["a"]), N("DequantizeLinear", ["a", "s"], ["y"])], [3], {"s": np.float32(0.1)}, refused="QuantizeLinear")
+case("QuantizeLinear", [N("QuantizeLinear", ["x", "s"], ["a"]), N("DequantizeLinear", ["a", "s"], ["y"])], [3], {"s": np.float32(0.1)})
+case("QuantizeLinear, int8", [N("QuantizeLinear", ["x", "s", "z"], ["a"]), N("DequantizeLinear", ["a", "s", "z"], ["y"])], [3], {"s": np.float32(0.02), "z": np.int8(3)})
+case("QuantizeLinear, Conv", [N("QuantizeLinear", ["x", "s", "z"], ["a"]), N("DequantizeLinear", ["a", "s", "z"], ["b"]),
+                              N("DequantizeLinear", ["q", "ws"], ["w"], axis=0), N("Conv", ["b", "w"], ["c"], kernel_shape=[3, 3], pads=[1, 1, 1, 1]),
+                              N("QuantizeLinear", ["c", "s2", "z"], ["d"]), N("DequantizeLinear", ["d", "s2", "z"], ["y"])],
+     [2, 4, 4], {"s": np.float32(0.03), "z": np.uint8(128), "q": rng.integers(-127, 128, (3, 2, 3, 3)).astype(np.int8),
+                 "ws": np.array([0.01, 0.02, 0.015], np.float32), "s2": np.float32(0.05)})
+case("QLinearMatMul", [N("QuantizeLinear", ["x", "s", "z"], ["a"]), N("QLinearMatMul", ["a", "s", "z", "q", "ws", "wz", "s2", "z"], ["b"]),
+                       N("DequantizeLinear", ["b", "s2", "z"], ["y"])],
+     [4], {"s": np.float32(0.03), "z": np.uint8(128), "q": rng.integers(0, 256, (4, 3)).astype(np.uint8), "ws": np.float32(0.01), "wz": np.uint8(120), "s2": np.float32(0.05)})
+case("MatMulInteger", [N("DynamicQuantizeLinear", ["x"], ["a", "s", "z"]), N("MatMulInteger", ["a", "q", "z"], ["b"]), N("Cast", ["b"], ["c"], to=T.FLOAT),
+                       N("Mul", ["s", "ws"], ["m"]), N("Mul", ["c", "m"], ["y"])],
+     [4], {"q": rng.integers(-127, 128, (4, 3)).astype(np.int8), "ws": np.float32(0.01)})
+case("TopK", [N("TopK", ["x", "k"], ["y", "i"])], [3, 5], {"k": i(2)})
+case("TopK, smallest", [N("TopK", ["x", "k"], ["y", "i"], axis=1, largest=0)], [3, 5], {"k": i(2)})
 for mode in ["linear", "cubic"]:
     for how in ["half_pixel", "pytorch_half_pixel", "align_corners", "asymmetric"]:
         case(f"Resize, {mode}, {how}", [N("Resize", ["x", "", "s"], ["y"], mode=mode, coordinate_transformation_mode=how)], [2, 3, 4], {"s": np.float32([1, 1, 2.5, 3])})
