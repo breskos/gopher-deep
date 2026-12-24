@@ -555,7 +555,7 @@ func plain(n nn.Node, in []int) nn.Layer {
 		}
 		return nn.Reshape(n.Dims...)
 	case "mean":
-		if len(n.Args) == 0 && len(in) == 3 && slices.Equal(n.Dims, []int{1, 2}) {
+		if len(n.Args) == 0 && (len(in) == 3 && slices.Equal(n.Dims, []int{1, 2}) || len(in) == 4 && slices.Equal(n.Dims, []int{1, 2, 3})) {
 			return nn.GlobalAvgPool()
 		}
 		if len(n.Args) == 0 && len(in) == 2 && slices.Equal(n.Dims, []int{0}) {

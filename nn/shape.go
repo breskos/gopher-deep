@@ -44,18 +44,26 @@ type upsample struct{ factor int }
 func Upsample(factor int) Layer { return upsample{factor} }
 
 func (u upsample) Build(_ *Builder, in []int) ([]int, error) {
-	if len(in) != 3 {
+	if len(in) != 3 && len(in) != 4 {
 		return nil, errImage(in)
 	}
 	if u.factor < 1 || u.factor > 1<<16 {
 		return nil, fmt.Errorf("invalid factor %d", u.factor)
 	}
-	out := []int{in[0], in[1] * u.factor, in[2] * u.factor}
+	out := []int{in[0]}
+	for _, d := range in[1:] {
+		out = append(out, d*u.factor)
+	}
 	_, err := tensor.Size(out)
 	return out, err
 }
-func (u upsample) Forward(t *grad.Tape, x *grad.Var) *grad.Var { return t.Upsample2D(x, u.factor) }
-func (u upsample) spec() spec                                  { return spec{Type: "upsample", Size: u.factor} }
+func (u upsample) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
+	if x.Dims() == 5 {
+		return t.Upsample3D(x, u.factor)
+	}
+	return t.Upsample2D(x, u.factor)
+}
+func (u upsample) spec() spec { return spec{Type: "upsample", Size: u.factor} }
 
 type convTranspose struct{ conv }
 
@@ -80,8 +88,8 @@ func (c *convTranspose) Build(b *Builder, in []int) ([]int, error) {
 	if c.weight != nil {
 		return nil, ErrBuilt
 	}
-	if len(in) != 3 {
-		return nil, errImage(in)
+	if err := c.shape(in); err != nil {
+		return nil, err
 	}
 	if err := c.check(); err != nil {
 		return nil, err
@@ -92,16 +100,20 @@ func (c *convTranspose) Build(b *Builder, in []int) ([]int, error) {
 	if c.size > 1<<16 || c.stride > 1<<16 {
 		return nil, fmt.Errorf("invalid size %d or stride %d", c.size, c.stride)
 	}
-	h, w := (in[1]-1)*c.stride+c.size-2*c.pad, (in[2]-1)*c.stride+c.size-2*c.pad
-	if h < 1 || w < 1 {
-		return nil, fmt.Errorf("padding %d leaves nothing of the image", c.pad)
+	out := []int{c.filters}
+	for i := range in[1:] {
+		size, stride, pad := c.along(in, i)
+		n := (in[1+i]-1)*stride + size - 2*pad
+		if n < 1 {
+			return nil, fmt.Errorf("padding %d leaves nothing of the image", c.pad)
+		}
+		out = append(out, n)
 	}
-	area := c.size * c.size
-	c.weight = b.Weights("weight", in[0]*area, c.filters*area, in[0], c.filters, c.size, c.size)
+	window, area := c.window(in)
+	c.weight = b.Weights("weight", in[0]*area, c.filters*area, append([]int{in[0], c.filters}, window...)...)
 	if !c.noBias {
 		c.bias = b.Constant("bias", 0, c.filters)
 	}
-	out := []int{c.filters, h, w}
 	_, err := tensor.Size(out)
 	return out, err
 }
@@ -110,6 +122,10 @@ func (c *convTranspose) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 	var bias *grad.Var
 	if c.bias != nil {
 		bias = t.Param(c.bias)
+	}
+	if x.Dims() == 5 {
+		stride, pad := c.deep()
+		return t.ConvTranspose3D(x, t.Param(c.weight), bias, stride, pad)
 	}
 	return t.ConvTranspose2D(x, t.Param(c.weight), bias, c.stride, c.pad)
 }
@@ -147,15 +163,19 @@ type channelsLast struct{}
 func ChannelsLast() Layer { return channelsLast{} }
 
 func (channelsLast) Build(_ *Builder, in []int) ([]int, error) {
-	if len(in) != 3 {
+	if len(in) != 3 && len(in) != 4 {
 		return nil, errImage(in)
 	}
-	return []int{in[1], in[2], in[0]}, nil
+	return append(in[1:len(in):len(in)], in[0]), nil
 }
 
 func (channelsLast) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
-	n, c, h, w := max(x.Dim(0), 1), x.Dim(1), x.Dim(2), x.Dim(3)
-	return t.Reshape(t.Transpose(t.Reshape(x, n, c, h*w), 1, 2), n, h, w, c)
+	if t.Err() != nil {
+		return x
+	}
+	in := x.Shape()
+	out := append(append([]int{in[0]}, in[2:]...), in[1])
+	return t.Reshape(t.Transpose(t.Reshape(x, in[0], in[1], -1), 1, 2), out...)
 }
 func (channelsLast) spec() spec { return spec{Type: "channelslast"} }
 
@@ -163,7 +183,7 @@ func (channelsLast) spec() spec { return spec{Type: "channelslast"} }
 // images, otherwise the last dimension.
 func join(shapes [][]int) (out []int, dim int, err error) {
 	out = slices.Clone(shapes[0])
-	if len(out) != 3 {
+	if len(out) < 3 {
 		dim = len(out) - 1
 	}
 	for _, s := range shapes[1:] {
@@ -330,10 +350,11 @@ type pixelSteps struct{}
 func PixelSteps() Layer { return pixelSteps{} }
 
 func (pixelSteps) Build(_ *Builder, in []int) ([]int, error) {
-	if len(in) != 3 {
+	if len(in) != 3 && len(in) != 4 {
 		return nil, errImage(in)
 	}
-	return []int{in[1] * in[2], in[0]}, nil
+	steps, err := tensor.Size(in[1:])
+	return []int{steps, in[0]}, err
 }
 
 func (pixelSteps) Forward(t *grad.Tape, x *grad.Var) *grad.Var {

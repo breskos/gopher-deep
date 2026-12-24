@@ -140,17 +140,14 @@ func ImageFolder(dir string, size ImageSize) (set Dataset, labels []string, err 
 		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
 			continue
 		}
-		files, err := os.ReadDir(filepath.Join(dir, e.Name()))
+		files, err := images(filepath.Join(dir, e.Name()))
 		if err != nil {
 			return nil, nil, err
 		}
-		for _, f := range files {
-			switch strings.ToLower(filepath.Ext(f.Name())) {
-			case ".png", ".jpg", ".jpeg", ".gif":
-				s.files = append(s.files, filepath.Join(dir, e.Name(), f.Name()))
-				s.classes = append(s.classes, len(labels))
-			}
+		for range files {
+			s.classes = append(s.classes, len(labels))
 		}
+		s.files = append(s.files, files...)
 		labels = append(labels, e.Name())
 	}
 	if len(s.files) == 0 {

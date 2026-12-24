@@ -196,6 +196,9 @@ func (c *conv1d) Build(b *Builder, in []int) ([]int, error) {
 	if c.weight != nil {
 		return nil, ErrBuilt
 	}
+	if c.flat {
+		return nil, errors.New("Flat is an option for volumes")
+	}
 	if len(in) != 2 {
 		return nil, errSequence(in)
 	}

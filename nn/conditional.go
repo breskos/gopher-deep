@@ -100,7 +100,7 @@ func (m *modulate) Build(b *Builder, in []int) ([]int, error) {
 		return nil, errors.New("Modulate only works inside Conditional")
 	}
 	values := in[len(in)-1]
-	if len(in) == 3 {
+	if len(in) >= 3 {
 		values = in[0]
 	}
 	m.weight, m.bias = b.Constant("weight", 0, 2*values, b.condition), b.Constant("bias", 0, 2*values)

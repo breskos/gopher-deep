@@ -32,6 +32,7 @@ type layer struct {
 	To            int     `json:"to"`
 	Shape         []int   `json:"shape"`
 	Dilation      int     `json:"dilation"`
+	Flat          bool    `json:"flat"`
 	Epsilon       float64 `json:"epsilon"`
 	Nodes         []struct {
 		Op   string    `json:"op"`
@@ -176,9 +177,13 @@ func (g *graph) layer(l layer, path string, x result) (result, error) {
 	case "reshape":
 		return give(g.reshape(x.name, l.Shape...), l.Shape...)
 	case "channelslast":
+		if len(in) == 4 {
+			return give(g.transpose(x.name, 0, 2, 3, 4, 1), in[1], in[2], in[3], in[0])
+		}
 		return give(g.transpose(x.name, 0, 2, 3, 1), in[1], in[2], in[0])
 	case "pixelsteps":
-		return give(g.reshape(g.transpose(x.name, 0, 2, 3, 1), in[1]*in[2], in[0]), in[1]*in[2], in[0])
+		n := product(in[1:])
+		return give(g.transpose(g.reshape(x.name, in[0], n), 0, 2, 1), n, in[0])
 	case "conv", "convtranspose":
 		return g.conv(l, path, x)
 	case "conv1d":
@@ -188,22 +193,25 @@ func (g *graph) layer(l layer, path string, x result) (result, error) {
 		if stride == 0 {
 			stride = l.Size
 		}
-		op, settings := "MaxPool", window(l.Size, stride, l.Pad)
+		op, settings := "MaxPool", window(in, l, l.Size, stride)
 		if l.Type == "avgpool" {
 			op, settings = "AveragePool", append(settings, attribute{"count_include_pad", 1})
 		}
-		return give(g.add(op, []string{x.name}, settings...), in[0], (in[1]+2*l.Pad-l.Size)/stride+1, (in[2]+2*l.Pad-l.Size)/stride+1)
+		return give(g.add(op, []string{x.name}, settings...), slid(in, l, l.Size, stride, in[0])...)
 	case "globalavgpool":
 		return give(g.reshape(g.add("GlobalAveragePool", []string{x.name}), in[0]), in[0])
 	case "upsample":
-		f := float32(l.Size)
-		return give(g.add("Resize", []string{x.name, "", g.constant([]int{4}, []float32{1, 1, f, f})},
+		scales, shape := []float32{1, 1}, []int{in[0]}
+		for _, n := range in[1:] {
+			scales, shape = append(scales, float32(l.Size)), append(shape, n*l.Size)
+		}
+		return give(g.add("Resize", []string{x.name, "", g.constant([]int{len(scales)}, scales)},
 			attribute{"mode", "nearest"}, attribute{"nearest_mode", "floor"}, attribute{"coordinate_transformation_mode", "asymmetric"}),
-			in[0], in[1]*l.Size, in[2]*l.Size)
+			shape...)
 	case "normalize":
 		shape := []int{len(l.Mean)}
-		if len(in) == 3 {
-			shape = []int{len(l.Mean), 1, 1}
+		if len(in) >= 3 {
+			shape = append(shape, slices.Repeat([]int{1}, len(in)-1)...)
 		}
 		return keep(g.add("Div", []string{g.add("Sub", []string{x.name, g.constant(shape, l.Mean)}), g.constant(shape, l.Deviation)}))
 	case "batchnorm", "layernorm", "groupnorm":
@@ -315,8 +323,8 @@ func (g *graph) layer(l layer, path string, x result) (result, error) {
 			return x, err
 		}
 		n, shape := in[len(in)-1], []int{1, in[len(in)-1]}
-		if len(in) == 3 {
-			n, shape = in[0], []int{in[0], 1, 1}
+		if len(in) >= 3 {
+			n, shape = in[0], append([]int{in[0]}, slices.Repeat([]int{1}, len(in)-1)...)
 		} else if len(in) == 1 {
 			shape = in
 		}
@@ -351,7 +359,7 @@ func (g *graph) layer(l layer, path string, x result) (result, error) {
 func (g *graph) join(all ...result) (result, error) {
 	shape := slices.Clone(all[0].shape)
 	dim := len(shape) - 1
-	if len(shape) == 3 {
+	if len(shape) >= 3 {
 		dim = 0
 	}
 	names := []string{all[0].name}
@@ -386,8 +394,30 @@ func turned(w values) values {
 	return values{[]int{cols, rows}, out}
 }
 
-func window(size, stride, pad int) []attribute {
-	return []attribute{{"kernel_shape", []int{size, size}}, {"strides", []int{stride, stride}}, {"pads", []int{pad, pad, pad, pad}}}
+// window describes windows over images, or over volumes for inputs [c, d, h, w].
+func window(in []int, l layer, size, stride int) []attribute {
+	n := len(in) - 1
+	sizes, strides, pads := slices.Repeat([]int{size}, n), slices.Repeat([]int{stride}, n), slices.Repeat([]int{l.Pad}, 2*n)
+	if l.Flat {
+		sizes[0], strides[0], pads[0], pads[n] = 1, 1, 0, 0
+	}
+	return []attribute{{"kernel_shape", sizes}, {"strides", strides}, {"pads", pads}}
+}
+
+// slid returns the shape after such windows have moved over the input.
+func slid(in []int, l layer, size, stride, channels int) []int {
+	out := []int{channels}
+	for i, n := range in[1:] {
+		switch {
+		case l.Flat && i == 0:
+			out = append(out, n)
+		case l.Type == "convtranspose":
+			out = append(out, (n-1)*stride+size-2*l.Pad)
+		default:
+			out = append(out, (n+2*l.Pad-size)/stride+1)
+		}
+	}
+	return out
 }
 
 func (g *graph) conv(l layer, path string, x result) (result, error) {
@@ -403,14 +433,12 @@ func (g *graph) conv(l layer, path string, x result) (result, error) {
 		}
 		in = append(in, bias)
 	}
-	settings := window(l.Kernel, l.Stride, l.Pad)
+	settings, shape := window(x.shape, l, l.Kernel, l.Stride), slid(x.shape, l, l.Kernel, l.Stride, l.Size)
 	if l.Type == "convtranspose" {
-		grow := func(n int) int { return (n-1)*l.Stride + l.Kernel - 2*l.Pad }
-		return result{name: g.add("ConvTranspose", in, settings...), shape: []int{l.Size, grow(x.shape[1]), grow(x.shape[2])}}, nil
+		return result{name: g.add("ConvTranspose", in, settings...), shape: shape}, nil
 	}
-	shrink := func(n int) int { return (n+2*l.Pad-l.Kernel)/l.Stride + 1 }
 	settings = append(settings, attribute{"group", max(l.Groups, 1)})
-	return result{name: g.add("Conv", in, settings...), shape: []int{l.Size, shrink(x.shape[1]), shrink(x.shape[2])}}, nil
+	return result{name: g.add("Conv", in, settings...), shape: shape}, nil
 }
 
 // conv1d turns the sequence, because ONNX expects the values before the steps.
@@ -560,9 +588,10 @@ func (g *graph) residual(l layer, path string, x result) (result, error) {
 		return x, err
 	}
 	if !slices.Equal(x.shape, y.shape) {
-		if len(x.shape) == 3 {
-			stride := (x.shape[1] + y.shape[1] - 1) / y.shape[1]
-			x, err = g.sequential([]layer{{Type: "conv", Size: y.shape[0], Kernel: 1, Stride: stride}, {Type: "batchnorm"}}, path+"shortcut.", x)
+		if last := len(x.shape) - 1; last >= 2 {
+			stride := (x.shape[last] + y.shape[last] - 1) / y.shape[last]
+			flat := last == 3 && x.shape[1] == y.shape[1]
+			x, err = g.sequential([]layer{{Type: "conv", Size: y.shape[0], Kernel: 1, Stride: stride, Flat: flat}, {Type: "batchnorm"}}, path+"shortcut.", x)
 		} else {
 			x.name, err = g.dense(path+"shortcut.", x.name)
 		}

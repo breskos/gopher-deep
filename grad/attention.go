@@ -154,14 +154,14 @@ func (t *Tape) SetCondition(v *Var) { t.condition = v }
 func (t *Tape) Condition() *Var { return t.condition }
 
 // Modulate returns x·(1+scale) + shift. scale and shift [n, values] have one value
-// per sample for every channel of images [n, channels, height, width], or for
+// per sample for every channel of images and volumes [n, channels, ...], or for
 // every value of the last dimension of everything else.
 func (t *Tape) Modulate(x, scale, shift *Var) *Var {
 	if !t.ready("Modulate", x, scale, shift) {
 		return t.failed()
 	}
 	dim := len(x.shape) - 1
-	if len(x.shape) == 4 {
+	if len(x.shape) >= 4 {
 		dim = 1
 	}
 	if dim < 1 || !slices.Equal(scale.shape, []int{x.shape[0], x.shape[dim]}) || !slices.Equal(scale.shape, shift.shape) {

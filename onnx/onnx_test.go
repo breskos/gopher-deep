@@ -47,6 +47,14 @@ func examples() map[string]example {
 			nn.Skip(nn.MaxPool(2), nn.Conv(3, 3), nn.Upsample(2)), nn.Parallel(nn.Conv(2, 1), nn.Conv(3, 5)), nn.AvgPool(2),
 			nn.ConvTranspose(4, 4, nn.Stride(2)), nn.ConvTranspose(2, 3, nn.NoBias()), nn.ChannelsLast(),
 		}},
+		"volume": {input: []int{2, 4, 6, 6}, layers: []nn.Layer{
+			nn.Normalize([]float32{0.1, 0.2}, []float32{2, 0.5}), nn.Conv(4, 3), nn.BatchNorm(), nn.ReLU(),
+			nn.Skip(nn.MaxPool(2), nn.Conv(3, 3, nn.Flat()), nn.ConvTranspose(3, 2, nn.Stride(2))), nn.GroupNorm(1),
+			nn.Residual(nn.Conv(3, 3, nn.Flat(), nn.Stride(2))), nn.Residual(nn.Conv(4, 3, nn.Stride(2))), nn.Upsample(2), nn.AvgPool(2, nn.Flat()),
+			nn.ConvTranspose(2, 2, nn.Stride(2), nn.Flat()), nn.MaxPool(3, nn.Stride(1), nn.Padding(1)), nn.AvgPool(2),
+			nn.Parallel(nn.ChannelsLast(), nn.Sequential(nn.ChannelsLast(), nn.Tanh())), nn.Flatten(), nn.Dense(8), nn.Reshape(2, 2, 2, 1), nn.PixelSteps(), nn.Flatten(), nn.Reshape(2, 2, 2, 1),
+			nn.GlobalAvgPool(),
+		}},
 		"reshape": {input: []int{6}, layers: []nn.Layer{nn.Dense(12), nn.Reshape(3, 2, 2), nn.Conv(2, 1), nn.Flatten()}},
 		"steps": {input: []int{7, 3}, layers: []nn.Layer{
 			nn.Normalize([]float32{1, 2, 3}, []float32{1, 2, 1}), nn.GRU(4), nn.LSTM(5), nn.Conv1D(4, 3, nn.Stride(2)), nn.Conv1D(4, 3, nn.PastOnly(), nn.Dilation(2)), nn.Parallel(nn.LastStep(), nn.MeanSteps(), nn.MaxSteps()), nn.Dense(2),

@@ -20,7 +20,7 @@ type windows struct {
 func (r *importer) windows(o operator, x value, kernel []int) (windows, error) {
 	n := len(x.inner) - 1
 	w := windows{size: kernel, stride: slices.Repeat([]int{1}, max(n, 0)), before: make([]int, max(n, 0)), after: make([]int, max(n, 0))}
-	if x.at != 0 || x.known != nil || n < 1 || n > 2 || len(kernel) != n {
+	if x.at != 0 || x.known != nil || n < 1 || n > 3 || len(kernel) != n {
 		return w, unsupported("windows of the shape %v for %v", kernel, shapes([]value{x}))
 	}
 	if s, ok := o.ints("strides"); ok {
@@ -79,15 +79,47 @@ func (r *importer) windows(o operator, x value, kernel []int) (windows, error) {
 // reach returns the length of the windows with their gaps.
 func (w windows) reach(i int) int { return (w.size[i]-1)*w.spacing + 1 }
 
-// square reports whether the windows are the same in both directions.
+// square reports whether the windows are the same in all directions, except for
+// the depth of flat ones.
 func (w windows) square() bool {
-	return len(w.size) == 1 || w.size[0] == w.size[1] && w.stride[0] == w.stride[1]
+	k := 0
+	if w.flat() {
+		k = 1
+	}
+	return !slices.ContainsFunc(w.size[k:], func(n int) bool { return n != w.size[k] }) &&
+		!slices.ContainsFunc(w.stride[k:], func(n int) bool { return n != w.stride[k] })
+}
+
+// flat reports whether windows over volumes are only one layer deep.
+func (w windows) flat() bool {
+	return len(w.size) == 3 && w.size[0] == 1 && w.stride[0] == 1 && w.before[0] == 0 && w.after[0] == 0 && (w.size[1] > 1 || w.stride[1] > 1)
+}
+
+// slid returns the shape after windows with even borders have moved over x.
+func (w windows) slid(x value, channels, pad int, transposed bool) []int {
+	out := []int{channels}
+	for i, n := range x.inner[1:] {
+		p := pad
+		if i == 0 && w.flat() {
+			p = 0
+		}
+		if transposed {
+			out = append(out, (n-1)*w.stride[i]+w.size[i]-2*p)
+		} else {
+			out = append(out, (n+2*p-w.size[i])/w.stride[i]+1)
+		}
+	}
+	return out
 }
 
 // even returns the width of the border if it is the same everywhere.
 func (w windows) even() (int, bool) {
-	p := w.before[0]
+	last := len(w.before) - 1
+	p := w.before[last]
 	for i := range w.before {
+		if i == 0 && w.flat() {
+			continue
+		}
 		if w.before[i] != p || w.after[i] != p {
 			return 0, false
 		}
@@ -128,41 +160,48 @@ func (r *importer) conv(o operator, in []value) (value, error) {
 		return x, unsupported("filters of %v with strides %v; they must be square", w.size, w.stride)
 	}
 	params := map[string][]float32{}
-	opts := []nn.ConvOption{nn.Stride(w.stride[0]), nn.NoBias()}
+	last := len(w.size) - 1
+	opts := []nn.ConvOption{nn.Stride(w.stride[last])}
 	if b := optional(in, 2); !b.absent {
 		bias, err := known(b, "the bias")
 		if err != nil {
 			return x, err
 		}
-		opts, params["bias"] = opts[:1], bias.float32s()
+		params["bias"] = bias.float32s()
+	} else {
+		opts = append(opts, nn.NoBias())
+	}
+	if w.flat() {
+		opts = append(opts, nn.Flat())
 	}
 	pad, even := w.even()
 	if transposed {
 		extra, _ := o.ints("output_padding")
 		size, _ := o.ints("output_shape")
-		if len(w.size) != 2 || groups != 1 || !even || pad >= w.size[0] || len(size) > 0 || slices.ContainsFunc(extra, func(v int) bool { return v != 0 }) {
+		if last < 1 || groups != 1 || !even || pad >= w.size[last] || len(size) > 0 || slices.ContainsFunc(extra, func(v int) bool { return v != 0 }) {
 			return x, unsupported("these settings")
 		}
 		params["weight"] = weight.float32s()
-		grow := func(n int) int { return (n-1)*w.stride[0] + w.size[0] - 2*pad }
-		return r.layer(nn.ConvTranspose(filters, w.size[0], append(opts, nn.Padding(pad))...), x, []int{filters, grow(x.inner[1]), grow(x.inner[2])}, params), nil
+		return r.layer(nn.ConvTranspose(filters, w.size[last], append(opts, nn.Padding(pad))...), x, w.slid(x, filters, pad, true), params), nil
 	}
 	steps := (x.inner[1]+w.before[0]+w.after[0]-w.reach(0))/w.stride[0] + 1
 	if len(w.size) == 1 && w.before[0] == w.reach(0)-1 && w.after[0] == 0 {
 		opts = append(opts, nn.PastOnly())
 	} else {
-		if !even || pad >= w.reach(0) {
+		if !even || pad >= w.reach(last) {
 			x, pad = r.border(x, w, 0), 0
 		}
 		opts = append(opts, nn.Padding(pad))
 	}
-	size := func(i int) int { return (x.inner[i]+2*pad-w.size[0])/w.stride[0] + 1 }
-	if len(w.size) == 2 {
+	if last > 0 {
 		if groups > 1 {
+			if last > 1 {
+				return x, unsupported("filters over volumes in %d groups", groups)
+			}
 			opts = append(opts, nn.Groups(groups))
 		}
 		params["weight"] = weight.float32s()
-		return r.layer(nn.Conv(filters, w.size[0], opts...), x, []int{filters, size(1), size(2)}, params), nil
+		return r.layer(nn.Conv(filters, w.size[last], opts...), x, w.slid(x, filters, pad, false), params), nil
 	}
 	if groups != 1 {
 		return x, unsupported("filters over sequences in %d groups", groups)
@@ -235,18 +274,24 @@ func (r *importer) pool(o operator, x value) (value, error) {
 	if !w.square() {
 		return x, unsupported("windows of %v with strides %v; they must be square", w.size, w.stride)
 	}
-	if !even || pad > w.size[0]/2 {
+	last := len(w.size) - 1
+	if !even || pad > w.size[last]/2 {
 		x, pad = r.border(x, w, fill), 0
 	}
-	size := func(i int) int { return (x.inner[i]+2*pad-w.size[0])/w.stride[0] + 1 }
-	out := []int{x.inner[0], size(1), size(2)}
-	opts := []nn.ConvOption{nn.Stride(w.stride[0]), nn.Padding(pad)}
-	if largest {
-		return r.layer(nn.MaxPool(w.size[0], opts...), x, out, nil), nil
+	out := w.slid(x, x.inner[0], pad, false)
+	opts := []nn.ConvOption{nn.Stride(w.stride[last]), nn.Padding(pad)}
+	if w.flat() {
+		opts = append(opts, nn.Flat())
 	}
-	y := r.layer(nn.AvgPool(w.size[0], opts...), x, out, nil)
+	if largest {
+		return r.layer(nn.MaxPool(w.size[last], opts...), x, out, nil), nil
+	}
+	y := r.layer(nn.AvgPool(w.size[last], opts...), x, out, nil)
 	if counted {
 		return y, nil
+	}
+	if last > 1 {
+		return x, unsupported("averages without the border over volumes")
 	}
 	// The mean of the values without the border.
 	inside := func(d, i int) int {
@@ -262,7 +307,7 @@ func (r *importer) pool(o operator, x value) (value, error) {
 
 func (r *importer) resize(o operator, in []value) (value, error) {
 	x := in[0]
-	if x.at != 0 || x.known != nil || len(x.inner) != 3 {
+	if x.at != 0 || x.known != nil || len(x.inner) != 3 && len(x.inner) != 4 {
 		return x, unsupported("the shape %v", shapes(in[:1]))
 	}
 	if mode := o.text("mode", "nearest"); mode != "nearest" {
@@ -290,13 +335,13 @@ func (r *importer) resize(o operator, in []value) (value, error) {
 	}
 	sizes := optional(in, 3)
 	switch {
-	case !scales.absent && scales.known != nil && scales.known.len() == 4:
-		for i := range 4 {
+	case !scales.absent && scales.known != nil && scales.known.len() == len(x.inner)+1:
+		for i := range len(x.inner) + 1 {
 			if err := add(scales.known.at(i), i < 2); err != nil {
 				return x, err
 			}
 		}
-	case !sizes.absent && sizes.known != nil && sizes.known.len() == 4:
+	case !sizes.absent && sizes.known != nil && sizes.known.len() == len(x.inner)+1:
 		for i, d := range x.shape() {
 			f := sizes.known.at(i) / float64(d)
 			if i == 0 && r.fixed > 0 && sizes.known.at(0) == float64(r.fixed) {
@@ -309,7 +354,11 @@ func (r *importer) resize(o operator, in []value) (value, error) {
 	default:
 		return x, unsupported("the new size; it must be constant")
 	}
-	return r.layer(nn.Upsample(factor), x, []int{x.inner[0], x.inner[1] * factor, x.inner[2] * factor}, nil), nil
+	shape := x.inner[:1:1]
+	for _, d := range x.inner[1:] {
+		shape = append(shape, d*factor)
+	}
+	return r.layer(nn.Upsample(factor), x, shape, nil), nil
 }
 
 func (r *importer) batchNorm(o operator, in []value) (value, error) {

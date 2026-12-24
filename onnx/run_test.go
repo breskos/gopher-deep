@@ -414,10 +414,12 @@ func compute(t *testing.T, n slowOperator, in []slowArray) slowArray {
 		}
 		return y
 	case "GlobalAveragePool":
-		size := x.shape[2] * x.shape[3]
-		return build([]int{x.shape[0], x.shape[1], 1, 1}, func(at []int) (s float64) {
+		shape := slices.Repeat([]int{1}, len(x.shape))
+		copy(shape, x.shape[:2])
+		size := product(x.shape[2:])
+		return build(shape, func(at []int) (s float64) {
 			for i := range size {
-				s += x.get([]int{at[0], at[1], i / x.shape[3], i % x.shape[3]}) / float64(size)
+				s += x.v[(at[0]*x.shape[1]+at[1])*size+i] / float64(size)
 			}
 			return s
 		})
@@ -500,10 +502,12 @@ func convolve(n slowOperator, in []slowArray) slowArray {
 }
 
 func convolveTransposed(n slowOperator, in []slowArray) slowArray {
-	x, w, stride, pad := in[0], in[1], n.ints["strides"][0], n.ints["pads"][0]
-	size := w.shape[2]
-	h, b := (x.shape[2]-1)*stride+size-2*pad, (x.shape[3]-1)*stride+size-2*pad
-	y := build([]int{x.shape[0], w.shape[1], h, b}, func(at []int) float64 {
+	x, w, strides, pads := in[0], in[1], n.ints["strides"], n.ints["pads"]
+	shape := []int{x.shape[0], w.shape[1]}
+	for d := range strides {
+		shape = append(shape, (x.shape[d+2]-1)*strides[d]+w.shape[d+2]-2*pads[d])
+	}
+	y := build(shape, func(at []int) float64 {
 		if len(in) > 2 {
 			return in[2].v[at[1]]
 		}
@@ -511,10 +515,15 @@ func convolveTransposed(n slowOperator, in []slowArray) slowArray {
 	})
 	each(x.shape, func(at []int) {
 		each(w.shape[1:], func(k []int) {
-			r, c := at[2]*stride-pad+k[1], at[3]*stride-pad+k[2]
-			if r >= 0 && r < h && c >= 0 && c < b {
-				y.v[((at[0]*w.shape[1]+k[0])*h+r)*b+c] += x.get(at) * w.get([]int{at[1], k[0], k[1], k[2]})
+			to := at[0]*shape[1] + k[0]
+			for d := range strides {
+				p := at[d+2]*strides[d] - pads[d] + k[d+1]
+				if p < 0 || p >= shape[d+2] {
+					return
+				}
+				to = to*shape[d+2] + p
 			}
+			y.v[to] += x.get(at) * w.get(append([]int{at[1]}, k...))
 		})
 	})
 	return y

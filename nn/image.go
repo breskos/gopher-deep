@@ -33,6 +33,11 @@ func Groups(n int) ConvOption { return func(c *conv) { c.groups = n } }
 // With the same number of weights, they cover n times as much time.
 func Dilation(n int) ConvOption { return func(c *conv) { c.dilation = n } }
 
+// Flat makes the filters or windows for volumes only one layer deep, so the depth
+// stays as it is. It suits volumes with few layers that are far apart, and videos
+// [channels, frames, height, width].
+func Flat() ConvOption { return func(c *conv) { c.flat = true } }
+
 // PastOnly lets the filters of Conv1D look only at the current and earlier
 // steps. Forecasts need it, and a Stepper can compute such a network value by
 // value.
@@ -43,13 +48,16 @@ type conv struct {
 	groups                     int // 0 or 1 for a usual convolution
 	noBias                     bool
 	dilation                   int // 0 or 1 for filters without gaps
-	past, padSet               bool
+	past, padSet, flat         bool
 	weight, bias               *grad.Param
 }
 
 // Conv returns a 2D convolution: filters of size×size pixels slide over an
 // image of shape [channels, height, width] and find the same pattern
 // everywhere. The result has the shape [filters, height, width].
+//
+// Volumes [channels, depth, height, width] work the same way, with filters of
+// size×size×size values. So do all other layers for images.
 func Conv(filters, size int, opts ...ConvOption) Layer {
 	c := &conv{filters: filters, size: size, stride: 1, pad: (size - 1) / 2}
 	for _, o := range opts {
@@ -73,8 +81,8 @@ func (c *conv) Build(b *Builder, in []int) ([]int, error) {
 	if c.weight != nil {
 		return nil, ErrBuilt
 	}
-	if len(in) != 3 {
-		return nil, errImage(in)
+	if err := c.shape(in); err != nil {
+		return nil, err
 	}
 	if err := c.check(); err != nil {
 		return nil, err
@@ -85,19 +93,65 @@ func (c *conv) Build(b *Builder, in []int) ([]int, error) {
 	if c.pad >= c.size {
 		return nil, fmt.Errorf("padding %d must be smaller than the filter size %d", c.pad, c.size)
 	}
-	h, w := in[1]+2*c.pad-c.size, in[2]+2*c.pad-c.size
-	if h < 0 || w < 0 {
-		return nil, fmt.Errorf("filters of size %d are larger than the image", c.size)
+	out := []int{c.filters}
+	for i := range in[1:] {
+		size, stride, pad := c.along(in, i)
+		n := in[1+i] + 2*pad - size
+		if n < 0 {
+			return nil, fmt.Errorf("filters of size %d are larger than the image", c.size)
+		}
+		out = append(out, n/stride+1)
 	}
-	area, groups := c.size*c.size, max(c.groups, 1)
+	groups := max(c.groups, 1)
+	if groups > 1 && len(in) == 4 {
+		return nil, errors.New("Groups does not work with volumes")
+	}
 	if in[0]%groups != 0 {
 		return nil, fmt.Errorf("%d channels cannot be divided into %d groups", in[0], groups)
 	}
-	c.weight = b.Weights("weight", in[0]/groups*area, c.filters/groups*area, c.filters, in[0]/groups, c.size, c.size)
+	window, area := c.window(in)
+	c.weight = b.Weights("weight", in[0]/groups*area, c.filters/groups*area, append([]int{c.filters, in[0] / groups}, window...)...)
 	if !c.noBias {
 		c.bias = b.Constant("bias", 0, c.filters)
 	}
-	return []int{c.filters, h/c.stride + 1, w/c.stride + 1}, nil
+	return out, nil
+}
+
+// shape checks that the input is an image or a volume.
+func (c *conv) shape(in []int) error {
+	if len(in) != 3 && len(in) != 4 {
+		return errImage(in)
+	}
+	if c.flat && len(in) == 3 {
+		return errors.New("Flat is an option for volumes")
+	}
+	return nil
+}
+
+// along returns the settings for dimension i after the channels.
+func (c *conv) along(in []int, i int) (size, stride, pad int) {
+	if c.flat && len(in) == 4 && i == 0 {
+		return 1, 1, 0
+	}
+	return c.size, c.stride, c.pad
+}
+
+// window returns the shape of a filter and its number of values.
+func (c *conv) window(in []int) (shape []int, area int) {
+	area = 1
+	for i := range in[1:] {
+		size, _, _ := c.along(in, i)
+		shape, area = append(shape, size), area*size
+	}
+	return shape, area
+}
+
+// deep returns stride and padding for the depth of volumes and for the rest.
+func (c *conv) deep() (stride, pad [2]int) {
+	if c.flat {
+		return [2]int{1, c.stride}, [2]int{0, c.pad}
+	}
+	return [2]int{c.stride, c.stride}, [2]int{c.pad, c.pad}
 }
 
 func (c *conv) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
@@ -105,11 +159,15 @@ func (c *conv) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 	if c.bias != nil {
 		bias = t.Param(c.bias)
 	}
+	if x.Dims() == 5 {
+		stride, pad := c.deep()
+		return t.Conv3D(x, t.Param(c.weight), bias, stride, pad)
+	}
 	return t.GroupedConv2D(x, t.Param(c.weight), bias, c.stride, c.pad, max(c.groups, 1))
 }
 
 func (c *conv) spec() spec {
-	s := spec{Type: "conv", Size: c.filters, Kernel: c.size, Stride: c.stride, Pad: c.pad, NoBias: c.noBias}
+	s := spec{Type: "conv", Size: c.filters, Kernel: c.size, Stride: c.stride, Pad: c.pad, NoBias: c.noBias, Flat: c.flat}
 	if c.groups > 1 {
 		s.Groups = c.groups
 	}
@@ -117,12 +175,12 @@ func (c *conv) spec() spec {
 }
 
 func errImage(in []int) error {
-	return fmt.Errorf("needs images of shape [channels, height, width], got %v", in)
+	return fmt.Errorf("needs images of shape [channels, height, width] or volumes [channels, depth, height, width], got %v", in)
 }
 
 type pool struct {
 	size, stride, pad int
-	max               bool
+	max, flat         bool
 	wrong             bool // an option that pooling does not have, reported by Build
 }
 
@@ -134,7 +192,7 @@ func MaxPool(size int, opts ...ConvOption) Layer {
 	for _, o := range opts {
 		o(&c)
 	}
-	return pool{size, c.stride, c.pad, true, c.noBias || c.groups != 0 || c.dilation != 0 || c.past}
+	return pool{size, c.stride, c.pad, true, c.flat, c.noBias || c.groups != 0 || c.dilation != 0 || c.past}
 }
 
 // AvgPool returns a layer that computes the mean of every size×size values,
@@ -147,27 +205,42 @@ func AvgPool(size int, opts ...ConvOption) Layer {
 }
 
 func (p pool) Build(_ *Builder, in []int) ([]int, error) {
-	if len(in) != 3 {
-		return nil, errImage(in)
+	c := conv{size: p.size, stride: p.stride, pad: p.pad, flat: p.flat}
+	if err := c.shape(in); err != nil {
+		return nil, err
 	}
 	if p.wrong {
-		return nil, errors.New("pooling has only the options Stride and Padding")
+		return nil, errors.New("pooling has only the options Stride, Padding and Flat")
 	}
-	if p.size < 1 || p.stride < 1 || p.pad < 0 || p.pad > p.size/2 || min(in[1], in[2])+2*p.pad < p.size {
+	smallest := min(in[len(in)-2], in[len(in)-1])
+	if len(in) == 4 && !p.flat {
+		smallest = min(smallest, in[1])
+	}
+	if p.size < 1 || p.stride < 1 || p.pad < 0 || p.pad > p.size/2 || smallest+2*p.pad < p.size {
 		return nil, fmt.Errorf("invalid window size %d with stride %d and padding %d", p.size, p.stride, p.pad)
 	}
-	return []int{in[0], (in[1]+2*p.pad-p.size)/p.stride + 1, (in[2]+2*p.pad-p.size)/p.stride + 1}, nil
+	out := in[:1:1]
+	for i := range in[1:] {
+		size, stride, pad := c.along(in, i)
+		out = append(out, (in[1+i]+2*pad-size)/stride+1)
+	}
+	return out, nil
 }
 
 func (p pool) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
-	if p.max {
+	switch deep := x.Dims() == 5 && !p.flat; {
+	case deep && p.max:
+		return t.MaxPool3D(x, p.size, p.stride, p.pad)
+	case deep:
+		return t.AvgPool3D(x, p.size, p.stride, p.pad)
+	case p.max:
 		return t.MaxPool2D(x, p.size, p.stride, p.pad)
 	}
 	return t.AvgPool2D(x, p.size, p.stride, p.pad)
 }
 
 func (p pool) spec() spec {
-	s := spec{Type: "avgpool", Size: p.size, Pad: p.pad}
+	s := spec{Type: "avgpool", Size: p.size, Pad: p.pad, Flat: p.flat}
 	if p.max {
 		s.Type = "maxpool"
 	}
@@ -185,13 +258,15 @@ type globalAvgPool struct{}
 func GlobalAvgPool() Layer { return globalAvgPool{} }
 
 func (globalAvgPool) Build(_ *Builder, in []int) ([]int, error) {
-	if len(in) != 3 {
+	if len(in) != 3 && len(in) != 4 {
 		return nil, errImage(in)
 	}
 	return in[:1], nil
 }
-func (globalAvgPool) Forward(t *grad.Tape, x *grad.Var) *grad.Var { return t.MeanLast(x, 2) }
-func (globalAvgPool) spec() spec                                  { return spec{Type: "globalavgpool"} }
+func (globalAvgPool) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
+	return t.MeanLast(x, max(x.Dims()-2, 1))
+}
+func (globalAvgPool) spec() spec { return spec{Type: "globalavgpool"} }
 
 type normalize struct{ mean, deviation []float32 }
 
@@ -310,9 +385,14 @@ func (r *residual) Build(b *Builder, in []int) ([]int, error) {
 	if same {
 		return out, nil
 	}
-	if len(in) == 3 {
-		stride := (in[1] + out[1] - 1) / out[1]
-		r.shortcut = Sequential(Conv(out[0], 1, Stride(stride), NoBias()), BatchNorm())
+	if len(in) >= 3 {
+		last := len(in) - 1
+		stride := (in[last] + out[last] - 1) / out[last]
+		opts := []ConvOption{Stride(stride), NoBias()}
+		if len(in) == 4 && in[1] == out[1] {
+			opts = append(opts, Flat())
+		}
+		r.shortcut = Sequential(Conv(out[0], 1, opts...), BatchNorm())
 	} else {
 		r.shortcut = Dense(out[len(out)-1])
 	}

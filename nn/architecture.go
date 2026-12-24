@@ -43,7 +43,8 @@ type spec struct {
 	Nodes   []nodeSpec `json:"nodes,omitempty"`
 	Epsilon float64    `json:"epsilon,omitempty"`
 
-	Dilation int `json:"dilation,omitempty"`
+	Dilation int  `json:"dilation,omitempty"`
+	Flat     bool `json:"flat,omitempty"`
 }
 
 // specifier is implemented by all built-in layers.
@@ -122,6 +123,9 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 			if s.Groups != 0 {
 				opts = append(opts, Groups(s.Groups))
 			}
+			if s.Flat {
+				opts = append(opts, Flat())
+			}
 			if s.Type == "conv1d" {
 				out[i] = Conv1D(s.Size, s.Kernel, opts...)
 			} else {
@@ -131,6 +135,9 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 			opts := []ConvOption{Padding(s.Pad)}
 			if s.Stride != 0 {
 				opts = append(opts, Stride(s.Stride))
+			}
+			if s.Flat {
+				opts = append(opts, Flat())
 			}
 			if s.Type == "maxpool" {
 				out[i] = MaxPool(s.Size, opts...)
@@ -164,6 +171,9 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 			opts := []ConvOption{Stride(s.Stride), Padding(s.Pad)}
 			if s.NoBias {
 				opts = append(opts, NoBias())
+			}
+			if s.Flat {
+				opts = append(opts, Flat())
 			}
 			out[i] = ConvTranspose(s.Size, s.Kernel, opts...)
 		case "leakyrelu":
