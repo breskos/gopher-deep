@@ -147,3 +147,72 @@ func (t *Tape) Quantiles(x, want *Var, levels ...float64) *Var {
 	}
 	return t.record(y, func() { kernels.PinballGrad(x.grad, y.grad[0], x.data, want.data, levels) })
 }
+
+// CTC returns the loss for texts whose position is unknown (connectionist
+// temporal classification), for example for speech: every row of x
+// [samples, steps, classes] says which letter begins, or with class 0 that none
+// does. labels holds the same number of classes per sample, filled up with
+// negative ones. The loss is the mean over all labels.
+//
+// A text needs at least as many steps as it has labels, and one more for every
+// label that equals the one before it.
+func (t *Tape) CTC(x *Var, labels []int) *Var {
+	if !t.ready("CTC", x) {
+		return t.failed()
+	}
+	if x.Dims() != 3 || len(x.data) == 0 || len(labels)%x.shape[0] != 0 {
+		return t.fail("CTC", ErrShape, "%v and %d labels, need [samples, steps, classes] and the same number per sample", x.shape, len(labels))
+	}
+	samples, steps, n := x.shape[0], x.shape[1], x.shape[2]
+	texts := make([][]int, samples)
+	for i := range texts {
+		per := len(labels) / samples
+		need := 0
+		for _, c := range labels[i*per : (i+1)*per] {
+			if c < 0 {
+				continue
+			}
+			if c == 0 || c >= n {
+				return t.fail("CTC", ErrValue, "sample %d: label %d, need 1 to %d", i, c, n-1)
+			}
+			if k := len(texts[i]); k > 0 && texts[i][k-1] == c {
+				need++
+			}
+			need++
+			texts[i] = append(texts[i], c)
+		}
+		if need > steps {
+			return t.fail("CTC", ErrValue, "sample %d: the text needs %d steps, there are %d", i, need, steps)
+		}
+	}
+	y := t.result(nil, x)
+	size := steps * n
+	var slope []float32
+	if y.grad != nil {
+		slope = make([]float32, len(x.data))
+	}
+	losses := make([]float64, samples)
+	t.run.Do(samples, 40*steps*(n+4*len(labels)/samples), func(lo, hi int) {
+		for i := lo; i < hi; i++ {
+			var g []float32
+			if slope != nil {
+				g = slope[i*size : (i+1)*size]
+			}
+			losses[i] = kernels.CTC(g, x.data[i*size:(i+1)*size], texts[i], n)
+		}
+	})
+	var sum float64
+	letters := 0
+	for i, l := range losses {
+		sum += l
+		letters += len(texts[i])
+	}
+	letters = max(letters, 1)
+	y.data[0] = float32(sum / float64(letters))
+	if y.grad == nil {
+		return y
+	}
+	return t.record(y, func() {
+		kernels.Axpy(y.grad[0]/float32(letters), slope, x.grad)
+	})
+}

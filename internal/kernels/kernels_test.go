@@ -3,6 +3,7 @@ package kernels
 import (
 	"math"
 	"math/rand/v2"
+	"slices"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -305,5 +306,79 @@ func TestTargetLosses(t *testing.T) {
 		})
 	if got := BinaryCrossEntropy([]float64{800, -800}, []float64{1, 0}); got != 0 {
 		t.Errorf("sure and right answers cost %g", got)
+	}
+}
+
+// ways adds up the probability of all paths that spell the labels.
+func ways(p []float64, labels []int, n int) float64 {
+	steps := len(p) / n
+	var sum float64
+	path := make([]int, steps)
+	for {
+		var got []int
+		likely, last := 1.0, 0
+		for t, c := range path {
+			likely *= p[t*n+c]
+			if c != 0 && c != last {
+				got = append(got, c)
+			}
+			last = c
+		}
+		if slices.Equal(got, labels) {
+			sum += likely
+		}
+		t := 0
+		for ; t < steps; t++ {
+			if path[t]++; path[t] < n {
+				break
+			}
+			path[t] = 0
+		}
+		if t == steps {
+			return sum
+		}
+	}
+}
+
+func TestCTC(t *testing.T) {
+	rng := rand.New(rand.NewPCG(9, 1))
+	for _, labels := range [][]int{{1, 2}, {1, 1}, {2}, {2, 1, 2}, {}, {1, 2, 1, 2, 1}} {
+		x := random(rng, 5*3)
+		p := zeros(x)
+		Softmax(p, x, 3)
+		g := zeros(x)
+		got := CTC(g, x, labels, 3)
+		if want := -math.Log(ways(p, labels, 3)); math.Abs(got-want) > 1e-9 {
+			t.Errorf("%v: %v, want %v", labels, got, want)
+		}
+		if err := gradcheck.Check(func() float64 { return CTC(nil, x, labels, 3) }, x, g); err > tolerance {
+			t.Errorf("%v: gradient off by %g", labels, err)
+		}
+	}
+	if l := CTC(nil, random(rng, 6), []int{1, 1}, 3); !math.IsInf(l, 1) {
+		t.Errorf("two steps cannot spell a label twice: %v", l)
+	}
+	if l := CTC[float64](nil, nil, nil, 3); !math.IsInf(l, 1) {
+		t.Errorf("no steps: %v", l)
+	}
+	// Extreme values must stay finite.
+	x := make([]float64, 300*3)
+	for i := range x {
+		x[i] = 80 * float64(i%3)
+	}
+	g := zeros(x)
+	if l := CTC(g, x, []int{1, 2, 1, 1}, 3); math.IsInf(l, 0) || math.IsNaN(l) || slices.ContainsFunc(g, math.IsNaN) {
+		t.Errorf("extreme values: %v", l)
+	}
+}
+
+func TestPinball(t *testing.T) {
+	rng := rand.New(rand.NewPCG(10, 1))
+	x, want := random(rng, 12), random(rng, 4)
+	levels := []float64{0.1, 0.5, 0.8}
+	g := zeros(x)
+	PinballGrad(g, 1, x, want, levels)
+	if err := gradcheck.Check(func() float64 { return Pinball(x, want, levels) }, x, g); err > tolerance {
+		t.Errorf("gradient off by %g", err)
 	}
 }

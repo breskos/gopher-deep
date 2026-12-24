@@ -3,6 +3,18 @@ All notable changes to this project will be documented in this file.
 
 Nothing is published yet. The versions below are steps of the development; the first release contains them all.
 
+## [1.8.0]
+
+Whole sentences of speech. See [docs/speech.md](docs/speech.md).
+
+### Added
+- `nn.CTC` and `Tape.CTC`: learn texts whose position in the recording is unknown
+- `models.Transcriber` and `LiveTranscriber`, `Transcribe` with several beams, `Listener` for streams, `NewNGram` as a small model of a language
+- `sound.ReadTranscripts` and `Transcripts`, `data.WithTokens`
+- `evaluation.WordErrors`, `CharacterErrors`, `Edits` and the metric `TokenErrors`
+- `nn.OverSteps`, an option of `BatchNorm` for sequences
+- example `transcribe`
+
 ## [1.7.0]
 
 Finding objects, vision transformers, images and sentences together. See [docs/objects.md](docs/objects.md).

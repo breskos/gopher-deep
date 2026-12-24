@@ -22,6 +22,7 @@ type spec struct {
 	Entries   int       `json:"entries,omitempty"`
 	Heads     int       `json:"heads,omitempty"`
 	Causal    bool      `json:"causal,omitempty"`
+	OverSteps bool      `json:"over_steps,omitempty"`
 	Rate      float64   `json:"rate,omitempty"`
 	Kernel    int       `json:"kernel,omitempty"`
 	Stride    int       `json:"stride,omitempty"`
@@ -141,7 +142,7 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 		case "normalize":
 			out[i] = Normalize(s.Mean, s.Deviation)
 		case "batchnorm":
-			out[i] = BatchNorm()
+			out[i] = &batchNorm{steps: s.OverSteps}
 		case "embedding":
 			out[i] = &embedding{entries: s.Entries, size: s.Size, padding: s.Padding, pad: s.Pad}
 		case "gru", "lstm":

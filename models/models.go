@@ -74,6 +74,52 @@ func TCN(outputs, width, levels int) []nn.Layer {
 	return append(layers, nn.LayerNorm(), nn.ReLU(), nn.LastStep(), nn.Dense(outputs))
 }
 
+// Transcriber returns a network that writes down what it hears or sees in a
+// sequence [steps, values], such as speech or a line of handwriting. entries is
+// the size of the vocabulary, for example of letters; width is the number of
+// values per step, for example 64 to 256. Train it with nn.CTC and read the text
+// with Transcribe.
+//
+// It looks at the whole recording. For a microphone, see LiveTranscriber.
+func Transcriber(entries, width int) []nn.Layer {
+	return listen(entries, width, false, nn.GRU(width, nn.Bidirectional()))
+}
+
+// LiveTranscriber is Transcriber for texts that must appear while somebody
+// speaks: no step depends on later ones, so nn.Stepper can run it, together with
+// Listener. It makes a few more mistakes.
+func LiveTranscriber(entries, width int) []nn.Layer {
+	return listen(entries, width, true, nn.GRU(width))
+}
+
+// listen returns convolutions that look at a few neighboring steps, followed by
+// memory. More of them make it harder to find out in training which sound belongs
+// to which letter.
+func listen(entries, width int, past bool, memory nn.Layer) []nn.Layer {
+	conv := func() nn.Layer {
+		if past {
+			return nn.Conv1D(width, 3, nn.PastOnly())
+		}
+		return nn.Conv1D(width, 3)
+	}
+	return []nn.Layer{
+		conv(), nn.LayerNorm(), nn.ReLU(),
+		nn.Residual(conv(), nn.LayerNorm(), nn.ReLU(), nn.Dropout(0.1), nn.Dense(width)),
+		memory, nn.LayerNorm(), nn.Dropout(0.1), nn.Dense(entries), pauses(entries),
+	}
+}
+
+// pauses adds a constant to the score of token 0. In most steps nothing new
+// begins. A network that has to find this out first sometimes gets stuck.
+func pauses(entries int) nn.Layer {
+	mean, deviation := make([]float32, max(entries, 1)), make([]float32, max(entries, 1))
+	mean[0] = -3
+	for i := range deviation {
+		deviation[i] = 1
+	}
+	return nn.Normalize(mean, deviation)
+}
+
 // TextCNN returns a convolutional network that classifies short texts of token
 // numbers. entries is the size of the vocabulary. It looks for groups of up to
 // five neighboring tokens anywhere in the text and is faster than GRU.

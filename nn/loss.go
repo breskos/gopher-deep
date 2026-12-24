@@ -19,6 +19,13 @@ func CrossEntropy(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var {
 	return t.CrossEntropy(out, b.Classes)
 }
 
+// CTC is the loss for texts whose position is unknown: the network hears a
+// sentence or sees a line of writing, and only the whole text is known, not when
+// each letter comes. For every step, the network returns one score per token;
+// token 0 means that nothing new begins. Batch.Classes holds the tokens of the
+// text, see data.WithTokens. models.Transcribe reads the text.
+func CTC(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var { return t.CTC(out, b.Classes) }
+
 // MeanSquaredError is the loss for regression. It needs Batch.Y with as many
 // values as the network returns.
 func MeanSquaredError(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var {

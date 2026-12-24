@@ -15,6 +15,7 @@ type layer struct {
 	Size      int       `json:"size"`
 	Heads     int       `json:"heads"`
 	Causal    bool      `json:"causal"`
+	OverSteps bool      `json:"over_steps"`
 	Rate      float64   `json:"rate"`
 	Kernel    int       `json:"kernel"`
 	Stride    int       `json:"stride"`
@@ -409,6 +410,10 @@ const epsilon = 1e-5 // of all normalizations
 func (g *graph) norm(l layer, path string, x result) (string, error) {
 	if l.Type == "batchnorm" {
 		in := []string{x.name}
+		swap := l.OverSteps && len(x.shape) == 2 // the values stand behind the steps
+		if swap {
+			in[0] = g.transpose(x.name, 0, 2, 1)
+		}
 		for _, name := range []string{"gain", "shift", "mean", "variance"} {
 			p, err := g.use(path, name)
 			if err != nil {
@@ -416,7 +421,11 @@ func (g *graph) norm(l layer, path string, x result) (string, error) {
 			}
 			in = append(in, p)
 		}
-		return g.add("BatchNormalization", in, attribute{"epsilon", float32(epsilon)}), nil
+		y := g.add("BatchNormalization", in, attribute{"epsilon", float32(epsilon)})
+		if swap {
+			y = g.transpose(y, 0, 2, 1)
+		}
+		return y, nil
 	}
 	_, v, err := g.param(path, "gain")
 	if err != nil {

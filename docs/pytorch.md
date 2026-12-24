@@ -19,6 +19,8 @@ gopher-deep computes the same as PyTorch, up to the rounding of float32. Weights
 | `F.binary_cross_entropy_with_logits` | `nn.BinaryCrossEntropy` |
 | `nn.TripletMarginLoss`, contrastive losses | `nn.Triplet`, `nn.Contrastive`, `nn.MatchPairs`, see [similarity](similarity.md) |
 | `torch.utils.checkpoint` | `nn.Recompute(layers...)` |
+| `nn.CTCLoss` | `nn.CTC`; token 0 is the blank |
+| `nn.BatchNorm1d(n)` on `[N, C, L]` | `nn.BatchNorm(nn.OverSteps())` on `[steps, values]` |
 | `optim.swa_utils.AveragedModel` | `FitConfig.Average` |
 | `nn.TransformerEncoderLayer(..., norm_first=True)` | `models.TransformerBlock(width, heads, dropout)` |
 | `forward` of an `nn.Module` | `Forward` of a [layer](layers.md) |

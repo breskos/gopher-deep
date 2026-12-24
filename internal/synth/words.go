@@ -3,6 +3,7 @@ package synth
 import (
 	"math"
 	"math/rand/v2"
+	"strings"
 )
 
 // WordRate is the number of samples per second of Words.
@@ -53,7 +54,7 @@ func speak(x []float64, word []phone, rng *rand.Rand) {
 	for _, p := range word {
 		length += p.length * speed
 	}
-	at := rng.Float64() * (float64(len(x))/WordRate - length)
+	at := rng.Float64() * max(float64(len(x))/WordRate-length, 0)
 	for _, p := range word {
 		from, n := int(at*WordRate), int(p.length*speed*WordRate)
 		at += p.length * speed
@@ -88,4 +89,48 @@ func speak(x []float64, word []phone, rng *rand.Rand) {
 func resonance(hz, center, width float64) float64 {
 	d := (hz - center) / width
 	return 1 / (1 + d*d)
+}
+
+// sounds has one or two phones for every letter that Sentences can speak.
+var sounds = map[rune][]phone{
+	'a': {{700, 1250, 0, 0.1}}, 'e': {{500, 1900, 0, 0.09}}, 'i': {{280, 2350, 0, 0.09}},
+	'o': {{480, 850, 0, 0.1}}, 'u': {{300, 700, 0, 0.09}}, 'm': {{230, 1050, 0, 0.08}},
+	'n': {{230, 1600, 0, 0.07}}, 'l': {{380, 2800, 0, 0.07}}, 's': {{0, 0, 3400, 0.1}},
+	'f': {{0, 0, 2000, 0.09}}, 't': {{0, 0, 0, 0.04}, {0, 0, 3000, 0.03}}, 'k': {{0, 0, 0, 0.04}, {0, 0, 1200, 0.03}},
+	' ': {{0, 0, 0, 0.14}},
+}
+
+// KnownWords and NewWords are words for Sentences. Train with the first and test
+// with the second to see whether a network hears letters or only whole words.
+var (
+	KnownWords = strings.Fields("sun moon milk salt lemon onion note time fast slim small animal metal silk smile tale line file mile tone lake snake flame stone mole nose soil tail foot steam melon salmon mint limo solo tuna taste insult mountain fountain")
+	NewWords   = strings.Fields("lion mask talent salon tomato silent mantis lotus sofa felt nail atom")
+)
+
+// Sentences returns n recordings of one to four words, four seconds each, and
+// what is said in them. It speaks like Words, letter by letter.
+func Sentences(n int, words []string, seed uint64) (clips [][]float32, texts []string) {
+	rng := Rand(seed)
+	for range n {
+		var said []string
+		for range 1 + rng.IntN(4) {
+			said = append(said, words[rng.IntN(len(words))])
+		}
+		text := strings.Join(said, " ")
+		var all []phone
+		for _, letter := range text {
+			for _, p := range sounds[letter] {
+				p.length *= 0.7 + 0.6*rng.Float64()
+				all = append(all, p)
+			}
+		}
+		x := make([]float64, 4*WordRate)
+		speak(x, all, rng)
+		clip, noise := make([]float32, len(x)), 0.003+0.02*rng.Float64()
+		for k, v := range x {
+			clip[k] = float32(min(max(v+noise*rng.NormFloat64(), -1), 1))
+		}
+		clips, texts = append(clips, clip), append(texts, text)
+	}
+	return clips, texts
 }

@@ -63,6 +63,7 @@ data: func Subset(set Dataset, indices []int) (Dataset, error)
 data: func Unlabeled(x *tensor.Tensor) (Dataset, error)
 data: func Views(set Dataset, n int, rng *rand.Rand, transforms ...Transform) (Dataset, error)
 data: func Windows(series *tensor.Tensor, steps, ahead int, columns ...int) (Dataset, error)
+data: func WithTokens(set Dataset, tokens [][]int) (Dataset, error)
 data: type: Analysis struct {; Samples int; Shape []int; Columns []Column; Classes []int; Duplicates [][]int; Conflicts [][]int; Outliers []int; }
 data: type: Batch struct {; X *tensor.Tensor; Classes []int; Y *tensor.Tensor; }
 data: type: CSVConfig struct {; Inputs []string; Targets []string; Class string; Comma rune; }
@@ -159,8 +160,10 @@ evaluation: func (e *Regression) R2() float64
 evaluation: func (e *Regression) RMSE() float64
 evaluation: func (e *Regression) Worst(n int) []ValueError
 evaluation: func (e *Regression) WriteSummary(w io.Writer) error
+evaluation: func CharacterErrors(got, want []string) (float64, error)
 evaluation: func Classify(ctx context.Context, n *nn.Network, set data.Dataset) (*Classification, error)
 evaluation: func Compare(ctx context.Context, current, candidate *nn.Network, set data.Dataset) (*Comparison, error)
+evaluation: func Edits[E comparable](got, want []E) int
 evaluation: func F1(class int) nn.Metric
 evaluation: func MatchRate(k int) nn.Metric
 evaluation: func Matches(out *tensor.Tensor, classes []int) (*Ranking, error)
@@ -174,6 +177,7 @@ evaluation: func Tag(ctx context.Context, n *nn.Network, set data.Dataset, thres
 evaluation: func Temperature(ctx context.Context, n *nn.Network, set data.Dataset) (float64, error)
 evaluation: func TopK(k int) nn.Metric
 evaluation: func Uncertainty(n *nn.Network, x *tensor.Tensor, runs int, rng *rand.Rand) (mean, deviation []float64, err error)
+evaluation: func WordErrors(got, want []string) (float64, error)
 evaluation: type: CalibrationBin struct {; Low, High float64; Count int; Confidence, Accuracy float64; }
 evaluation: type: Classification struct {; Labels []string; Confusion [][]int; Actual, Predicted []int; Probabilities *tensor.Tensor; // contains filtered or unexported fields; }
 evaluation: type: Comparison struct {; Samples int; Current, Candidate float64; Gain, Error float64; }
@@ -196,6 +200,7 @@ evaluation: var: MicroF1 = nn.Metric{Name: "micro f1", Higher: true, Value: func
 evaluation: var: NearestNeighbor = nn.Metric{Name: "nearest neighbor", Higher: true, Value: nearest}
 evaluation: var: R2 = values("r2", true, (*Regression).R2)
 evaluation: var: RMSE = values("rmse", false, (*Regression).RMSE)
+evaluation: var: TokenErrors = nn.Metric{Name: "token errors", Value: func(out *tensor.Tensor, want data.Batch) (float64, error) {; if out == nil || out.Dims() != 3 || len(want.Classes) == 0 || len(want.Classes)%out.Dim(0) != 0 {; return 0, fmt.Errorf("%w: need outputs [samples, steps, tokens] and texts, got %v and %d tokens", ErrTargets, out, len(want.Classes)); }; samples, n := out.Dim(0), out.Dim(2); size, per := out.Len()/samples, len(want.Classes)/samples; edits, all := 0, 0; for i := range samples {; var got, text []int; last := 0; for o := i * size; o < (i+1)*size; o += n {; token := nn.ArgMax(out.Data()[o : o+n]); if token != 0 && token != last {; got = append(got, token); }; last = token; }; for _, c := range want.Classes[i*per : (i+1)*per] {; if c >= 0 {; text = append(text, c); }; }; edits += Edits(got, text); all += len(text); }; return float64(edits) / float64(max(all, 1)), nil; }}
 explain: func (i *Index) Search(row []float32, n int) ([]Match, error)
 explain: func Attention(n *nn.Network, x *tensor.Tensor) ([]*tensor.Tensor, error)
 explain: func Features(ctx context.Context, n *nn.Network, set data.Dataset, layer string) (*tensor.Tensor, error)
@@ -223,6 +228,7 @@ grad: func (t *Tape) AvgPool2D(x *Var, size, stride, pad int) *Var
 grad: func (t *Tape) Backward(loss *Var) error
 grad: func (t *Tape) BatchNorm(x, gain, shift *Var, mean, variance *Param, momentum float64) *Var
 grad: func (t *Tape) BinaryCrossEntropy(x, want *Var) *Var
+grad: func (t *Tape) CTC(x *Var, labels []int) *Var
 grad: func (t *Tape) Clamp(x *Var, low, high float64) *Var
 grad: func (t *Tape) Concat(dim int, xs ...*Var) *Var
 grad: func (t *Tape) Const(x *tensor.Tensor) *Var
@@ -320,15 +326,19 @@ models: const: MobileNetHead = "22"
 models: const: ResNet18Head = "22"
 models: const: ResNet34Head = "38"
 models: const: ResNet50Head = "38"
+models: func (g *NGram) Score(text []int, token int) float64
+models: func (l *Listener) Step(scores []float32) (token int, ok bool)
 models: func Autoencoder(input []int, code int) []nn.Layer
 models: func CNN(classes int) []nn.Layer
 models: func DenseAutoencoder(input []int, code int) []nn.Layer
 models: func GRU(outputs, hidden int) []nn.Layer
 models: func Generate(net *nn.Network, prompt []int, cfg GenerateConfig) ([]int, error)
 models: func LanguageModel(entries int, cfg TransformerConfig) []nn.Layer
+models: func LiveTranscriber(entries, width int) []nn.Layer
 models: func MaskedLanguageModel(entries int, cfg TransformerConfig) []nn.Layer
 models: func MobileNet(classes int) []nn.Layer
 models: func MobileNetNames(head bool) func(param string) string
+models: func NewNGram(texts [][]int, order, entries int) (*NGram, error)
 models: func Recommender(users, items, size int) []nn.Layer
 models: func ResNet(classes, blocks, width int) []nn.Layer
 models: func ResNet18(classes int) []nn.Layer
@@ -340,6 +350,8 @@ models: func ResNet50Names(head bool) func(param string) string
 models: func TCN(outputs, width, levels int) []nn.Layer
 models: func TextCNN(entries, classes int) []nn.Layer
 models: func TextTransformer(entries, classes int, cfg TransformerConfig) []nn.Layer
+models: func Transcribe(net *nn.Network, x *tensor.Tensor, cfg TranscribeConfig) ([]int, error)
+models: func Transcriber(entries, width int) []nn.Layer
 models: func TransformerBlock(width, heads int, dropout float64, opts ...nn.AttentionOption) nn.Layer
 models: func Translate(net *nn.Network, source []int, start, end int) ([]int, error)
 models: func TranslateBeam(net *nn.Network, source []int, start, end, beams int) ([]int, error)
@@ -347,6 +359,9 @@ models: func Translator(entries, source, target int, cfg TransformerConfig) []nn
 models: func UNet(classes, width, levels int) []nn.Layer
 models: func VisionTransformer(classes, patch int, cfg TransformerConfig) []nn.Layer
 models: type: GenerateConfig struct {; Tokens int; Temperature float64; TopK int; TopP float64; Stop []int; Never []int; Rand *rand.Rand; OnToken func(token int) bool; }
+models: type: Listener struct {; // contains filtered or unexported fields; }
+models: type: NGram struct {; // contains filtered or unexported fields; }
+models: type: TranscribeConfig struct {; Beams int; Next func(text []int, token int) float64; Weight float64; }
 models: type: TransformerConfig struct {; Width int; Heads int; Blocks int; Dropout float64; Rotary bool; Padding int; }
 nn: const: StopCallback StopReason = "stopped by a callback"
 nn: const: StopDiverged StopReason = "loss diverged (NaN or infinite)"
@@ -397,9 +412,10 @@ nn: func Adam(beta1, beta2, eps float64) Optimizer
 nn: func ArgMax(x []float32) int
 nn: func Attention(heads int, opts ...AttentionOption) Layer
 nn: func AvgPool(size int, opts ...ConvOption) Layer
-nn: func BatchNorm() Layer
+nn: func BatchNorm(opts ...BatchNormOption) Layer
 nn: func Bidirectional() RecurrentOption
 nn: func BinaryCrossEntropy(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var
+nn: func CTC(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var
 nn: func Causal() AttentionOption
 nn: func ChannelsLast() Layer
 nn: func Combine(losses ...Loss) Loss
@@ -458,6 +474,7 @@ nn: func NoBias() ConvOption
 nn: func Normalize(mean, deviation []float32) Layer
 nn: func OneCycle(epochs int) Schedule
 nn: func Outputs(ctx context.Context, n *Network, set data.Dataset) (out *tensor.Tensor, want data.Batch, err error)
+nn: func OverSteps() BatchNormOption
 nn: func Padding(n int) ConvOption
 nn: func Parallel(branches ...Layer) Layer
 nn: func Part(from, to int, layers ...Layer) Layer
@@ -488,6 +505,7 @@ nn: func Twins(layers ...Layer) Layer
 nn: func UnitLength() Layer
 nn: func Upsample(factor int) Layer
 nn: type: AttentionOption func(*attention)
+nn: type: BatchNormOption func(*batchNorm)
 nn: type: Builder struct {; // contains filtered or unexported fields; }
 nn: type: Checkpoint interface {; Load() (*TrainingState, error); Save(state *TrainingState) error; }
 nn: type: Config struct {; Input []int; Layers []Layer; Labels []string; Rand *rand.Rand; }
@@ -648,7 +666,9 @@ sound: func Load(path string) (*Clip, error)
 sound: func Mask(steps, bands int) data.Transform
 sound: func NewFeatures(c Config) (*Features, error)
 sound: func Read(r io.Reader) (*Clip, error)
+sound: func ReadTranscripts(path string) (files, texts []string, err error)
 sound: func Save(path string, c *Clip) (err error)
+sound: func Transcripts(files []string, tokens [][]int, f *Features, length time.Duration) (data.Dataset, error)
 sound: func Write(w io.Writer, c *Clip) error
 sound: type: Clip struct {; Rate int; Samples []float32; }
 sound: type: Config struct {; Rate int; Window time.Duration; Step time.Duration; Bands int; Lowest, Highest float64; }

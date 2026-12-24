@@ -233,7 +233,17 @@ func (n normalize) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 }
 func (n normalize) spec() spec { return spec{Type: "normalize", Mean: n.mean, Deviation: n.deviation} }
 
-type batchNorm struct{ gain, shift, mean, variance *grad.Param }
+type batchNorm struct {
+	gain, shift, mean, variance *grad.Param
+	steps                       bool
+}
+
+// BatchNormOption changes the defaults of BatchNorm.
+type BatchNormOption func(*batchNorm)
+
+// OverSteps makes BatchNorm normalize every value of sequences [steps, values]
+// over all steps and samples. Without it, every step is normalized on its own.
+func OverSteps() BatchNormOption { return func(n *batchNorm) { n.steps = true } }
 
 // BatchNorm returns a layer that normalizes every channel of an image, or
 // every value of a row, to mean 0 and deviation 1 over the batch. It makes
@@ -241,22 +251,36 @@ type batchNorm struct{ gain, shift, mean, variance *grad.Param }
 // Conv or Dense and the activation, and use mini-batches of at least 8.
 //
 // Predictions use running averages from training, so the result for one sample
-// does not depend on others.
-func BatchNorm() Layer { return &batchNorm{} }
+// does not depend on others. For sequences, use the option OverSteps.
+func BatchNorm(opts ...BatchNormOption) Layer {
+	n := &batchNorm{}
+	for _, o := range opts {
+		o(n)
+	}
+	return n
+}
 
 func (n *batchNorm) Build(b *Builder, in []int) ([]int, error) {
 	if n.gain != nil {
 		return nil, ErrBuilt
 	}
-	n.gain, n.shift = b.Constant("gain", 1, in[0]), b.Constant("shift", 0, in[0])
-	n.mean, n.variance = b.Buffer("mean", 0, in[0]), b.Buffer("variance", 1, in[0])
+	size := in[0]
+	if n.steps {
+		size = in[len(in)-1]
+	}
+	n.gain, n.shift = b.Constant("gain", 1, size), b.Constant("shift", 0, size)
+	n.mean, n.variance = b.Buffer("mean", 0, size), b.Buffer("variance", 1, size)
 	return in, nil
 }
 
 func (n *batchNorm) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
+	if n.steps && x.Dims() > 2 {
+		rows := t.BatchNorm(t.Reshape(x, -1, x.Dim(-1)), t.Param(n.gain), t.Param(n.shift), n.mean, n.variance, 0.1)
+		return t.Reshape(rows, x.Shape()...)
+	}
 	return t.BatchNorm(x, t.Param(n.gain), t.Param(n.shift), n.mean, n.variance, 0.1)
 }
-func (n *batchNorm) spec() spec { return spec{Type: "batchnorm"} }
+func (n *batchNorm) spec() spec { return spec{Type: "batchnorm", OverSteps: n.steps} }
 
 type residual struct {
 	body     *sequential

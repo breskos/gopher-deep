@@ -38,6 +38,14 @@ Learns to compare handwritten digits without a single label and finds the most s
 go run ./examples/similar
 ```
 
+## Transcribe
+
+Learns to write down whole sentences, from artificial speech or your own recordings. See [docs/speech.md](../docs/speech.md).
+
+```
+go run ./examples/transcribe
+```
+
 ## Photo search
 
 Learns from images and sentences about them, then finds the image that a sentence describes. See [docs/similarity.md](../docs/similarity.md#images-and-sentences).

@@ -96,6 +96,8 @@ func stepwise(l Layer) bool {
 		return true
 	case *recurrent:
 		return !l.both
+	case *batchNorm:
+		return l.steps
 	case *attention:
 		return l.causal && !l.ignorePadding && !l.cross
 	case *conv1d:

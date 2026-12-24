@@ -123,6 +123,7 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 | Forecast time series | `data.Windows`, `models.GRU` | [Sequences](docs/sequences.md) | [forecast](examples/forecast) |
 | Follow a stream of measurements | `models.TCN`, `Network.NewStepper` | [Signals](docs/signals.md) | [words](examples/words) |
 | Recognize words and sounds | `sound.Folder`, `models.TCN` | [Signals](docs/signals.md#sound) | [words](examples/words) |
+| Write down speech | `models.Transcriber`, `nn.CTC` | [Speech](docs/speech.md) | [transcribe](examples/transcribe) |
 | Notice unusual measurements | `detect.Train` | [Signals](docs/signals.md#unusual-signals) | |
 
 **Texts**

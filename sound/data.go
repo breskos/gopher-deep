@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -60,6 +61,65 @@ func Folder(dir string, f *Features, length time.Duration) (set data.Dataset, la
 		x, err := f.Fit(c, length)
 		return data.Sample{X: x, Class: classes[i]}, err
 	}), labels, nil
+}
+
+// Transcripts returns recordings with what is said in them, for nn.CTC. tokens
+// holds the text of every file, for example from Vocabulary.Encode. All samples
+// have the shape f.Shape(length); a recording that is longer is an error, because
+// a part of its text would be missing. The files are read every time they are
+// used; data.InMemory keeps them.
+func Transcripts(files []string, tokens [][]int, f *Features, length time.Duration) (data.Dataset, error) {
+	if f == nil {
+		return nil, fmt.Errorf("sound: Transcripts needs features")
+	}
+	if shape := f.Shape(length); shape[0] < 1 {
+		return nil, fmt.Errorf("sound: %v are shorter than one window", length)
+	}
+	if len(files) == 0 {
+		return nil, fmt.Errorf("sound: no recordings")
+	}
+	files = slices.Clone(files)
+	return data.WithTokens(data.Func(len(files), func(i int) (data.Sample, error) {
+		c, err := Load(files[i])
+		if err != nil {
+			return data.Sample{}, err
+		}
+		if d := c.Duration(); d > length {
+			return data.Sample{}, fmt.Errorf("sound: %s lasts %v, more than %v", files[i], d, length)
+		}
+		x, err := f.Fit(c, length)
+		return data.Sample{X: x}, err
+	}), tokens)
+}
+
+// ReadTranscripts reads a list of recordings. Every line holds the name of a WAV
+// file, a tab and what is said in it:
+//
+//	clips/1.wav	turn on the light
+//
+// Names are relative to the folder of the list.
+func ReadTranscripts(path string) (files, texts []string, err error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	for i, line := range strings.Split(string(raw), "\n") {
+		if line = strings.TrimSpace(line); line == "" {
+			continue
+		}
+		name, text, ok := strings.Cut(line, "\t")
+		if !ok || strings.TrimSpace(text) == "" {
+			return nil, nil, fmt.Errorf("sound: %s: line %d: need a file, a tab and a text", path, i+1)
+		}
+		if !filepath.IsAbs(name) {
+			name = filepath.Join(filepath.Dir(path), name)
+		}
+		files, texts = append(files, name), append(texts, strings.TrimSpace(text))
+	}
+	if len(files) == 0 {
+		return nil, nil, fmt.Errorf("sound: %s lists no recordings", path)
+	}
+	return files, texts, nil
 }
 
 // Fit computes the features of a recording for a network that expects a certain

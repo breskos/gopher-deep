@@ -384,6 +384,54 @@ type pairs struct {
 	start, end               int
 }
 
+type spelled struct {
+	Dataset
+	classes []int
+	per     int
+}
+
+// WithTokens returns a data set whose targets are texts of any length, as tokens
+// from 1 on, for example of Vocabulary.Encode. It is made for nn.CTC: recordings
+// of speech or images of lines with what they say. Shorter texts are filled up
+// with -1.
+func WithTokens(set Dataset, tokens [][]int) (Dataset, error) {
+	if set == nil {
+		return nil, errNoSet
+	}
+	if set.Len() != len(tokens) {
+		return nil, fmt.Errorf("%w: %d samples and %d texts", ErrData, set.Len(), len(tokens))
+	}
+	s := &spelled{Dataset: set, per: 1}
+	for _, text := range tokens {
+		s.per = max(s.per, len(text))
+	}
+	s.classes = make([]int, len(tokens)*s.per)
+	for i := range s.classes {
+		s.classes[i] = -1
+	}
+	for i, text := range tokens {
+		for k, c := range text {
+			if c < 1 {
+				return nil, fmt.Errorf("%w: text %d has the token %d; 0 stands for nothing", ErrData, i, c)
+			}
+			s.classes[i*s.per+k] = c
+		}
+	}
+	return s, nil
+}
+
+func (s *spelled) Batch(indices []int) (Batch, error) {
+	b, err := s.Dataset.Batch(indices)
+	if err != nil {
+		return Batch{}, err
+	}
+	b.Classes, b.Y = make([]int, 0, len(indices)*s.per), nil
+	for _, i := range indices {
+		b.Classes = append(b.Classes, s.classes[i*s.per:(i+1)*s.per]...)
+	}
+	return b, nil
+}
+
 // Pairs returns a data set for networks that turn one sequence of tokens into
 // another, such as models.Translator. Every sample holds sourceSteps tokens of
 // a source, filled up in front with PadToken, and targetSteps tokens: start and

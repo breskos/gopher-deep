@@ -169,6 +169,10 @@ margin := e.Margin(0.9) // 90 % of new targets lie within prediction ± margin
 
 This holds for every network and every kind of error, as long as the new samples are like those of the calibration. The range has the same width everywhere.
 
+## Texts
+
+`WordErrors` and `CharacterErrors` compare texts with the right ones, and `Edits` counts the differences between any two lists. For networks trained with `nn.CTC`, use the metric `TokenErrors`; see [speech](speech.md#is-it-good).
+
 ## Areas in images
 
 For networks that assign a class to every pixel, `IoU` tells how well the predicted and the real area of a label overlap, and `MeanIoU` is the mean over all labels. Unlike the accuracy, it is not high just because most pixels are background. As metric for `Fit`, use `evaluation.MeanIoU`.

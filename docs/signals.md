@@ -20,7 +20,7 @@ The result is the same as that of `Predict` for all steps so far, except for rou
 | `GRU`, `LSTM` | its state |
 | `Conv1D` with `PastOnly` | the last inputs that its filters cover |
 | `Attention` with `Causal` | all steps, so call `Reset` from time to time |
-| `Dense`, activations, `LayerNorm`, `Normalize`, `Embedding`, `Dropout` | nothing |
+| `Dense`, activations, `LayerNorm`, `BatchNorm(OverSteps())`, `Normalize`, `Embedding`, `Dropout` | nothing |
 | `LastStep`, `MeanSteps`, `MaxSteps` | the result for all steps so far |
 
 Layers that look into the future cannot work this way; `NewStepper` names them.
@@ -69,6 +69,8 @@ err = stream.Write(samples, func(row []float32) error { // samples: whatever has
 The program in [examples/words](../examples/words) trains and listens. It uses artificial words, or your recordings with `-data`.
 
 **How good is it?** Artificial words are all recognized, which says little. As a check with real language, 24 computer voices spoke eight English words at four speeds. After 5 seconds of training, the network recognized 83 % of the same words from five other voices; guessing gives 13 %. Computer voices speak more clearly than people. For a real product, collect recordings of many people in the rooms where it will be used, also without any word.
+
+For whole sentences instead of single words, see [write down speech](speech.md).
 
 ## Unusual signals
 

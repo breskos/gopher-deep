@@ -20,6 +20,7 @@ New here? Read [getting started](getting-started.md) first, then the guide for y
 | [Sequences](sequences.md) | Forecasts and short texts |
 | [Signals and streams](signals.md) | Sensors, sound, unusual values, one step at a time |
 | [Similarity and recommendations](similarity.md) | Find similar things, learn without labels, suggest products |
+| [Write down speech](speech.md) | Whole sentences from recordings, live or afterwards |
 | [Transformers](transformers.md) | Classify and write texts, turn one sequence into another |
 
 ## Train

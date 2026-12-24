@@ -87,6 +87,7 @@ A finished training is not repeated. To train longer, increase `Epochs`; to star
 | `Gaussian` | A value and how sure it is |
 | `Focal(2)` | One class is much more frequent than the others, as in pictures with much background |
 | `Combine(CrossEntropy, Dice)` | A class for every pixel, with small areas that matter |
+| `CTC` | A text whose position is unknown, see [speech](speech.md) |
 | `Contrastive`, `Triplet`, `MatchPairs` | Similarity instead of classes, see [similarity](similarity.md) |
 
 ## Result

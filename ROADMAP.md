@@ -21,6 +21,7 @@ gopher-deep covers all disciplines of deep learning with networks that an ordina
 | Signals and streams | One step at a time, sound, unusual values | 1.4 |
 | Similarity | Search, recommendations, learning without labels, ranges instead of single values | 1.6 |
 | Objects | What is where in an image, vision transformers, images and sentences together | 1.7 |
+| Speech | Whole sentences, live or afterwards | 1.8 |
 | Many cores | Batches divided into parts, for training and predictions | 1.5 |
 
 The [changelog](CHANGELOG.md) has the details of every step. Nothing is published yet.
@@ -31,7 +32,6 @@ New disciplines first, because they help most, then more speed and size:
 
 | Version | Contents |
 | --- | --- |
-| 1.8 Hear | Whole sentences of speech |
 | 1.9 Create | Variational autoencoders, two networks against each other, diffusion |
 | 1.10 Graphs and rewards | Networks for graphs, learning by reward, volumes and videos |
 | 1.11 Faster predictions | Computing with int8, AVX-512 |

@@ -314,6 +314,32 @@ func TestUnlabeled(t *testing.T) {
 	}
 }
 
+func TestWithTokens(t *testing.T) {
+	set, err := Unlabeled(ramp(t, 3, 2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := WithTokens(set, [][]int{{3}, {1, 2}, nil})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err := s.Batch([]int{1, 0, 2}); err != nil || !slices.Equal(b.Classes, []int{1, 2, 3, -1, -1, -1}) {
+		t.Errorf("%v %v", b.Classes, err)
+	}
+	if _, err := s.Batch([]int{7}); err == nil {
+		t.Error("unknown sample")
+	}
+	if _, err := WithTokens(nil, nil); err == nil {
+		t.Error("nil")
+	}
+	if _, err := WithTokens(set, [][]int{{1}}); err == nil {
+		t.Error("missing texts")
+	}
+	if _, err := WithTokens(set, [][]int{{1}, {0}, {1}}); err == nil {
+		t.Error("token 0")
+	}
+}
+
 func writeFile(t *testing.T, content string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "file.csv")
