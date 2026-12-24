@@ -36,6 +36,7 @@ gopher-deep covers all disciplines of deep learning with networks that an ordina
 | More models | Gemma 3, Phi 3, Mixtral and Qwen with experts; ONNX files with 8 bits, `TopK`, filters with gaps for images | 1.19 |
 | Language models in operation | Several users computed together, a small model that helps a large one, learning from preferences (DPO) | 1.20 |
 | Second derivatives | `Tape.Grad`: derivatives as values that can be derived again, for networks that solve equations | 1.22 |
+| Speed in the core | The matrix unit of Apple's M4 for all products, attention in tiles that keeps no weights | 1.23 |
 
 The [changelog](CHANGELOG.md) has the details of every step. Nothing is published yet.
 
@@ -45,12 +46,13 @@ All planned disciplines are there. The next steps make them faster, more complet
 
 | Version | Theme | Contents | Done when |
 | --- | --- | --- | --- |
-| 1.23 | Speed in the core | Measured first: training and predictions of ResNet-18, a transformer and a language model. Then steps merged by themselves (functions after products, normalization with what follows), attention in tiles that need little memory, values with 16 bits for training and predictions | ResNet-18 and the transformer train measurably faster and as exactly as before |
 | 1.24 | Mathematics | Derivatives forward, Jacobian and Hessian matrices, functions applied to every sample with its own gradient, complex numbers, the FFT, all with gradients | Each result agrees with numerical derivatives; an example filters a signal with the FFT |
 | 1.25 | Language models on Apple graphics cards | Weights with 4 and 8 bits computed with Metal | The card of an M4 writes faster than its processor |
 | 1.26 | Language model server | Answers that follow a JSON schema, calls of tools, a service for embeddings, beginnings shared by several users, a memory of 8 bits for long conversations | Programs for the OpenAI API use these functions unchanged |
 | 1.27 | More kinds of models | Speech recognition, search of images by text, models that read images and text, speech from text, more architectures of language models | Checked with published weights and real photos and recordings |
 | later | Large models on several computers | One model divided among computers when it does not fit into one; ONNX files whose shapes are only known when they run | Planned, not started |
+
+1.23 showed that values of 16 bits and merged steps would not make training on a CPU measurably faster, so they were left out; [performance](docs/performance.md#the-matrix-unit-of-apples-m4) has the numbers.
 
 Some things are written but not yet measured everywhere; [open checks](CHECKS.md) tells how you can help:
 

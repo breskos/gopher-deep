@@ -3,6 +3,22 @@ All notable changes to this project will be documented in this file.
 
 Nothing is published yet. The versions below are steps of the development; the first release contains them all.
 
+## [1.23.0]
+
+Speed in the core. See [docs/performance.md](docs/performance.md#the-matrix-unit-of-apples-m4).
+
+### Added
+- matrix products on the matrix unit of Apple's M4 (SME), chosen by itself on macOS: a transformer trains about 2.4 times as fast, photos are predicted about twice as fast, and `MatMul` gives exactly the same results as before
+- attention over long sequences in tiles of 64 queries and 64 keys: from 128×128 queries and keys, the weights are no longer kept, so 512 tokens need 8 KB per sample instead of 4 MB, at the same speed
+- benchmarks for training ResNet-18 and a transformer: `go test -run='^$' -bench=Train ./models`
+
+### Changed
+- gradients of dense layers, products and convolutions no longer turn a matrix on one core before they multiply
+
+### Not added
+- values of 16 bits for training: on the M4 they are hardly faster than 32 bits and less exact
+- merged steps such as `GELU` after a product: the saving is too small to measure
+
 ## [1.20.0]
 
 Language models in operation. See [docs/language.md](docs/language.md#serve-it).

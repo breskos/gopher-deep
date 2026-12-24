@@ -51,6 +51,33 @@ func Transpose[T Float](t, a []T, m, n int) {
 	}
 }
 
+// MatMulTA adds aᵀ·b to c, where a is k×m, b is k×n and c is m×n. scratch holds m·k
+// values for the turned a, which the matrix extension does not need.
+func MatMulTA[T Float](c, a, b, scratch []T, m, k, n int) {
+	turnedProduct(Workers(1), c, a, b, scratch, m, k, n)
+}
+
+// turnedProduct is MatMulTA with workers, which divide the rows of c.
+func turnedProduct[T Float](run Workers, c, a, b, scratch []T, m, k, n int) {
+	if c32, a32, b32, ok := asFloat32(c, a, b); ok && smeWorth(k, n) {
+		run.Do(m, k*n, func(lo, hi int) {
+			if !smeMatMul(c32[lo*n:hi*n], a32[lo:], b32, hi-lo, k, n, m, false) {
+				for p := range k {
+					for r := lo; r < hi; r++ {
+						Axpy(a32[p*m+r], b32[p*n:(p+1)*n], c32[r*n:(r+1)*n])
+					}
+				}
+			}
+		})
+		return
+	}
+	aT := scratch[:m*k]
+	Transpose(aT, a, k, m)
+	run.Do(m, k*n, func(lo, hi int) {
+		MatMul(c[lo*n:hi*n], aT[lo*k:hi*k], b, hi-lo, k, n)
+	})
+}
+
 // Linear computes y = x·wᵀ + b for m samples, where x is m×in, w is out×in and
 // y is m×out. b may be nil.
 func Linear[T Float](run Workers, y, x, w, b []T, m, in, out int) {
@@ -82,11 +109,7 @@ func LinearGrad[T Float](run Workers, gx, gw, gb, gy, x, w, scratch []T, m, in, 
 		})
 	}
 	if gw != nil { // gw += gyᵀ·x
-		gyT := scratch[:m*out]
-		Transpose(gyT, gy, m, out)
-		run.Do(out, m*in, func(lo, hi int) {
-			MatMul(gw[lo*in:hi*in], gyT[lo*m:hi*m], x, hi-lo, m, in)
-		})
+		turnedProduct(run, gw, gy, x, scratch, out, m, in)
 	}
 	if gb != nil {
 		for i := range m {
@@ -112,10 +135,6 @@ func ProductGrad[T Float](run Workers, ga, gb, gy, a, b, scratch []T, m, k, n in
 		})
 	}
 	if gb != nil { // gb += aᵀ·gy
-		aT := scratch[:m*k]
-		Transpose(aT, a, m, k)
-		run.Do(k, m*n, func(lo, hi int) {
-			MatMul(gb[lo*n:hi*n], aT[lo*m:hi*m], gy, hi-lo, m, n)
-		})
+		turnedProduct(run, gb, a, gy, scratch, k, m, n)
 	}
 }

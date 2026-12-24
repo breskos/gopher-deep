@@ -70,9 +70,16 @@ func (t *Tape) AttentionWith(q, k, v *Var, cfg AttentionConfig) *Var {
 	t.work += int64(n) * int64(a.Work())
 	forward, back := a.Scratch()
 	if y.grad == nil && t.watch == nil && (t.run <= 1 || n == 1) { // no goroutines and no allocations
+		if a.Steps*a.Keys >= tiledFrom {
+			forward, _, size = a.TiledScratch()
+		}
 		weights, scratch := t.buffer(size), t.buffer(forward)
 		for i := range n {
-			kernels.AttentionForward(sample(a, cfg.Ignore, i), part(y.data, i, out), part(q.data, i, out), part(k.data, i, in), part(v.data, i, in), weights, scratch)
+			if a.Steps*a.Keys >= tiledFrom {
+				kernels.TiledForward(sample(a, cfg.Ignore, i), part(y.data, i, out), part(q.data, i, out), part(k.data, i, in), part(v.data, i, in), weights, scratch)
+			} else {
+				kernels.AttentionForward(sample(a, cfg.Ignore, i), part(y.data, i, out), part(q.data, i, out), part(k.data, i, in), part(v.data, i, in), weights, scratch)
+			}
 		}
 		t.release(weights)
 		t.release(scratch)
@@ -120,6 +127,9 @@ func sample(a kernels.Attention, ignore []bool, i int) kernels.Attention {
 func (t *Tape) attention(a kernels.Attention, ignore []bool, y, q, k, v *Var, back, forward int) *Var {
 	n, size := q.shape[0], a.Weights()
 	in, out := a.Keys*a.KeySize(), a.Steps*a.Size
+	if t.watch == nil && a.Steps*a.Keys >= tiledFrom {
+		return t.tiled(a, ignore, y, q, k, v)
+	}
 	weights := t.buffer(n * size)
 	t.eachWithScratch(n, forward, func(i int, scratch []float32) {
 		kernels.AttentionForward(sample(a, ignore, i), part(y.data, i, out), part(q.data, i, out), part(k.data, i, in), part(v.data, i, in), part(weights, i, size), scratch)
@@ -141,6 +151,33 @@ func (t *Tape) attention(a kernels.Attention, ignore []bool, y, q, k, v *Var, ba
 				part(q.data, i, out), part(k.data, i, in), part(v.data, i, in), part(weights, i, size), scratch)
 		})
 		t.release(weights)
+	})
+}
+
+// tiledFrom is the number of queries times keys from which attention is computed in tiles,
+// without keeping its weights: they would need much memory, and tiles stay in the cache.
+const tiledFrom = 128 * 128
+
+// tiled is attention with kernels.TiledForward, which keeps one value per head and query
+// instead of the weights.
+func (t *Tape) tiled(a kernels.Attention, ignore []bool, y, q, k, v *Var) *Var {
+	n := q.shape[0]
+	in, out := a.Keys*a.KeySize(), a.Steps*a.Size
+	forward, back, size := a.TiledScratch()
+	kept := t.buffer(n * size)
+	t.eachWithScratch(n, forward, func(i int, scratch []float32) {
+		kernels.TiledForward(sample(a, ignore, i), part(y.data, i, out), part(q.data, i, out), part(k.data, i, in), part(v.data, i, in), part(kept, i, size), scratch)
+	})
+	if y.grad == nil {
+		t.release(kept)
+		return y
+	}
+	return t.record(y, func() {
+		t.eachWithScratch(n, back, func(i int, scratch []float32) {
+			kernels.TiledBackward(sample(a, ignore, i), part(q.grad, i, out), part(k.grad, i, in), part(v.grad, i, in), part(y.grad, i, out),
+				part(q.data, i, out), part(k.data, i, in), part(v.data, i, in), part(y.data, i, out), part(kept, i, size), scratch)
+		})
+		t.release(kept)
 	})
 }
 

@@ -163,16 +163,13 @@ func Conv2DGrad[T Float](c Conv, gx, gw, gb, gy, x, w, scratch []T) {
 		}
 		MatMulT(gw, gy, cols, c.OutC, patch, positions)
 	}
-	if gx != nil { // gcols = wᵀ·gy, then add the pixels back to the image
-		Transpose(wT, w, c.OutC, patch)
-		if c.plain() {
-			MatMul(gx, wT, gy, patch, c.OutC, positions)
-			gx = nil
-		}
+	if gx != nil && c.plain() { // gcols = wᵀ·gy, then add the pixels back to the image
+		MatMulTA(gx, w, gy, wT, patch, c.OutC, positions)
+		gx = nil
 	}
 	if gx != nil {
 		clear(cols)
-		MatMul(cols, wT, gy, patch, c.OutC, positions)
+		MatMulTA(cols, w, gy, wT, patch, c.OutC, positions)
 		scatter(c, gx, cols)
 	}
 	for o := range gb { // gb is nil without a bias

@@ -20,7 +20,7 @@ gopher-deep runs on ordinary CPUs: no cgo and no BLAS. For large networks, there
 
 | Network, one photo of 224×224 | Prediction, 1 core |
 | --- | ---: |
-| `models.ResNet18` | 51 / 139 ms, with [int8](#faster-predictions) 17 ms |
+| `models.ResNet18` | 33 / 139 ms, with [int8](#faster-predictions) 17 ms |
 | `models.EfficientNet` | 26 ms |
 | `models.MobileNet` | 14 / 34 ms, with int8 12 ms |
 
@@ -67,6 +67,33 @@ All processors compute the same whole numbers. arm64 and amd64 have kernels in a
 
 A network with `Int8` cannot be trained, and files store float32. Save the original, and call `Optimize` after loading.
 
+## The matrix unit of Apple's M4
+
+Apple's M4 has a matrix unit next to its cores (the Scalable Matrix Extension, SME). One of its instructions multiplies 16 values with 16 others and adds all 256 products, so it computes about three times as much as the vector instructions of a core. gopher-deep uses it by itself on macOS for all matrix products with at least 16 columns, in dense layers, convolutions, attention and their gradients. Products of a transposed matrix no longer turn it first, which ran on one core.
+
+Measured one after the other on the same machine, before and after:
+
+| | Before | With the matrix unit |
+| --- | ---: | ---: |
+| Training a transformer, width 256, 4 blocks, 128 tokens | 6,600 to 7,000 tokens/s | 15,500 to 16,800 tokens/s |
+| Training `ResNet18`, 112×112 images, 16 at a time | 33 to 34 images/s | 34 to 41 images/s |
+| Predicting `ResNet18`, one photo, all cores | 59 to 90 ms | 25 to 45 ms |
+| Predicting `MobileNet`, one photo, all cores | 23 to 28 ms | 14 to 16 ms |
+| One matrix product of 256×256 on one core | 24 to 85 GFLOPS | 110 to 450 GFLOPS |
+
+The sums are added in the same order as before, so the results of `MatMul` stay exactly the same. ResNet-18 gains less, because its training waits for the parts that are not products. The ranges come from other programs that ran on the machine at the same time.
+
+The registers of the matrix unit survive no signal handler, so its thread holds back signals while it computes, for a tenth of a millisecond at most at a time. In a CPU profile, this time therefore shows up as `syscall.RawSyscall`.
+
+Two ideas did not pay off and are not part of gopher-deep:
+
+- **Values of 16 bits (bfloat16).** The matrix unit of the M4 computes them hardly faster than values of 32 bits (169 against 183 µs for the same tiles), and turning the values into 16 bits costs time of its own, so training would only become less exact.
+- **Merged steps,** such as `GELU` right after a product. Writing the product once more costs about a tenth of a nanosecond per value, `GELU` itself two nanoseconds, so merging saves too little to measure.
+
+## Attention in tiles
+
+Attention over long sequences computes its weights a tile of 64 queries and 64 keys at a time, with a softmax that is updated tile by tile. The weights are never kept as a whole: for the gradients, it keeps one number per head and query and computes the weights of every tile again. For 512 tokens and 4 heads, a sample needs 8 KB instead of 4 MB, and the speed stays the same. This happens by itself from 128×128 queries and keys, unless `grad.WatchAttention` asks to see the weights.
+
 ## What makes it fast
 
 - **Matrix kernels** compute tiles of 4×16 or 4×4 results. All multiply-add units of the CPU stay busy, and every loaded value is used several times: about 110 GFLOPS on one core with assembly, 28 in plain Go.
@@ -81,6 +108,7 @@ A network with `Int8` cannot be trained, and files store float32. Save the origi
 
 | Processor | Kernels | Chosen |
 | --- | --- | --- |
+| arm64: Apple M4 and later, on macOS | assembly, NEON, and the [matrix unit](#the-matrix-unit-of-apples-m4) for products | if the processor has one with vectors of 512 bits, checked at the start |
 | arm64: Apple, Raspberry Pi 3 and later with a 64-bit system | assembly, NEON | always |
 | amd64: Intel and AMD | assembly, AVX2 and FMA | if the processor has both, checked at the start |
 | All others | plain Go | always |

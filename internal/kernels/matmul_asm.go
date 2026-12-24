@@ -13,6 +13,9 @@ func matMul32(c, a, b []float32, m, k, n int) bool {
 		return true
 	}
 	a, b, c = a[:m*k], b[:k*n], c[:m*n]
+	if smeWorth(k, n) && smeMatMul(c, a, b, m, k, n, 0, false) {
+		return true
+	}
 	pack := worthPacking(m, k, n)
 	var small [16 * 80]float32 // on the stack
 	packed := small[:]
@@ -81,6 +84,9 @@ func matMulT32(c, a, b []float32, m, n, k int) bool {
 		return true
 	}
 	a, b, c = a[:m*k], b[:n*k], c[:m*n]
+	if smeWorth(k, n) && smeMatMul(c, a, b, m, k, n, 0, true) {
+		return true
+	}
 	i := 0
 	for ; i+dotRows <= m; i += dotRows {
 		j := 0
