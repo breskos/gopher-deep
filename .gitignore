@@ -41,3 +41,4 @@ go.work.sum
 !examples/embedded/digits.safetensors
 !models/testdata/*.safetensors
 !persist/testdata/*.safetensors
+/found.png

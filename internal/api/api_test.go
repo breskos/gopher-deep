@@ -21,8 +21,16 @@ const file = "testdata/api.txt"
 
 func TestAPI(t *testing.T) {
 	var got []string
-	for _, pkg := range []string{"tensor", "grad", "data", "nn", "models", "persist", "evaluation", "diagnose", "explain", "tune", "serve", "onnx"} {
-		got = append(got, declarations(t, pkg)...)
+	files, err := filepath.Glob("../../*/*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := ""
+	for _, f := range files {
+		if pkg := filepath.Base(filepath.Dir(f)); pkg != last {
+			got = append(got, declarations(t, pkg)...)
+			last = pkg
+		}
 	}
 	if *update {
 		if err := os.WriteFile(file, []byte(strings.Join(got, "\n")+"\n"), 0o600); err != nil {

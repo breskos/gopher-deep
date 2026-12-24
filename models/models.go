@@ -117,6 +117,29 @@ func convTwice(width int) nn.Layer {
 	)
 }
 
+// VisionTransformer returns a transformer that classifies images. It cuts them
+// into squares of patch×patch pixels and compares all of them with attention, so
+// it sees connections across the whole image from the first block on. Width and
+// height of the images must be multiples of patch.
+//
+// Without pretrained weights it needs far more images than CNN or ResNet, which
+// know from the start that neighboring pixels belong together. The Padding of
+// cfg has no meaning here.
+func VisionTransformer(classes, patch int, cfg TransformerConfig) []nn.Layer {
+	cfg = cfg.defaults()
+	layers := []nn.Layer{nn.Conv(cfg.Width, patch, nn.Stride(max(patch, 1)), nn.Padding(0)), nn.PixelSteps()}
+	var opts []nn.AttentionOption
+	if cfg.Rotary {
+		opts = append(opts, nn.Rotary())
+	} else {
+		layers = append(layers, nn.Positions())
+	}
+	for range cfg.Blocks {
+		layers = append(layers, TransformerBlock(cfg.Width, cfg.Heads, cfg.Dropout, opts...))
+	}
+	return append(layers, nn.LayerNorm(), nn.MeanSteps(), nn.Dense(classes))
+}
+
 // DenseAutoencoder returns a network that squeezes a sample of any shape, such as
 // some steps of a few sensors, into code values and draws it again from them.
 // Package detect uses it to find unusual signals. Autoencoder is better for

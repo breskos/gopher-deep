@@ -320,3 +320,23 @@ func (l *inputs) spec() spec {
 	}
 	return s
 }
+
+type pixelSteps struct{}
+
+// PixelSteps returns a layer that turns an image [channels, height, width] into
+// a sequence [height·width, channels], row by row. After a convolution that
+// divides the image into patches, attention can compare all of them, see
+// models.VisionTransformer.
+func PixelSteps() Layer { return pixelSteps{} }
+
+func (pixelSteps) Build(_ *Builder, in []int) ([]int, error) {
+	if len(in) != 3 {
+		return nil, errImage(in)
+	}
+	return []int{in[1] * in[2], in[0]}, nil
+}
+
+func (pixelSteps) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
+	return t.Transpose(t.Reshape(x, max(x.Dim(0), 1), x.Dim(1), -1), 1, 2)
+}
+func (pixelSteps) spec() spec { return spec{Type: "pixelsteps"} }

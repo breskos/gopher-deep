@@ -3,6 +3,16 @@ All notable changes to this project will be documented in this file.
 
 Nothing is published yet. The versions below are steps of the development; the first release contains them all.
 
+## [1.7.0]
+
+Finding objects, vision transformers, images and sentences together. See [docs/objects.md](docs/objects.md).
+
+### Added
+- package `objects`: `Detector` and `PhotoDetector`, `Loss`, `Find`, `Evaluate` with average precision, readers for the COCO and YOLO formats, `Vary` for images together with their boxes, `Draw`
+- `models.VisionTransformer` and the layer `nn.PixelSteps`
+- `data.Unlabeled` and `data.ImageFiles` for samples without targets
+- examples `objects` and `photosearch`
+
 ## [1.6.0]
 
 Similarity, recommendations and honest ranges. See [docs/similarity.md](docs/similarity.md) and [docs/evaluation.md](docs/evaluation.md#ranges).

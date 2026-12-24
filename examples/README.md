@@ -38,6 +38,22 @@ Learns to compare handwritten digits without a single label and finds the most s
 go run ./examples/similar
 ```
 
+## Photo search
+
+Learns from images and sentences about them, then finds the image that a sentence describes. See [docs/similarity.md](../docs/similarity.md#images-and-sentences).
+
+```
+go run ./examples/photosearch
+```
+
+## Objects
+
+Finds circles, squares and triangles in colorful images and writes a picture with frames around them. See [docs/objects.md](../docs/objects.md).
+
+```
+go run ./examples/objects
+```
+
 ## Recommend
 
 Learns from purchases which products suit which customers, and checks the suggestions with later purchases. See [docs/similarity.md](../docs/similarity.md#recommendations).

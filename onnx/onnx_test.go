@@ -57,6 +57,7 @@ func examples() map[string]example {
 				nn.Input{Shape: []int{3}, Layers: []nn.Layer{nn.Embedding(4, 3), nn.Sequential(nn.MeanSteps())}}, nn.Input{Shape: []int{2}}),
 			nn.Dense(2),
 		}},
+		"vision": {input: []int{2, 8, 12}, layers: models.VisionTransformer(3, 4, models.TransformerConfig{Width: 16})},
 		"resnet": {input: []int{1, 16, 16}, layers: models.ResNet(3, 1, 8)},
 	}
 }

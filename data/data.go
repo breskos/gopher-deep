@@ -69,6 +69,15 @@ func Regression(x, y *tensor.Tensor) (Dataset, error) {
 	return &memory{x: x, y: y}, nil
 }
 
+// Unlabeled returns a data set in memory whose samples have no targets, for
+// example for Views or to predict all of them with nn.Outputs.
+func Unlabeled(x *tensor.Tensor) (Dataset, error) {
+	if x == nil || x.Dims() < 2 {
+		return nil, fmt.Errorf("%w: x needs a first dimension for the samples and at least one more", ErrData)
+	}
+	return &memory{x: x}, nil
+}
+
 func (m *memory) Len() int { return m.x.Dim(0) }
 
 func (m *memory) Batch(indices []int) (Batch, error) {
@@ -80,6 +89,9 @@ func (m *memory) Batch(indices []int) (Batch, error) {
 	if m.y != nil {
 		b.Y, err = gather(m.y, indices)
 		return b, err
+	}
+	if m.perRow == 0 {
+		return b, nil
 	}
 	b.Classes = make([]int, 0, len(indices)*m.perRow)
 	for _, i := range indices {

@@ -171,6 +171,8 @@ func layersFrom(specs []spec, depth int) ([]Layer, error) {
 			out[i] = ReLU6()
 		case "channelslast":
 			out[i] = ChannelsLast()
+		case "pixelsteps":
+			out[i] = PixelSteps()
 		case "silu":
 			out[i] = SiLU()
 		case "meantokens":

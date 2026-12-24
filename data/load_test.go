@@ -284,6 +284,36 @@ func TestViews(t *testing.T) {
 	}
 }
 
+func TestUnlabeled(t *testing.T) {
+	if _, err := Unlabeled(nil); err == nil {
+		t.Error("nil")
+	}
+	set, err := Unlabeled(ramp(t, 3, 2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if set, err = InMemory(set); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := set.Batch([]int{1}); err != nil || b.Classes != nil || b.Y != nil || b.X.Dim(0) != 1 {
+		t.Errorf("%v %v", b, err)
+	}
+	size := ImageSize{Width: 4, Height: 4}
+	if _, err := ImageFiles(nil, size); err == nil {
+		t.Error("no files")
+	}
+	if _, err := ImageFiles([]string{"a"}, ImageSize{}); err == nil {
+		t.Error("no size")
+	}
+	files, err := ImageFiles([]string{"missing.png"}, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := files.Batch([]int{0}); err == nil {
+		t.Error("missing file")
+	}
+}
+
 func writeFile(t *testing.T, content string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "file.csv")

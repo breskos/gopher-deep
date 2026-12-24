@@ -174,6 +174,8 @@ func (g *graph) layer(l layer, path string, x result) (result, error) {
 		return give(g.reshape(x.name, l.Shape...), l.Shape...)
 	case "channelslast":
 		return give(g.transpose(x.name, 0, 2, 3, 1), in[1], in[2], in[0])
+	case "pixelsteps":
+		return give(g.reshape(g.transpose(x.name, 0, 2, 3, 1), in[1]*in[2], in[0]), in[1]*in[2], in[0])
 	case "conv", "convtranspose":
 		return g.conv(l, path, x)
 	case "conv1d":

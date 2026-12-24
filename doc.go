@@ -1,5 +1,5 @@
 // Package deep is the root of gopher-deep, a library to train, fine-tune and
-// run small deep learning models in pure Go: no cgo, no GPU and no dependencies
+// run deep learning models in pure Go: no cgo, no GPU and no dependencies
 // outside the standard library.
 //
 // The root package holds no code. A network is built and trained with package
@@ -17,6 +17,7 @@
 //
 //   - data reads images, CSV files, time series and texts; sound reads recordings
 //   - models has ready-made architectures
+//   - objects finds things in images
 //   - persist saves networks and loads pretrained ones; onnx does so for the
 //     ONNX format
 //   - evaluation, diagnose and explain judge a network and look inside

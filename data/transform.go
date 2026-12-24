@@ -137,6 +137,9 @@ func InMemory(set Dataset) (Dataset, error) {
 	if b.Y != nil {
 		return Regression(b.X, b.Y)
 	}
+	if len(b.Classes) == 0 {
+		return Unlabeled(b.X)
+	}
 	return Classification(b.X, b.Classes)
 }
 

@@ -67,6 +67,7 @@ Use `Parallel` inside of `Apply`, because random changes need a fixed order. For
 | `ConvTranspose(filters, size)` | larger with `Stride` | The reverse of `Conv`: enlarges images |
 | `Upsample(n)` | `[c, n·h, n·w]` | Repeats every pixel |
 | `ChannelsLast()` | `[h, w, c]` | Class scores for every pixel, see `UNet` |
+| `PixelSteps()` | `[h·w, c]` | An image as a sequence, for `Attention` |
 | `Normalize(mean, deviation)` | `[c, h, w]` | Fixed normalization of the colors as part of the network |
 | `BatchNorm()` | `[c, h, w]` | Faster and more stable training of deep networks |
 | `GroupNorm(groups)` | `[c, h, w]` | Like `BatchNorm`, for batches smaller than 8 |
@@ -92,10 +93,13 @@ net, err := nn.New(nn.Config{
 | `models.ResNet18(1000)`, 224×224 color | 11,689,512 | Photos, with [pretrained weights](finetuning.md) |
 | `models.ResNet34(1000)`, `ResNet50(1000)` | 21,797,672, 25,557,032 | The same, more accurate and slower |
 | `models.MobileNet(1000)`, 224×224 color | 3,504,872 | The same on small devices; four times faster than ResNet-18 |
+| `models.VisionTransformer(10, 7, cfg)` | depends on `cfg` | Many images; compares all parts of an image with each other |
 | `models.UNet(3, 8, 2)`, 16×16 gray | 29,499 | A class for every pixel |
 | `models.Autoencoder(input, 24)`, 28×28 gray | 90,121 | Learns without labels to describe an image with 24 values |
 
 On generated digits, a quality test reaches 98.9 % with the CNN and 99.8 % with the ResNet, trained on 3,000 images.
+
+A vision transformer needs more images than the others, because it has to learn that neighboring pixels belong together. With 2,400 generated digits, a small one reaches 96.5 %, a single dense layer 89.0 %.
 
 ## A class for every pixel
 
@@ -107,6 +111,10 @@ net, err := nn.New(nn.Config{Input: []int{1, 64, 64}, Layers: models.UNet(3, 16,
 ```
 
 `PredictBatch` returns the scores as `[n, height, width, classes]`.
+
+## Find things
+
+[Package objects](objects.md) tells what is where: one box, class and score for every thing in an image.
 
 ## Without labels
 

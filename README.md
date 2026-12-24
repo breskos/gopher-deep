@@ -109,7 +109,10 @@ func (g *gated) Forward(t *grad.Tape, x *grad.Var) *grad.Var {
 | --- | --- | --- | --- |
 | Classify images | `models.CNN`, `models.ResNet` | [Images](docs/images.md) | [digits](examples/digits) |
 | Classify your own photos, with few of them | `models.ResNet18` with public weights | [Fine-tuning](docs/finetuning.md#classify-photos-with-resnet-18) | [photos](examples/photos) |
+| Find things in images | `objects.Detector`, `objects.PhotoDetector` | [Objects](docs/objects.md) | [objects](examples/objects) |
 | Mark regions | `models.UNet` | [Images](docs/images.md#a-class-for-every-pixel) | |
+| Search with images or sentences | `nn.Contrastive`, `nn.Towers` | [Similarity](docs/similarity.md) | [similar](examples/similar), [photosearch](examples/photosearch) |
+| Suggest products | `models.Recommender` | [Similarity](docs/similarity.md#recommendations) | [recommend](examples/recommend) |
 | Find unusual images | `models.Autoencoder` | [Images](docs/images.md#without-labels) | |
 
 **Numbers, sensors and sound**
@@ -181,6 +184,7 @@ Measured on an Apple M4, see [performance](docs/performance.md):
 | `nn` | Layers, optimizers, training with `Fit`, predictions without allocations |
 | `models` | Ready-made architectures |
 | `data` | Data sets, images, CSV files, time series, texts and tokenizers, augmentation |
+| `objects` | What is where in an image: data, networks, evaluation |
 | `sound` | WAV files, the strength of frequencies over time, listening to a stream |
 | `detect` | Unusual signals, learned from normal data only |
 | `evaluation` | Confusion matrix, precision, recall, AUC, errors of a regression, worst samples, comparison of two networks |

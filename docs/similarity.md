@@ -58,6 +58,23 @@ matches, err := index.Search(row, 10) // Row and Similarity, the best first
 
 The index compares with every row, which is fast enough for a few 100,000. For more, store the rows in a database for vectors.
 
+## Images and sentences
+
+Two towers can read completely different things. If one reads images and the other one sentences about them, you can search images with words:
+
+```go
+net, err := nn.New(nn.Config{Input: []int{3*32*32 + 8}, Layers: []nn.Layer{nn.Towers(
+	nn.Input{Shape: []int{3, 32, 32}, Layers: eye},
+	nn.Input{Shape: []int{8}, Layers: models.TextTransformer(v.Len(), 32, models.TransformerConfig{})},
+)}})
+set, err := data.Join(images, sentences)
+history, err := nn.Fit(ctx, net, set, nil, nn.FitConfig{BatchSize: 128, Loss: nn.MatchPairs(0.1)})
+```
+
+It also classifies without training on the classes: describe every class with a sentence and take the nearest one.
+
+[examples/photosearch](../examples/photosearch) searches drawn scenes with sentences such as "a green square left of a red triangle". Among 200 new images, the network chooses exactly the right sentence for more than half. It is good at colors and shapes, and sometimes mixes up which color belongs to which shape. This weakness is known from much larger networks of this kind, too.
+
 ## Recommendations
 
 `models.Recommender` learns from pairs of a customer and a product. Nothing else is needed:

@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/breskos/gopher-deep/tensor"
@@ -158,6 +159,18 @@ func ImageFolder(dir string, size ImageSize) (set Dataset, labels []string, err 
 	return s, labels, nil
 }
 
+// ImageFiles returns the images of the given files without classes. They are read
+// and scaled every time they are used; InMemory keeps them.
+func ImageFiles(files []string, size ImageSize) (Dataset, error) {
+	if _, err := tensor.Size(size.Shape()); err != nil {
+		return nil, fmt.Errorf("data: image size: %w", err)
+	}
+	if len(files) == 0 {
+		return nil, fmt.Errorf("%w: no images", ErrData)
+	}
+	return &folder{files: slices.Clone(files), size: size}, nil
+}
+
 func (s *folder) Len() int { return len(s.files) }
 
 func (s *folder) Batch(indices []int) (Batch, error) {
@@ -175,7 +188,9 @@ func (s *folder) Batch(indices []int) (Batch, error) {
 			return Batch{}, err
 		}
 		copy(x.Data()[k*img.Len():], img.Data())
-		b.Classes = append(b.Classes, s.classes[i])
+		if s.classes != nil {
+			b.Classes = append(b.Classes, s.classes[i])
+		}
 	}
 	return b, nil
 }

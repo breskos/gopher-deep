@@ -60,12 +60,13 @@ func TestOldFiles(t *testing.T) {
 				nn.Node{Op: "layer", In: []int{6}, Layer: nn.LayerNorm()}, nn.Node{Op: "concat", In: []int{7, 3}, Dims: []int{-1}},
 			), nn.Flatten(), nn.Dense(2),
 		}},
-		"v1.4-past":    {input: []int{8, 3}, layers: []nn.Layer{nn.Conv1D(4, 3, nn.PastOnly(), nn.Dilation(2)), nn.ReLU(), nn.Conv1D(4, 3, nn.Dilation(2), nn.Stride(2)), nn.LastStep(), nn.Dense(2)}},
-		"v1.6-towers":  {input: []int{5}, layers: []nn.Layer{nn.Towers(nn.Input{Shape: []int{3}, Layers: []nn.Layer{nn.Dense(4), nn.UnitLength()}}, nn.Input{Shape: []int{2}, Layers: []nn.Layer{nn.Recompute(nn.Dense(4), nn.Tanh())}}), nn.Dot(), nn.Dense(2)}},
-		"v1.6-twins":   {input: []int{2, 3}, layers: []nn.Layer{nn.Twins(nn.Dense(4), nn.UnitLength()), nn.Flatten(), nn.Dense(2)}},
-		"v1.3-epsilon": {input: []int{3, 4}, layers: []nn.Layer{nn.LayerNorm(nn.Epsilon(1e-12)), nn.LayerNorm(), nn.MeanSteps(), nn.Dense(2)}},
-		"v1-maxsteps":  {input: []int{6, 3}, layers: []nn.Layer{nn.MaxSteps(), nn.Dense(2)}},
-		"v1-laststep":  {input: []int{6, 3}, layers: []nn.Layer{nn.LastStep(), nn.Dense(2)}},
+		"v1.4-past":       {input: []int{8, 3}, layers: []nn.Layer{nn.Conv1D(4, 3, nn.PastOnly(), nn.Dilation(2)), nn.ReLU(), nn.Conv1D(4, 3, nn.Dilation(2), nn.Stride(2)), nn.LastStep(), nn.Dense(2)}},
+		"v1.7-pixelsteps": {input: []int{1, 4, 4}, layers: []nn.Layer{nn.Conv(4, 2, nn.Stride(2), nn.Padding(0)), nn.PixelSteps(), nn.MeanSteps(), nn.Dense(2)}},
+		"v1.6-towers":     {input: []int{5}, layers: []nn.Layer{nn.Towers(nn.Input{Shape: []int{3}, Layers: []nn.Layer{nn.Dense(4), nn.UnitLength()}}, nn.Input{Shape: []int{2}, Layers: []nn.Layer{nn.Recompute(nn.Dense(4), nn.Tanh())}}), nn.Dot(), nn.Dense(2)}},
+		"v1.6-twins":      {input: []int{2, 3}, layers: []nn.Layer{nn.Twins(nn.Dense(4), nn.UnitLength()), nn.Flatten(), nn.Dense(2)}},
+		"v1.3-epsilon":    {input: []int{3, 4}, layers: []nn.Layer{nn.LayerNorm(nn.Epsilon(1e-12)), nn.LayerNorm(), nn.MeanSteps(), nn.Dense(2)}},
+		"v1-maxsteps":     {input: []int{6, 3}, layers: []nn.Layer{nn.MaxSteps(), nn.Dense(2)}},
+		"v1-laststep":     {input: []int{6, 3}, layers: []nn.Layer{nn.LastStep(), nn.Dense(2)}},
 	}
 
 	var architectures strings.Builder

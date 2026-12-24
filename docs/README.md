@@ -16,6 +16,7 @@ New here? Read [getting started](getting-started.md) first, then the guide for y
 | --- | --- |
 | [Data](data.md) | CSV files, sources of your own, finding mistakes in the data, several inputs and outputs |
 | [Images](images.md) | Folders of images, augmentation, architectures, a class for every pixel |
+| [Find objects](objects.md) | What is where in an image |
 | [Sequences](sequences.md) | Forecasts and short texts |
 | [Signals and streams](signals.md) | Sensors, sound, unusual values, one step at a time |
 | [Similarity and recommendations](similarity.md) | Find similar things, learn without labels, suggest products |
