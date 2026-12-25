@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"math"
-	"slices"
 
 	"github.com/breskos/gopher-deep/grad"
 	"github.com/breskos/gopher-deep/nn"
@@ -178,7 +177,8 @@ func (p *ppo) learn() error {
 	// What the judge expects at every step and after the last one.
 	all := append(p.seen, c.seen...)
 	guess, err := p.agent.view.ask(p.judge, all)
-	if err != nil {
+	rate := p.cfg.LearningRate * (0.1 + 0.9*max(0, 1-float64(c.stats.Steps)/float64(p.cfg.Steps)))
+	if err := errors.Join(err, p.acting.SetLearningRate(rate), p.judging.SetLearningRate(rate)); err != nil {
 		return err
 	}
 	x := make([]float32, len(all))
@@ -199,10 +199,6 @@ func (p *ppo) learn() error {
 			ahead = surprise + p.cfg.Discount*smoothed*ahead
 			p.better[i], p.target[i] = float32(ahead), float32(ahead+float64(guess[i]))
 		}
-	}
-	rate := p.cfg.LearningRate * (0.1 + 0.9*max(0, 1-float64(c.stats.Steps)/float64(p.cfg.Steps)))
-	if err := errors.Join(p.acting.SetLearningRate(rate), p.judging.SetLearningRate(rate)); err != nil {
-		return err
 	}
 	for range passes {
 		order := p.cfg.Rand.Perm(total)
@@ -298,17 +294,4 @@ func (p *ppo) improve(in *tensor.Tensor, some []int) error {
 		return t.Scale(t.Add(t.Mean(gain), t.Scale(spread, p.cfg.Explore)), -1)
 	})
 	return err
-}
-
-// clone returns a network with the same layers and weights.
-func clone(n *nn.Network) (*nn.Network, error) {
-	arch, err := n.Architecture()
-	if err != nil {
-		return nil, err
-	}
-	weights := map[string][]float32{}
-	for _, p := range n.Params() {
-		weights[p.Name] = p.Value.Data()
-	}
-	return nn.Restore(arch, func(name string, _ []int) ([]float32, error) { return slices.Clone(weights[name]), nil })
 }

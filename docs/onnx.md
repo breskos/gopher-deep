@@ -89,7 +89,7 @@ If operators follow each other like layers, you get those layers: `net.WriteSumm
 err := onnx.Save("model.onnx", net)
 ```
 
-Most layers of package `nn` can be exported. Not exported are `RMSNorm`, `SwiGLU`, `UnitLength`, `Twins`, the layers for graphs (`Message`, `LinkAttention`, `Linked`) and layers of your own; `Write` refuses them with an error. The input `input` has a free batch size; it holds `int64` tokens if the network starts with an `Embedding`, float32 values otherwise. The output `output` has the values of `Predict`. Labels and temperature are in the metadata, and `onnx.Load` reads them again. The files use operators of version 13.
+Most layers of package `nn` can be exported. This includes the parts of modern transformers, `RMSNorm` and `SwiGLU`, and `UnitLength` and `Dot` for similarities. Not exported are `Twins`, the layers for graphs (`Message`, `LinkAttention`, `Linked`) and layers of your own; `Write` refuses them with an error. The input `input` has a free batch size; it holds `int64` tokens if the network starts with an `Embedding`, float32 values otherwise. The output `output` has the values of `Predict`. Labels and temperature are in the metadata, and `onnx.Load` reads them again. The files use operators of version 13.
 
 ## How it is tested
 

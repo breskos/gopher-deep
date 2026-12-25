@@ -120,13 +120,7 @@ func (g *together) lead() {
 // compute reads the tokens of the requests, one per session.
 func (g *together) compute(batch []*waiter) {
 	m := batch[0].s.m
-	x, err := tensor.New(len(batch), 1)
-	if err != nil {
-		for _, r := range batch {
-			r.err = err
-		}
-		return
-	}
+	x, _ := tensor.New(len(batch), 1) // batch is not empty
 	rows := make([]row, len(batch))
 	for i, r := range batch {
 		x.Data()[i] = float32(r.token)

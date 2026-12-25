@@ -89,10 +89,7 @@ func New(cfg Config) (*Network, error) {
 		return nil, err
 	}
 	// A trial run finds custom layers whose Forward does not match Build.
-	x, err := tensor.New(cfg.Input...)
-	if err != nil {
-		return nil, fmt.Errorf("nn: %w", err)
-	}
+	x, _ := tensor.New(cfg.Input...) // cannot fail: checked above
 	y, err := n.NewPredictor().Predict(x)
 	if err != nil {
 		return nil, fmt.Errorf("nn: trial run: %w", err)
@@ -259,11 +256,8 @@ func (n *Network) predictPortions(x *tensor.Tensor, workers int) (*tensor.Tensor
 		from, to := i*portion, min((i+1)*portion, samples)
 		p := n.predictor()
 		defer n.pool.Put(p)
-		some, err := tensor.FromSlice(x.Data()[from*in:to*in], append([]int{to - from}, n.input...)...)
-		if err != nil {
-			errs[worker] = err
-			return
-		}
+		// It cannot fail: checkBatch has compared the shape of x with the input.
+		some, _ := tensor.FromSlice(x.Data()[from*in:to*in], append([]int{to - from}, n.input...)...)
 		p.tape.Reset()
 		y := n.Forward(p.tape, p.tape.Const(some))
 		if errs[worker] = p.tape.Err(); errs[worker] == nil {

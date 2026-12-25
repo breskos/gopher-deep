@@ -144,7 +144,7 @@ func TestSequencePredictorDoesNotAllocate(t *testing.T) {
 	x, _ := tensor.New(7)
 	p := sequenceNet(t).NewPredictor()
 	_, _ = p.Predict(x)
-	if a := testing.AllocsPerRun(20, func() { _, _ = p.Predict(x) }); a != 0 {
+	if a := testing.AllocsPerRun(20, func() { _, _ = p.Predict(x) }); a != 0 && !raceDetector { // which empties a sync.Pool at random
 		t.Errorf("Predict allocates %v times", a)
 	}
 }

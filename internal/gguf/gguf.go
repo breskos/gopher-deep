@@ -61,13 +61,12 @@ type File struct {
 
 // Open opens a file and reads its settings.
 func Open(path string) (*File, error) {
-	f, err := os.Open(path)
+	st, err := os.Stat(path)
 	if err != nil {
 		return nil, err
 	}
-	st, err := f.Stat()
+	f, err := os.Open(path)
 	if err != nil {
-		_ = f.Close()
 		return nil, err
 	}
 	g, err := Read(f, st.Size())

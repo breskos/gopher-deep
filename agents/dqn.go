@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"math"
+	"math/rand/v2"
+	"slices"
 
 	"github.com/breskos/gopher-deep/grad"
 	"github.com/breskos/gopher-deep/nn"
@@ -37,10 +39,18 @@ func TrainDQN(ctx context.Context, start func() (World, error), cfg Config) (*Ag
 		return nil, err
 	}
 	trainer, err := nn.NewTrainer(a.net, nn.FitConfig{LearningRate: cfg.LearningRate, ClipNorm: 10, Rand: cfg.Rand})
-	calm, other := clone(a.net) // for the guesses
+	// A second network for the guesses, built like the first, so that Body may hold
+	// custom layers. Its weights are copied, so its seed does not matter.
+	same := cfg
+	same.Rand = rand.New(rand.NewPCG(0, 0))
+	calm, other := same.network(c.see, c.actions.Choices)
 	if err := errors.Join(err, other); err != nil {
 		return nil, err
 	}
+	if !sameShapes(calm, a.net) {
+		return nil, errors.New("agents: Body must return the same layers every time")
+	}
+	copyWeights(calm, a.net)
 	m := &memory{size: c.size, room: max(cfg.Memory, 2*sample), choices: c.actions.Choices, limited: c.allowed != nil}
 	warm := min(cfg.Steps/20, 1000)
 	pending := make([][]moment, cfg.Worlds)
@@ -200,6 +210,20 @@ func (m *memory) learn(a *Agent, calm *nn.Network, trainer *nn.Trainer, cfg Conf
 		return errors.New("agents: the training has become unstable; use a smaller LearningRate or smaller rewards")
 	}
 	return err
+}
+
+// sameShapes reports whether two networks have parameters of the same sizes.
+func sameShapes(a, b *nn.Network) bool {
+	pa, pb := a.Params(), b.Params()
+	if len(pa) != len(pb) {
+		return false
+	}
+	for i, p := range pa {
+		if !slices.Equal(p.Value.Shape(), pb[i].Value.Shape()) {
+			return false
+		}
+	}
+	return true
 }
 
 func copyWeights(to, from *nn.Network) {

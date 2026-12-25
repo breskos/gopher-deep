@@ -80,9 +80,6 @@ func Load(path string, c Config) (*nn.Network, error) {
 		}
 		content = make([]byte, length)
 		_, err = f.ReadAt(content, offset)
-		if errors.Is(err, io.EOF) && length == 0 {
-			err = nil
-		}
 		return content, err
 	})
 }
@@ -554,8 +551,6 @@ func plain(n nn.Node, in []int) nn.Layer {
 		return nn.Softplus()
 	case "mish":
 		return nn.Mish()
-	case "hardswish":
-		return nn.HardSwish()
 	case "clamp":
 		if n.Args[0] == 0 && n.Args[1] == 6 {
 			return nn.ReLU6()

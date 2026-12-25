@@ -183,10 +183,7 @@ func (d *Detector) normalize(dst, x []float32, shape []int) {
 // variance.
 func (d *Detector) errors(x []float32) ([]float64, error) {
 	shape := d.network.Input()
-	in, err := tensor.New(shape...)
-	if err != nil {
-		return nil, err
-	}
+	in, _ := tensor.New(shape...) // the input shape of a network is valid
 	d.normalize(in.Data(), x, shape)
 	y, err := d.network.Predict(in)
 	if err != nil {

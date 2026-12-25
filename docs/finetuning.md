@@ -46,7 +46,7 @@ history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{
 
 For the 1,000 classes of ImageNet, use `ResNet18(1000)` and `ResNet18Names(true)`.
 
-`ResNet34`, `ResNet50` and `MobileNet` work in the same way with the weights of torchvision; the first two also with those of timm. The names are mapped by `ResNet34Names`, `ResNet50Names` and `MobileNetNames`. `MobileNet` is the fastest, `ResNet50` the most accurate.
+`ResNet34`, `ResNet50` and `MobileNet` work in the same way with the weights of torchvision, and all three also with those of timm. The names are mapped by `ResNet34Names`, `ResNet50Names` and `MobileNetNames`, and by `MobileNetTimmNames` for the weights of timm. `EfficientNet` with `EfficientNetNames` takes the timm weights of efficientnet_b0. `MobileNet` is the fastest, `ResNet50` the most accurate.
 
 Measured on an Apple M4, in a normal build and without [assembly](performance.md#kernels-for-each-processor):
 
@@ -63,7 +63,7 @@ With `CacheFrozen`, only the first pass over the photos takes time: ten epochs w
 
 ### Accuracy on real photos
 
-Ants or bees? Measured on 153 test photos of the [data set of a PyTorch tutorial](https://docs.pytorch.org/tutorials/beginner/transfer_learning_tutorial.html), which has 244 training photos. Always guessing the more frequent class gives 54 %.
+Ants or bees? Measured on 153 test photos of the [data set of a PyTorch tutorial](https://docs.pytorch.org/tutorials/beginner/transfer_learning_tutorial.html), which has 244 training photos. Always guessing the class that is more frequent in the test photos gives 54 %.
 
 | Network | Training photos | Accuracy (mean) | Range |
 | --- | ---: | ---: | --- |

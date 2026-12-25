@@ -38,6 +38,7 @@ jobs:
         run: go test -coverpkg=./... -coverprofile=coverage.out ./...
       - name: Check coverage
         shell: bash
+        # 99 % on arm64 (make cover); the kernels take other paths on amd64.
         run: go run ./internal/cmd/covercheck -min 95 coverage.out | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Every fuzz target runs in its own job, all at the same time.

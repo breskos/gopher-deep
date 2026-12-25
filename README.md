@@ -30,7 +30,7 @@ label, err := net.Classify(x)
 - **Hears and sees:** Whisper writes down speech in about 100 languages, and CLIP searches photos with words and sorts them into classes that you only name, from the published weights.
 - **Open for your own ideas:** automatic differentiation is a public package, so a layer of your own needs only a forward pass, second derivatives let networks learn to solve equations, and Jacobian and Hessian matrices, gradients per sample and the Fourier transform with gradients are there for the mathematics around them.
 - **Reproducible:** the same seed gives the same network, bit for bit, for any number of cores on the same machine and build.
-- **Tested thoroughly:** every gradient is checked numerically, outputs and training steps are compared with PyTorch, published language models, CLIP and Whisper with `transformers`, every loader is fuzz-tested, and every package has a test coverage of at least 95 %. Mistakes are errors, not panics.
+- **Tested thoroughly:** every gradient is checked numerically, outputs and training steps are compared with PyTorch, published language models, CLIP and Whisper with `transformers`, every loader is fuzz-tested, and every package has a test coverage of at least 99 %. Mistakes are errors, not panics.
 
 It is made for networks that train on ordinary computers in seconds to hours. A [graphics card](docs/gpu.md) makes large ones up to four times as fast on an Apple M4, through a module of its own. [Several computers](docs/cluster.md) can train together, too. For models that need many cards, use [GoMLX](https://github.com/gomlx/gomlx) or PyTorch.
 

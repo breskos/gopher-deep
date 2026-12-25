@@ -240,10 +240,7 @@ func (f File) fetch(ctx context.Context, path string, cfg Config) error {
 	if cfg.Progress != nil {
 		_, _ = fmt.Fprintf(cfg.Progress, "downloading %s (%.1f MB)\n", f.URL, float64(f.Size)/1e6)
 	}
-	sum, want, err := f.checker()
-	if err != nil {
-		return err
-	}
+	sum, want, _ := f.checker() // present checked the hash
 	done, wait := int64(0), pause
 	for try := 1; ; try++ {
 		n, again, err := f.read(ctx, cfg.Client, io.MultiWriter(tmp, sum), done)

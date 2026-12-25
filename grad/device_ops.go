@@ -435,9 +435,9 @@ func (o *onDevice) concat(t *Tape, dim int, xs []*Var) *Var {
 	steps := strides(shape)
 	dims := make([][]int, len(xs))
 	for i, x := range xs {
-		if dims[i] = layout(x.shape, steps, strides(x.shape)); dims[i] == nil {
-			return nil
-		}
+		// The parts differ from the result in one dimension only, so layout
+		// needs at most two of its own and never fails.
+		dims[i] = layout(x.shape, steps, strides(x.shape))
 	}
 	xs = slices.Clone(xs)
 	y := o.result(t, shape, xs...)

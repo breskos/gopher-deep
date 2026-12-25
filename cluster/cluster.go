@@ -243,11 +243,12 @@ func Join(ctx context.Context, address string, cfg Config) (*Team, error) {
 	}
 	stop := context.AfterFunc(ctx, func() { _ = leader.Close() })
 	defer stop()
-	if err := send(leader, hello{Version: version, Power: power, Port: l.Addr().(*net.TCPAddr).Port}); err != nil {
-		return give(err)
-	}
 	var w welcome
-	if err := receive(leader, &w); err != nil {
+	err = send(leader, hello{Version: version, Power: power, Port: l.Addr().(*net.TCPAddr).Port})
+	if err == nil {
+		err = receive(leader, &w)
+	}
+	if err != nil {
 		return give(err)
 	}
 	if w.Error != "" {
@@ -259,11 +260,11 @@ func Join(ctx context.Context, address string, cfg Config) (*Team, error) {
 	t := newTeam(w, w.Rank)
 	t.left, t.right = leader, leader
 	if w.Next != "" {
-		if t.right, err = dial(ctx, w.Next, id); err != nil {
-			return give(err)
+		if t.right, err = dial(ctx, w.Next, id); err == nil {
+			conns = append(conns, t.right)
+			err = send(t.right, hello{Version: version, Session: w.Session})
 		}
-		conns = append(conns, t.right)
-		if err := send(t.right, hello{Version: version, Session: w.Session}); err != nil {
+		if err != nil {
 			return give(err)
 		}
 	}
@@ -275,6 +276,7 @@ func Join(ctx context.Context, address string, cfg Config) (*Team, error) {
 				continue
 			}
 			t.left = g.conn
+			conns = append(conns, t.left)
 		case <-ctx.Done():
 			return give(ctx.Err())
 		}
@@ -283,8 +285,7 @@ func Join(ctx context.Context, address string, cfg Config) (*Team, error) {
 	if t.left != leader && t.right != leader {
 		t.others = append(t.others, leader)
 	}
-	if !stop() {
-		conns = append(conns, t.left)
+	if !stop() { // ctx has ended in the meantime and closes the connection to the leader
 		return give(context.Cause(ctx))
 	}
 	return t, nil

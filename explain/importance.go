@@ -111,21 +111,18 @@ func (f fixed) Len() int { return f.all.X.Dim(0) }
 func (f fixed) Batch(indices []int) (data.Batch, error) {
 	n := f.Len()
 	from, to := indices[0], indices[len(indices)-1]+1
-	cut := func(t *tensor.Tensor) (*tensor.Tensor, error) {
+	cut := func(t *tensor.Tensor) *tensor.Tensor {
 		size := t.Len() / n
-		return tensor.FromSlice(t.Data()[from*size:to*size], append([]int{to - from}, t.Shape()[1:]...)...)
+		out, _ := tensor.FromSlice(t.Data()[from*size:to*size], append([]int{to - from}, t.Shape()[1:]...)...) // the sizes fit
+		return out
 	}
-	var b data.Batch
-	var err error
-	if b.X, err = cut(f.all.X); err != nil {
-		return b, err
-	}
+	b := data.Batch{X: cut(f.all.X)}
 	if f.all.Y != nil {
-		b.Y, err = cut(f.all.Y)
+		b.Y = cut(f.all.Y)
 	}
 	if f.all.Classes != nil {
 		k := len(f.all.Classes) / n
 		b.Classes = f.all.Classes[from*k : to*k]
 	}
-	return b, err
+	return b, nil
 }

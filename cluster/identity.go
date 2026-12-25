@@ -28,14 +28,19 @@ func newIdentity(secret string) (*identity, error) {
 	if len(secret) < minSecret {
 		return nil, fmt.Errorf("cluster: the secret needs at least %d characters, for example from \"openssl rand -hex 16\"", minSecret)
 	}
+	// Neither step fails with these fixed parameters.
+	var (
+		key         ed25519.PrivateKey
+		public      ed25519.PublicKey
+		certificate []byte
+	)
 	seed, err := pbkdf2.Key(sha256.New, secret, []byte("gopher-deep cluster 1"), rounds, ed25519.SeedSize)
-	if err != nil {
-		return nil, fmt.Errorf("cluster: %w", err)
+	if err == nil {
+		key = ed25519.NewKeyFromSeed(seed)
+		public = key.Public().(ed25519.PublicKey)
+		template := &x509.Certificate{SerialNumber: big.NewInt(1), NotAfter: time.Now().AddDate(10, 0, 0)}
+		certificate, err = x509.CreateCertificate(rand.Reader, template, template, public, key)
 	}
-	key := ed25519.NewKeyFromSeed(seed)
-	public := key.Public().(ed25519.PublicKey)
-	template := &x509.Certificate{SerialNumber: big.NewInt(1), NotAfter: time.Now().AddDate(10, 0, 0)}
-	certificate, err := x509.CreateCertificate(rand.Reader, template, template, public, key)
 	if err != nil {
 		return nil, fmt.Errorf("cluster: %w", err)
 	}

@@ -1,6 +1,6 @@
 # Examples for gopher-deep
 
-Every example is one program. All but [photos](#photos) and [pretrained](#pretrained) work without external data. Run them from the root of the repository.
+Every example is one program. All but [photos](#photos), [pretrained](#pretrained), [language models](#language-models), [whisper](#whisper), [photos and words](#photos-and-words) and [a language model on the graphics card](#a-language-model-on-the-graphics-card) work without external data. Run them from the root of the repository.
 
 ## Spirals
 
@@ -160,6 +160,8 @@ Trains a network to solve a differential equation, u'' = -π² sin(πx) with u(0
 go run ./examples/equation
 ```
 
+Expect a largest difference to the solution sin(πx) of less than 0.01 after two seconds.
+
 ## Fourier
 
 Filters a noisy signal with the fast Fourier transform: first with a fixed filter, then with a gain for every frequency that it learns through `RFFT` and `IRFFT`. It finds the two tones of the signal by itself. See [docs/grad.md](../docs/grad.md#frequencies).
@@ -167,8 +169,6 @@ Filters a noisy signal with the fast Fourier transform: first with a fixed filte
 ```
 go run ./examples/fourier
 ```
-
-Expect a largest difference to the solution sin(πx) of less than 0.01 after two seconds.
 
 ## Volumes
 

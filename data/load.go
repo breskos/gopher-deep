@@ -158,15 +158,15 @@ func (j joined) Batch(indices []int) (Batch, error) {
 	parts, width := make([]Batch, len(j.sets)), 0
 	for i, s := range j.sets {
 		var err error
-		if parts[i], err = s.Batch(indices); err != nil {
+		if parts[i], err = s.Batch(indices); err == nil {
+			err = valid(parts[i], len(indices))
+		}
+		if err != nil {
 			return Batch{}, err
 		}
-		width += parts[i].X.Len() / max(len(indices), 1)
+		width += parts[i].X.Len() / len(indices)
 	}
-	x, err := tensor.New(len(indices), width)
-	if err != nil {
-		return Batch{}, fmt.Errorf("data: batch: %w", err)
-	}
+	x, _ := tensor.New(len(indices), width) // cannot fail: valid has checked the parts
 	row := x.Data()
 	for i := range indices {
 		for _, p := range parts {
@@ -227,6 +227,14 @@ func Moments(set Dataset) (mean, deviation []float32, err error) {
 	return mean, deviation, nil
 }
 
+// valid checks that a data set, perhaps one of the user, has returned the inputs of n samples.
+func valid(b Batch, n int) error {
+	if b.X == nil || b.X.Dims() < 2 || b.X.Dim(0) != n {
+		return fmt.Errorf("%w: a batch of %d samples has the inputs %v", ErrData, n, b.X)
+	}
+	return nil
+}
+
 // eachBatch reads a data set once from start to end.
 func eachBatch(set Dataset, f func(b Batch) error) error {
 	const size = 64
@@ -241,6 +249,9 @@ func eachBatch(set Dataset, f func(b Batch) error) error {
 		}
 		b, err := set.Batch(indices)
 		if err != nil {
+			return err
+		}
+		if err := valid(b, len(indices)); err != nil {
 			return err
 		}
 		if err := f(b); err != nil {
@@ -413,14 +424,12 @@ func (c *CSVFile) sampleClasses() ([]int, error) {
 // Batch reads some rows. It is safe for concurrent use.
 func (c *CSVFile) Batch(indices []int) (Batch, error) {
 	x, err := tensor.New(len(indices), len(c.inputs))
+	b := Batch{X: x}
+	if err == nil && len(c.targets) > 0 {
+		b.Y, err = tensor.New(len(indices), len(c.targets))
+	}
 	if err != nil {
 		return Batch{}, fmt.Errorf("data: batch: %w", err)
-	}
-	b := Batch{X: x}
-	if len(c.targets) > 0 {
-		if b.Y, err = tensor.New(len(indices), len(c.targets)); err != nil {
-			return Batch{}, fmt.Errorf("data: batch: %w", err)
-		}
 	}
 	for k, i := range indices {
 		if i < 0 || i >= c.Len() {

@@ -63,13 +63,12 @@ var dtypeSize = map[string]int{
 
 // Open opens a safetensors file and parses its header.
 func Open(path string) (*File, error) {
-	f, err := os.Open(path)
+	st, err := os.Stat(path)
 	if err != nil {
 		return nil, err
 	}
-	st, err := f.Stat()
+	f, err := os.Open(path)
 	if err != nil {
-		_ = f.Close()
 		return nil, err
 	}
 	sf, err := Read(f, st.Size())

@@ -16,7 +16,7 @@ Design decisions are explained in the [roadmap](ROADMAP.md) and in [docs/design]
 - **Errors, not panics.** Library code returns errors and never calls `log.Fatal`, `os.Exit` or `panic` on bad input.
 - **Reproducible.** Anything random takes a seed or a `*rand.Rand`.
 - **Gradients are checked.** Every differentiable operation comes with a numerical gradient check in float64.
-- **Tested.** New code comes with tests. CI fails if the coverage of any package drops below 95 %; the tests of all packages count. `make cover` shows it.
+- **Tested.** New code comes with tests. Every package has a test coverage of at least 99 % on arm64, and `make cover` fails below that; the tests of all packages count. CI runs on amd64, where the kernels take other paths, and fails below 95 %.
 - **Documented.** Exported identifiers have doc comments. Pictures of the guides come from `go run ./internal/cmd/pictures`. User-visible changes go into [CHANGELOG.md](CHANGELOG.md) under "Unreleased".
 
 ## Development
@@ -59,7 +59,7 @@ A new type of layer or a new layer option also needs a model file: add a network
 
 ## CI
 
-While the repository is private, the workflow "CI" is only started by hand. It runs vet, the short tests with the race detector and all tests with coverage on Go 1.24 and the latest Go, every fuzz target for 15 seconds, the short tests on 32-bit x86, emulated ARM and RISC-V and as WebAssembly, all tests with the kernels in Go, with `GOEXPERIMENT=simd` and in assembly for arm64, and golangci-lint. For pull requests, it also compares the benchmarks with the base branch and fails on slowdowns.
+While the repository is private, the workflow "CI" is only started by hand. It runs vet, the short tests with the race detector and all tests with coverage on Go 1.24 and the latest Go, every fuzz target for 15 seconds, the short tests on 32-bit x86, emulated ARM and RISC-V and as WebAssembly, all tests with the kernels in Go, with `GOEXPERIMENT=simd` and in assembly for arm64, and golangci-lint. For pull requests, it also compares the benchmarks with the base branch and fails on slowdowns; that comparison only runs for pull requests, so not while CI is started by hand.
 
 ## Pull requests
 

@@ -105,10 +105,7 @@ func Distill(teacher *Network, temperature, share float64) Loss {
 		if !slices.Equal(want.Shape(), out.Shape()) {
 			return t.Fail(fmt.Errorf("nn: Distill: the teacher returns %v, the network %v", want.Shape(), out.Shape()))
 		}
-		target, err := tensor.FromSlice(slices.Clone(want.Data()), want.Shape()...)
-		if err != nil {
-			return t.Fail(err)
-		}
+		target, _ := tensor.FromSlice(slices.Clone(want.Data()), want.Shape()...) // the shape of a value fits its data
 		// The square keeps the gradients as large as those of the classes.
 		loss := t.Scale(t.SoftCrossEntropy(t.Scale(out, 1/temperature), t.Const(target)), share*temperature*temperature)
 		if share < 1 {

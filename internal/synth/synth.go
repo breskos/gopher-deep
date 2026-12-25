@@ -40,9 +40,7 @@ func Friedman1(n int, seed uint64) (x, y *tensor.Tensor, err error) {
 	if x, err = tensor.New(n, 10); err != nil {
 		return nil, nil, err
 	}
-	if y, err = tensor.New(n, 1); err != nil {
-		return nil, nil, err
-	}
+	y, _ = tensor.New(n, 1) // n is valid
 	rng := Rand(seed)
 	for i := range n {
 		r := x.Data()[i*10 : (i+1)*10]

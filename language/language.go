@@ -72,10 +72,12 @@ type Model struct {
 	cfg      Config
 	words    *data.Vocabulary
 	template Template
-	ends     []int // tokens that end an answer
-	bos      []int // tokens before every text
-	special  map[string]int
-	texts    *tokenTexts // for Options.Schema
+	// render runs the template of the model file if no Template knows it, or is nil.
+	render  func([]Message, bool) ([]Part, error)
+	ends    []int // tokens that end an answer
+	bos     []int // tokens before every text
+	special map[string]int
+	texts   *tokenTexts // for Options.Schema
 
 	heads, keyHeads, size int // size is that of a head
 	epsilon               float64

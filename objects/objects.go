@@ -145,11 +145,8 @@ func Loss(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var {
 	width := out.Dim(3)
 	classes := width - 4
 	squares := max(out.Dim(0), 1) * out.Dim(1) * out.Dim(2)
-	centers, others := newTensor(t, squares, classes, 1), newTensor(t, squares, classes, 1)
-	places, inside := newTensor(t, squares, 4), newTensor(t, squares, 4)
-	if t.Err() != nil {
-		return out
-	}
+	centers, others := newTensor(squares, classes, 1), newTensor(squares, classes, 1)
+	places, inside := newTensor(squares, 4), newTensor(squares, 4)
 	count := 0
 	for i := range squares {
 		row := b.Y.Data()[i*width : (i+1)*width]
@@ -174,7 +171,7 @@ func Loss(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var {
 	}
 	rows := t.Reshape(out, squares, width)
 	raw := t.AddScalar(t.Reshape(t.Slice(rows, 1, 0, classes), squares, classes, 1), -rare)
-	both := t.LogSoftmax(t.Concat(2, raw, t.Const(newTensor(t, squares, classes, 1))))
+	both := t.LogSoftmax(t.Concat(2, raw, t.Const(newTensor(squares, classes, 1))))
 	yes, no := t.Slice(both, 2, 0, 1), t.Slice(both, 2, 1, 2)
 	// What the network already gets right hardly counts.
 	hit := t.Mul(t.Mul(t.Exp(t.Scale(no, 2)), yes), t.Const(centers))
@@ -184,11 +181,9 @@ func Loss(t *grad.Tape, out *grad.Var, b data.Batch) *grad.Var {
 	return t.Add(t.Scale(t.Add(t.Sum(hit), t.Sum(miss)), -1/n), t.Scale(t.Sum(off), 0.5/n))
 }
 
-func newTensor(t *grad.Tape, shape ...int) *tensor.Tensor {
-	x, err := tensor.New(shape...)
-	if err != nil {
-		t.Fail(err)
-	}
+// newTensor returns zeros of a shape whose dimensions are positive.
+func newTensor(shape ...int) *tensor.Tensor {
+	x, _ := tensor.New(shape...)
 	return x
 }
 

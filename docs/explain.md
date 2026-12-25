@@ -18,11 +18,11 @@ If two methods with different ideas agree, trust them more.
 ## One prediction
 
 ```go
-class, scores, err := net.Classify(x)
+class, err := net.Classify(x)
 output := slices.Index(net.Labels(), class)
 heat, err := explain.GradCAM(net, x, output, "") // "" is the last convolution
 
-img, err := explain.Overlay(x, heat) // red speaks for the class, blue against it
+img, err := explain.Overlay(x, heat) // red marks what speaks for the class
 err = png.Encode(file, img)
 ```
 

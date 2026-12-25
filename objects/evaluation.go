@@ -63,10 +63,7 @@ func readAll(out *tensor.Tensor, classes int) ([][]Object, error) {
 	}
 	found, size := make([][]Object, out.Dim(0)), out.Len()/out.Dim(0)
 	for i := range found {
-		var err error
-		if found[i], err = Decode(out.Data()[i*size:(i+1)*size], out.Shape()[1:], lowest); err != nil {
-			return nil, err
-		}
+		found[i], _ = Decode(out.Data()[i*size:(i+1)*size], out.Shape()[1:], lowest) // shape and score are valid
 	}
 	return found, nil
 }

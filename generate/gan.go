@@ -3,6 +3,7 @@ package generate
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -37,10 +38,10 @@ func TrainGAN(ctx context.Context, train data.Dataset, cfg Config) (*GAN, error)
 	if g.scale, err = measure(train); err != nil {
 		return nil, err
 	}
-	if g.net, err = nn.New(nn.Config{Input: []int{cfg.Code}, Layers: unfold(shape, cfg.Width), Rand: cfg.Rand}); err != nil {
-		return nil, err
+	var critic *nn.Network
+	if g.net, err = nn.New(nn.Config{Input: []int{cfg.Code}, Layers: unfold(shape, cfg.Width), Rand: cfg.Rand}); err == nil {
+		critic, err = nn.New(nn.Config{Input: shape, Layers: judge(shape, cfg.Width), Rand: cfg.Rand})
 	}
-	critic, err := nn.New(nn.Config{Input: shape, Layers: judge(shape, cfg.Width), Rand: cfg.Rand})
 	if err != nil {
 		return nil, err
 	}
@@ -54,16 +55,10 @@ func TrainGAN(ctx context.Context, train data.Dataset, cfg Config) (*GAN, error)
 	judging := fit
 	judging.Average = 0
 	fit.Average = cmp.Or(fit.Average, 0.995)
-	artist, err := nn.NewTrainer(g.net, fit)
-	if err != nil {
-		return nil, err
-	}
-	referee, err := nn.NewTrainer(critic, judging)
-	if err != nil {
-		return nil, err
-	}
-	codes, err := tensor.New(batch, cfg.Code)
-	if err != nil {
+	artist, err1 := nn.NewTrainer(g.net, fit)
+	referee, err2 := nn.NewTrainer(critic, judging)
+	codes, err3 := tensor.New(batch, cfg.Code)
+	if err := errors.Join(err1, err2, err3); err != nil {
 		return nil, err
 	}
 	set := scaled{train, g.scale}
@@ -79,10 +74,10 @@ func TrainGAN(ctx context.Context, train data.Dataset, cfg Config) (*GAN, error)
 			}
 			normal(codes.Data(), cfg.Rand)
 			fake, err := g.net.PredictBatch(codes)
-			if err != nil {
-				return nil, err
+			if err == nil {
+				fake, err = fake.Reshape(real.X.Shape()...) // fails for samples of another size
 			}
-			if fake, err = fake.Reshape(real.X.Shape()...); err != nil {
+			if err != nil {
 				return nil, err
 			}
 			if _, err := referee.Step(func(t *grad.Tape) *grad.Var {
@@ -93,14 +88,15 @@ func TrainGAN(ctx context.Context, train data.Dataset, cfg Config) (*GAN, error)
 			}); err != nil {
 				return nil, err
 			}
+			// The critic has just judged the same samples, so this does not fail.
 			scores, err := critic.PredictBatch(real.X)
-			if err != nil {
-				return nil, err
+			var stats nn.StepStats
+			if err == nil {
+				stats, err = artist.Step(func(t *grad.Tape) *grad.Var {
+					drawn := t.Reshape(artist.Forward(t, t.Const(codes)), real.X.Shape()...)
+					return t.Mean(softplus(t, t.Sub(t.Const(scores), critic.Forward(t, drawn))))
+				})
 			}
-			stats, err := artist.Step(func(t *grad.Tape) *grad.Var {
-				drawn := t.Reshape(artist.Forward(t, t.Const(codes)), real.X.Shape()...)
-				return t.Mean(softplus(t, t.Sub(t.Const(scores), critic.Forward(t, drawn))))
-			})
 			if err != nil {
 				return nil, err
 			}

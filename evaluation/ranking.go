@@ -132,12 +132,9 @@ func (e *Ranking) WriteSummary(w io.Writer) error {
 }
 
 // similarities returns the cosine similarity of all rows of a with all of b.
-func similarities(a, b *tensor.Tensor) (*tensor.Tensor, error) {
+func similarities(a, b *tensor.Tensor) *tensor.Tensor {
 	n, m, size := a.Dim(0), b.Dim(0), a.Dim(1)
-	out, err := tensor.New(n, m)
-	if err != nil {
-		return nil, err
-	}
+	out, _ := tensor.New(n, m) // a and b have rows
 	length := func(row []float32) float64 {
 		var s float64
 		for _, v := range row {
@@ -160,7 +157,7 @@ func similarities(a, b *tensor.Tensor) (*tensor.Tensor, error) {
 			out.Data()[i*m+k] = float32(float64(s) / l / lengths[k])
 		}
 	}
-	return out, nil
+	return out
 }
 
 // MatchRate is a metric for networks with two nn.Towers: the share of samples
@@ -185,10 +182,7 @@ func Matches(out *tensor.Tensor, classes []int) (*Ranking, error) {
 		return nil, fmt.Errorf("%w: matches need outputs [samples, 2, size], got %v and %d classes", ErrTargets, out, len(classes))
 	}
 	n, size := out.Dim(0), out.Dim(2)
-	left, err := tensor.New(n, size)
-	if err != nil {
-		return nil, err
-	}
+	left, _ := tensor.New(n, size) // out has values
 	var right []float32
 	items := map[int]int{}
 	relevant := make([][]int, n)
@@ -207,15 +201,8 @@ func Matches(out *tensor.Tensor, classes []int) (*Ranking, error) {
 		}
 		relevant[i] = []int{at}
 	}
-	all, err := tensor.FromSlice(right, len(items), size)
-	if err != nil {
-		return nil, err
-	}
-	scores, err := similarities(left, all)
-	if err != nil {
-		return nil, err
-	}
-	return NewRanking(scores, relevant)
+	all, _ := tensor.FromSlice(right, len(items), size) // one row per item
+	return NewRanking(similarities(left, all), relevant)
 }
 
 // NearestNeighbor is a metric for networks that learn similarity, for example
@@ -227,14 +214,8 @@ func nearest(out *tensor.Tensor, want data.Batch) (float64, error) {
 	if out == nil || out.Dims() < 2 || len(want.Classes) != out.Dim(0) || out.Dim(0) < 2 {
 		return 0, fmt.Errorf("%w: outputs %v and %d classes", ErrTargets, out, len(want.Classes))
 	}
-	rows, err := out.Reshape(out.Dim(0), out.Len()/out.Dim(0))
-	if err != nil {
-		return 0, err
-	}
-	s, err := similarities(rows, rows)
-	if err != nil {
-		return 0, err
-	}
+	rows, _ := out.Reshape(out.Dim(0), out.Len()/out.Dim(0)) // the sizes fit
+	s := similarities(rows, rows)
 	n, right := rows.Dim(0), 0
 	for i := range n {
 		row := s.Data()[i*n : (i+1)*n]

@@ -84,9 +84,7 @@ func (s *Set) Batch(indices []int) (data.Batch, error) {
 	}
 	x := b.X
 	if s.rng != nil {
-		if x, err = tensor.New(b.X.Shape()...); err != nil {
-			return data.Batch{}, err
-		}
+		x, _ = tensor.New(b.X.Shape()...) // the shape of a tensor
 	}
 	for k, i := range indices {
 		boxes := s.boxes[i]

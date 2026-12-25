@@ -208,10 +208,7 @@ func MNIST(imageFile, labelFile string) (Dataset, error) {
 	if shape[0] != count[0] {
 		return nil, fmt.Errorf("%w: %d images and %d labels", ErrData, shape[0], count[0])
 	}
-	x, err := tensor.New(shape[0], 1, shape[1], shape[2])
-	if err != nil {
-		return nil, err
-	}
+	x, _ := tensor.New(shape[0], 1, shape[1], shape[2]) // cannot fail: readIDX limits the size
 	for i, v := range pixels {
 		x.Data()[i] = float32(v) / 255
 	}

@@ -58,10 +58,7 @@ func (m *Model) Preferences(ctx context.Context, examples []Preference, steps in
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		b, err := set.rows(i, i+1)
-		if err != nil {
-			return nil, err
-		}
+		b := set.rows(i, i+1)
 		t.Reset()
 		out := m.scores(t, m.forward(t, t.Const(b.X), []row{{turns: turns}}, m.adapter))
 		if err := t.Err(); err != nil {
@@ -100,10 +97,7 @@ func (p *preferences) Batch(indices []int) (data.Batch, error) {
 		if i < 0 || i >= p.Len() {
 			return data.Batch{}, fmt.Errorf("%w: no preference %d of %d", data.ErrData, i, p.Len())
 		}
-		b, err := p.rows(2*i, 2*i+2)
-		if err != nil {
-			return data.Batch{}, err
-		}
+		b := p.rows(2*i, 2*i+2)
 		x, out.Classes = append(x, b.X.Data()...), append(out.Classes, b.Classes...)
 		before = append(before, p.before[2*i:2*i+2]...)
 	}
@@ -118,11 +112,9 @@ func (p *preferences) Batch(indices []int) (data.Batch, error) {
 }
 
 // rows returns the rows from to to of the answers, without Y.
-func (p *preferences) rows(from, to int) (data.Batch, error) {
-	x, err := tensor.New(to-from, p.steps)
-	if err != nil {
-		return data.Batch{}, fmt.Errorf("language: %w", err)
-	}
+func (p *preferences) rows(from, to int) data.Batch {
+	// to > from, and steps ≥ 1 is the length of every row of classes.
+	x, _ := tensor.New(to-from, p.steps)
 	var b data.Batch
 	b.X = x
 	for k := from; k < to; k++ {
@@ -135,7 +127,7 @@ func (p *preferences) rows(from, to int) (data.Batch, error) {
 		}
 		b.Classes = append(b.Classes, p.classes[k]...)
 	}
-	return b, nil
+	return b
 }
 
 // Prefer trains the corrections so that the model prefers the chosen answers of a data set by

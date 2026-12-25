@@ -64,11 +64,8 @@ func NewHandler(n *nn.Network, cfg Config) (*Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	size, err := tensor.Size(n.Input())
-	if err != nil {
-		b.Close()
-		return nil, err
-	}
+	// Size cannot fail: nn.New has checked the shape.
+	size, _ := tensor.Size(n.Input())
 	cfg = b.cfg // with defaults
 	if cfg.MaxBody == 0 {
 		cfg.MaxBody = 1024 + 32*int64(size)*int64(cfg.BatchSize)
@@ -272,10 +269,7 @@ func (h *Handler) all(ctx context.Context, inputs [][]float32) ([]result, error)
 		if len(values) != current.size {
 			return nil, fmt.Errorf("sample %d has %d values, the network expects %d", i, len(values), current.size)
 		}
-		x, err := tensor.FromSlice(values, current.Network.Input()...)
-		if err != nil {
-			return nil, err
-		}
+		x, _ := tensor.FromSlice(values, current.Network.Input()...) // cannot fail: the length is checked above
 		if current.Limits != nil {
 			if err := current.Limits.Check(x); err != nil {
 				return nil, fmt.Errorf("sample %d: %w", i, err)

@@ -24,19 +24,13 @@ func filters(bands int) [][]float64 {
 		kneeMel = knee / linear
 	)
 	logStep := math.Log(6.4) / 27
-	toMel := func(hz float64) float64 {
-		if hz < knee {
-			return hz / linear
-		}
-		return kneeMel + math.Log(hz/knee)/logStep
-	}
 	toHz := func(mel float64) float64 {
 		if mel < kneeMel {
 			return mel * linear
 		}
 		return knee * math.Exp(logStep*(mel-kneeMel))
 	}
-	top := toMel(rate / 2)
+	top := kneeMel + math.Log(rate/2/knee)/logStep // the mel of rate/2, above the knee
 	points := make([]float64, bands+2)
 	for i := range points {
 		points[i] = toHz(top * float64(i) / float64(bands+1))

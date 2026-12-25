@@ -32,15 +32,15 @@ func (t *transformed) Len() int { return t.set.Len() }
 
 func (t *transformed) Batch(indices []int) (Batch, error) {
 	b, err := t.set.Batch(indices)
+	if err == nil {
+		err = valid(b, len(indices))
+	}
 	if err != nil {
 		return b, err
 	}
 	b.X = b.X.Clone()
 	for i := range b.X.Dim(0) {
-		x, err := b.X.Row(i)
-		if err != nil {
-			return b, err
-		}
+		x, _ := b.X.Row(i) // cannot fail: i is a row
 		for _, f := range t.f {
 			f(t.rng, x)
 		}
@@ -171,6 +171,9 @@ func Views(set Dataset, n int, rng *rand.Rand, transforms ...Transform) (Dataset
 
 func (v *views) Batch(indices []int) (Batch, error) {
 	b, err := v.Dataset.Batch(indices)
+	if err == nil {
+		err = valid(b, len(indices))
+	}
 	if err != nil {
 		return b, err
 	}
@@ -181,10 +184,7 @@ func (v *views) Batch(indices []int) (Batch, error) {
 	}
 	size := b.X.Len() / shape[0]
 	for i := range x.Dim(0) {
-		row, err := x.Row(i)
-		if err != nil {
-			return Batch{}, err
-		}
+		row, _ := x.Row(i) // cannot fail: i is a row
 		from := i / v.n * size
 		copy(row.Data(), b.X.Data()[from:from+size])
 		for _, f := range v.f {

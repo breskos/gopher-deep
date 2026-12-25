@@ -46,8 +46,8 @@ func NewLimits(set data.Dataset, margin float64) (*Limits, error) {
 				l.low, l.high = append(l.low, float32(math.Inf(1))), append(l.high, float32(math.Inf(-1)))
 			}
 		}
-		if l.columns(x) != len(l.low) {
-			return nil, errors.New("serve: samples of different shapes")
+		if n := l.columns(x); n == 0 || n != len(l.low) {
+			return nil, errors.New("serve: samples of different shapes, or without a shape")
 		}
 		for i, v := range x.Data() {
 			if c := l.column(x, i); math.IsNaN(float64(v)) {

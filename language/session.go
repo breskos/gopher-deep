@@ -213,10 +213,7 @@ func (s *Session) read(ctx context.Context, tokens []int, all func(i int, scores
 			return nil, err
 		}
 		part := tokens[from:min(from+portion, len(tokens))]
-		x, err := tensor.New(1, len(part))
-		if err != nil {
-			return nil, err
-		}
+		x, _ := tensor.New(1, len(part)) // part is not empty
 		for i, token := range part {
 			x.Data()[i] = float32(token)
 		}
@@ -529,7 +526,7 @@ func (s *Session) Choose(ctx context.Context, messages []Message, options []stri
 		return nil, errors.New("language: Choose needs messages and at least two options")
 	}
 	m := s.m
-	if m.template == nil {
+	if !m.chats() {
 		plain := *m
 		plain.template = Plain
 		m = &plain

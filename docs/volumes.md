@@ -11,7 +11,7 @@ net, err := nn.New(nn.Config{Input: []int{1, 32, 32, 32}, Layers: models.CNN(3),
 marks, err := nn.New(nn.Config{Input: []int{1, 32, 32, 32}, Layers: models.UNet(4, 8, 3)}) // a class for every value
 ```
 
-`UNet` returns `[depth, height, width, classes]`. Only `Groups` and the pretrained networks need images.
+`UNet` returns `[depth, height, width, classes]`. Only `Groups`, `Dilation` and the pretrained networks need images.
 
 **Few layers, far apart.** Many scans have hundreds of pixels per layer but only 20 layers. With the option `Flat`, filters and windows are one layer deep, so the depth stays as it is:
 

@@ -40,10 +40,7 @@ func Profile(ctx context.Context, n *nn.Network, runs int) (*Costs, error) {
 	if n == nil || runs < 1 {
 		return nil, errors.New("diagnose: Profile needs a network and at least one run")
 	}
-	x, err := tensor.New(append([]int{1}, n.Input()...)...)
-	if err != nil {
-		return nil, err
-	}
+	x, _ := tensor.New(append([]int{1}, n.Input()...)...) // the input shape of a network is valid
 	layers := n.Layers()
 	c := &Costs{Layers: make([]LayerProfile, len(layers))}
 	times := make([][]time.Duration, len(layers))
@@ -90,15 +87,15 @@ func (c *Costs) WriteSummary(w io.Writer) error {
 
 // short formats large numbers, for example 1.8 G.
 func short(n int64) string {
-	v := float64(n)
-	for _, unit := range []string{"", "k", "M", "G"} {
-		if v < 1000 || unit == "G" {
-			if unit == "" {
-				return fmt.Sprintf("%.0f ", v)
-			}
-			return fmt.Sprintf("%.3g %s", v, unit)
+	v, unit := float64(n), ""
+	for _, u := range []string{"k", "M", "G"} {
+		if v < 1000 {
+			break
 		}
-		v /= 1000
+		v, unit = v/1000, u
 	}
-	return ""
+	if unit == "" {
+		return fmt.Sprintf("%.0f ", v)
+	}
+	return fmt.Sprintf("%.3g %s", v, unit)
 }

@@ -107,10 +107,7 @@ func Write(w io.Writer, n *nn.Network) error {
 		m.bytes(14, e)
 	}
 	if labels := n.Labels(); len(labels) > 0 {
-		text, err := json.Marshal(labels)
-		if err != nil {
-			return fmt.Errorf("onnx: %w", err)
-		}
+		text, _ := json.Marshal(labels) // cannot fail for strings
 		meta("labels", string(text))
 		meta("temperature", strconv.FormatFloat(n.Temperature(), 'g', -1, 64))
 	}

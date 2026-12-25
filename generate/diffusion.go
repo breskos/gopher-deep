@@ -151,10 +151,7 @@ func (m *mixtures) Batch(indices []int) (data.Batch, error) {
 	if err != nil {
 		return b, err
 	}
-	y, err := tensor.New(b.X.Shape()...)
-	if err != nil {
-		return b, err
-	}
+	y := b.X.Clone() // becomes the way from the noise to the sample
 	size, wide := y.Len()/len(indices), x.Len()/len(indices)
 	mix := make([]float32, size)
 	for k, i := range indices {
@@ -163,7 +160,6 @@ func (m *mixtures) Batch(indices []int) (data.Batch, error) {
 			rng = rand.New(rand.NewPCG(uint64(i), 1))
 		}
 		way := y.Data()[k*size : (k+1)*size]
-		copy(way, b.X.Data()[k*size:])
 		m.d.scale.in(way)
 		// Mixtures in the middle are the hardest. For images, those with more noise
 		// matter most, because they decide what the image shows.

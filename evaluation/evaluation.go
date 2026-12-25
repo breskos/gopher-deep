@@ -76,10 +76,7 @@ func NewClassification(labels []string, out *tensor.Tensor, classes []int) (*Cla
 	if len(labels) != n {
 		return nil, fmt.Errorf("%w: %d labels for %d outputs", ErrTargets, len(labels), n)
 	}
-	p, err := tensor.New(len(classes), n)
-	if err != nil {
-		return nil, err
-	}
+	p, _ := tensor.New(len(classes), n) // both are positive
 	kernels.Softmax(p.Data(), out.Data(), n)
 	e := &Classification{
 		Labels: slices.Clone(labels), Confusion: make([][]int, n), Actual: slices.Clone(classes),

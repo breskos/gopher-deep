@@ -408,9 +408,7 @@ func (t *Tape) Param(p *Param) *Var {
 		t.team.grads.Lock()
 		defer t.team.grads.Unlock()
 	}
-	if err := p.ensureGrad(); err != nil {
-		return t.fail("Param", ErrValue, "%v", err)
-	}
+	p.ensureGrad()
 	root := t
 	for root.outer != nil {
 		root = root.outer

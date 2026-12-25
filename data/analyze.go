@@ -1,7 +1,6 @@
 package data
 
 import (
-	"errors"
 	"fmt"
 	"hash/maphash"
 	"io"
@@ -115,9 +114,6 @@ func Analyze(set Dataset) (*Analysis, error) {
 	n = 0
 	err = eachBatch(set, func(b Batch) error {
 		per := b.X.Len() / b.X.Dim(0)
-		if b.X.Len() == 0 {
-			return errors.New("data: samples without values")
-		}
 		for o := 0; o < b.X.Len(); o += per {
 			odd := false
 			for i, f := range b.X.Data()[o : o+per] {

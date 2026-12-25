@@ -40,11 +40,9 @@ func rows(out, want *tensor.Tensor) (o, w *tensor.Tensor, err error) {
 		return nil, nil, fmt.Errorf("%w: outputs %v and targets %v", ErrTargets, out, want)
 	}
 	n := out.Dim(0)
-	if o, err = out.Reshape(n, out.Len()/n); err != nil {
-		return nil, nil, err
-	}
-	w, err = want.Reshape(n, out.Len()/n)
-	return o, w, err
+	o, _ = out.Reshape(n, out.Len()/n) // n divides both lengths
+	w, _ = want.Reshape(n, out.Len()/n)
+	return o, w, nil
 }
 
 func (e *Regression) mean(f func(d float64) float64) float64 {

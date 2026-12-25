@@ -235,6 +235,36 @@ func (g *graph) layer(l layer, path string, x result) (result, error) {
 			return x, err
 		}
 		return keep(y)
+	case "rmsnorm":
+		_, v, err := g.param(path, "gain")
+		if err != nil {
+			return x, err
+		}
+		last := []attribute{{"axes", []int{-1}}, {"keepdims", 1}}
+		square := g.add("ReduceMean", []string{g.add("Mul", []string{x.name, x.name})}, last...)
+		y := g.add("Div", []string{x.name, g.add("Sqrt", []string{g.add("Add", []string{square, g.scalar(1e-6)})})})
+		return keep(g.add("Mul", []string{y, g.floats(path+"gain", v)}))
+	case "unitlength":
+		square := g.add("ReduceSum", []string{g.add("Mul", []string{x.name, x.name}), g.ints(-1)}, attribute{"keepdims", 1})
+		return keep(g.add("Div", []string{x.name, g.add("Sqrt", []string{g.add("Add", []string{square, g.scalar(1e-12)})})}))
+	case "dot":
+		product := g.add("Mul", []string{g.slice(x.name, 1, 0, 1), g.slice(x.name, 1, 1, 2)})
+		return give(g.reshape(g.add("ReduceSum", []string{product, g.ints(-1)}, attribute{"keepdims", 0}), 1), 1)
+	case "swiglu":
+		gate, err := g.product(path+"gate.", x.name)
+		if err != nil {
+			return x, err
+		}
+		value, err := g.product(path+"value.", x.name)
+		if err != nil {
+			return x, err
+		}
+		inner := g.add("Mul", []string{g.add("Mul", []string{gate, g.add("Sigmoid", []string{gate})}), value})
+		y, err := g.product(path+"output.", inner)
+		if err != nil {
+			return x, err
+		}
+		return keep(y)
 	case "embedding":
 		return g.embedding(l, path, x)
 	case "positions":
@@ -399,6 +429,15 @@ func (g *graph) dense(path, x string) (string, error) {
 	return g.add("Add", []string{g.add("MatMul", []string{x, weight}), bias}), nil
 }
 
+// product multiplies with the weights of a dense layer without bias.
+func (g *graph) product(path, x string) (string, error) {
+	name, w, err := g.param(path, "weight")
+	if err != nil {
+		return "", err
+	}
+	return g.add("MatMul", []string{x, g.floats(name, turned(w))}), nil
+}
+
 // turned returns a transposed matrix.
 func turned(w values) values {
 	rows, cols := w.shape[0], w.shape[1]
@@ -441,12 +480,8 @@ func (g *graph) conv(l layer, path string, x result) (result, error) {
 		return x, err
 	}
 	in := []string{x.name, weight}
-	if _, ok := g.params[path+"bias"]; ok {
-		bias, err := g.use(path, "bias")
-		if err != nil {
-			return x, err
-		}
-		in = append(in, bias)
+	if bias, ok := g.params[path+"bias"]; ok {
+		in = append(in, g.floats(path+"bias", bias))
 	}
 	reach := l.Kernel
 	if l.Dilation > 1 {
@@ -476,12 +511,8 @@ func (g *graph) conv1d(l layer, path string, x result) (result, error) {
 		data[(f*n+c)*l.Kernel+k] = v
 	}
 	in := []string{g.transpose(x.name, 0, 2, 1), g.floats(name, values{[]int{l.Size, n, l.Kernel}, data})}
-	if _, ok := g.params[path+"bias"]; ok {
-		bias, err := g.use(path, "bias")
-		if err != nil {
-			return x, err
-		}
-		in = append(in, bias)
+	if bias, ok := g.params[path+"bias"]; ok {
+		in = append(in, g.floats(path+"bias", bias))
 	}
 	spacing := max(l.Dilation, 1)
 	reach, before, after := (l.Kernel-1)*spacing, l.Pad, l.Pad
@@ -538,10 +569,7 @@ func (g *graph) norm(l layer, path string, x result) (string, error) {
 		variance := g.add("ReduceMean", []string{g.add("Mul", []string{d, d})}, last...)
 		y = g.add("Div", []string{d, g.add("Sqrt", []string{g.add("Add", []string{variance, g.scalar(cmp.Or(l.Epsilon, epsilon))})})})
 	}
-	gain, err := g.use(path, "gain", shape...)
-	if err != nil {
-		return "", err
-	}
+	gain := g.floats(path+"gain", values{shape, v.data})
 	shift, err := g.use(path, "shift", shape...)
 	if err != nil {
 		return "", err

@@ -23,6 +23,7 @@ func TestTiled(t *testing.T) {
 		{Steps: 100, Keys: 170, Size: 16, Heads: 2, Ignore: ignore},
 		{Steps: 5, Keys: 9, Size: 8, Heads: 1, Ignore: all},
 		{Steps: 70, Keys: 70, Size: 8, Heads: 1, Causal: true, Scale: 0.3},
+		{Steps: 20, Keys: 600, Size: 8, Heads: 1}, // several tiles of keys
 	} {
 		rng := rand.New(rand.NewPCG(9, 9))
 		fill := func(n int) []float32 {

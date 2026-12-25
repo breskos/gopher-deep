@@ -199,7 +199,10 @@ func (r *importer) real(x, scale, zero value, axis int) (value, error) {
 		}
 	}
 	y, err := dequantized(a, s, z, axis)
-	return constant(y), err
+	if err != nil {
+		return x, err
+	}
+	return constant(y), nil
 }
 
 // qlinear translates QLinearConv and QLinearMatMul: the values with 8 bits are
@@ -300,7 +303,10 @@ func (r *importer) integers(x, zero value, axis int) (value, error) {
 		one.floats[i] = 1
 	}
 	y, err := dequantized(a, one, z, axis)
-	return constant(y), err
+	if err != nil {
+		return x, err
+	}
+	return constant(y), nil
 }
 
 // integer translates MatMulInteger and ConvInteger.

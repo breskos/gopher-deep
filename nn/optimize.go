@@ -144,10 +144,7 @@ func (n *Network) merge() {
 			weight, bias = j.conv.weight, j.conv.bias
 		}
 		if bias == nil {
-			zeros, err := tensor.New(weight.Value.Dim(0))
-			if err != nil {
-				continue // cannot happen: there are weights for every output
-			}
+			zeros, _ := tensor.New(weight.Value.Dim(0)) // cannot fail: there are weights for every output
 			bias = grad.NewParam("", zeros)
 			j.conv.bias, j.conv.noBias = bias, false
 			n.params = slices.Insert(n.params, slices.Index(n.params, weight)+1, bias)

@@ -288,10 +288,7 @@ func meanTokens(t *grad.Tape, x *grad.Var) *grad.Var {
 		return x
 	}
 	n, count := x.Dim(0), x.Dim(1)
-	weights, err := tensor.New(n, 1, count)
-	if err != nil {
-		return t.Fail(err)
-	}
+	weights, _ := tensor.New(n, 1, count) // not larger than x
 	for i := range n {
 		row, used := mask[i*count:(i+1)*count], 0
 		for _, pad := range row {

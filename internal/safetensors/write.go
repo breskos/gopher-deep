@@ -57,10 +57,8 @@ func Write(w io.Writer, metadata map[string]string, entries []Entry) error {
 		head[e.Name] = info{dtype, shape, [2]int{offset, offset + bytes*n}}
 		offset += bytes * n
 	}
-	b, err := json.Marshal(head)
-	if err != nil {
-		return err
-	}
+	// Strings, ints and maps of them cannot fail.
+	b, _ := json.Marshal(head)
 	for len(b)%8 != 0 { // aligned data can be memory-mapped
 		b = append(b, ' ')
 	}

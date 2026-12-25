@@ -204,15 +204,12 @@ func GradCAM(n *nn.Network, x *tensor.Tensor, output int, layer string) (*tensor
 			small[i] = v / top
 		}
 	}
-	return enlarge(small, h, w, x.Dim(1), x.Dim(2))
+	return enlarge(small, h, w, x.Dim(1), x.Dim(2)), nil
 }
 
 // enlarge scales a map to a new size, mixing neighbors.
-func enlarge(v []float32, h, w, height, width int) (*tensor.Tensor, error) {
-	out, err := tensor.New(height, width)
-	if err != nil {
-		return nil, err
-	}
+func enlarge(v []float32, h, w, height, width int) *tensor.Tensor {
+	out, _ := tensor.New(height, width) // the sizes of an image
 	place := func(i, from, to int) (int, int, float32) {
 		p := min(max((float64(i)+0.5)*float64(from)/float64(to)-0.5, 0), float64(from-1))
 		k := int(p)
@@ -227,7 +224,7 @@ func enlarge(v []float32, h, w, height, width int) (*tensor.Tensor, error) {
 			out.Data()[r*width+c] = top*(1-fr) + bottom*fr
 		}
 	}
-	return out, nil
+	return out
 }
 
 // Occlusion covers one part of a sample after the other with the value fill and
@@ -262,10 +259,7 @@ func Occlusion(n *nn.Network, x *tensor.Tensor, output, size int, fill float32) 
 		return nil, err
 	}
 	full := y[output]
-	out, err := tensor.New(shape...)
-	if err != nil {
-		return nil, err
-	}
+	out, _ := tensor.New(shape...) // dimensions of x
 	covered := x.Clone()
 	for top := 0; top < h; top += size {
 		for left := 0; left < w; left += size {

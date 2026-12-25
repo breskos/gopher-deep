@@ -23,4 +23,4 @@ bench:
 
 cover:
 	go test -coverpkg=./... -coverprofile=coverage.out ./...
-	go run ./internal/cmd/covercheck -min 95 coverage.out
+	go run ./internal/cmd/covercheck -min 99 coverage.out

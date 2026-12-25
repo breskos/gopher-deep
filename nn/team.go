@@ -195,11 +195,7 @@ func (tr *trainer) reduce(ctx context.Context, s *StepStats) error {
 			continue
 		}
 		if p.Grad == nil && exact[2+i] > 0 {
-			g, err := tensor.New(p.Value.Shape()...)
-			if err != nil {
-				return err
-			}
-			p.Grad = g
+			p.Grad, _ = tensor.New(p.Value.Shape()...) // the shape of a tensor is valid
 		}
 		if p.Grad != nil {
 			copy(p.Grad.Data(), tr.flat[at:])

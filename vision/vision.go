@@ -253,11 +253,7 @@ func (r *reader) read(name string, shape ...int) *tensor.Tensor {
 		r.err = fmt.Errorf("%w: %s has the shape %v, not %v", ErrModel, name, got, shape)
 		return nil
 	}
-	t, err := tensor.FromSlice(values, shape...)
-	if err != nil {
-		r.err = err
-		return nil
-	}
+	t, _ := tensor.FromSlice(values, shape...) // the shape is that of the values, with positive sizes
 	r.weights += len(values)
 	return t
 }

@@ -57,7 +57,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	classes, labels := data.Classes(states) // "ok" and "faulty" become 0 and 1
+	classes, labels := data.Classes(states) // labels in alphabetical order: "faulty" becomes 0, "ok" 1
 	set, err := data.Classification(x, classes)
 	if err != nil {
 		return err

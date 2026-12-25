@@ -87,6 +87,19 @@ func examples() map[string]example {
 		"listen": {input: []int{9, 4}, layers: append([]nn.Layer{nn.Dense(6), nn.BatchNorm(nn.OverSteps())}, models.Transcriber(5, 8)...)},
 		"vision": {input: []int{2, 8, 12}, layers: models.VisionTransformer(3, 4, models.TransformerConfig{Width: 16})},
 		"resnet": {input: []int{1, 16, 16}, layers: models.ResNet(3, 1, 8)},
+		"modern": {input: []int{5, 8}, layers: []nn.Layer{
+			nn.RMSNorm(), nn.Residual(nn.RMSNorm(), nn.SwiGLU(12)), nn.Residual(nn.RMSNorm(), nn.Attention(2, nn.Causal(), nn.Rotary())),
+			nn.RMSNorm(), nn.UnitLength(), nn.MeanSteps(), nn.Dense(3),
+		}},
+		"towers": {input: []int{2, 6}, layers: []nn.Layer{nn.Dense(4), nn.UnitLength(), nn.Dot()}},
+		"extras": {input: []int{4, 3}, layers: []nn.Layer{
+			nn.Recompute(nn.Dense(3)), nn.Part(0, 0, nn.LayerNorm()),
+			nn.Graph(nn.Node{Op: "layer", In: []int{0}, Layer: nn.Dense(3)}, nn.Node{Op: "mean", In: []int{1}, Dims: []int{0}},
+				nn.Node{Op: "add", In: []int{1, 2}}, nn.Node{Op: "parameter", Dims: []int{3}, Values: []float32{1, 2, 3}},
+				nn.Node{Op: "constant", Dims: []int{3}, Values: []float32{0.5, -1, 2}}, nn.Node{Op: "multiply", In: []int{3, 4}},
+				nn.Node{Op: "add", In: []int{6, 5}}),
+			nn.Flatten(), nn.Dense(2),
+		}},
 	}
 }
 

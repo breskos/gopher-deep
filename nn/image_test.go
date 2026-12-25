@@ -106,8 +106,8 @@ func TestImagePredictorDoesNotAllocate(t *testing.T) {
 	n := imageNet(t)
 	x, _ := tensor.New(2, 9, 8)
 	p := n.NewPredictor()
-	_, _ = p.Predict(x) // the first call reserves the memory
-	if a := testing.AllocsPerRun(20, func() { _, _ = p.Predict(x) }); a != 0 {
+	_, _ = p.Predict(x)                                                                         // the first call reserves the memory
+	if a := testing.AllocsPerRun(20, func() { _, _ = p.Predict(x) }); a != 0 && !raceDetector { // which empties a sync.Pool at random
 		t.Errorf("Predict allocates %v times", a)
 	}
 }

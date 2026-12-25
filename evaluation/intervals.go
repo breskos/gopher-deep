@@ -31,10 +31,7 @@ func NewIntervals(out, want *tensor.Tensor, levels ...float64) (*Intervals, erro
 	if !slices.IsSorted(levels) || !(levels[0] > 0) || !(levels[len(levels)-1] < 1) {
 		return nil, fmt.Errorf("%w: levels must be ascending and between 0 and 1, got %v", ErrTargets, levels)
 	}
-	p, err := out.Reshape(want.Len(), len(levels))
-	if err != nil {
-		return nil, err
-	}
+	p, _ := out.Reshape(want.Len(), len(levels)) // the sizes fit
 	p = p.Clone()
 	for o := 0; o < p.Len(); o += len(levels) {
 		slices.Sort(p.Data()[o : o+len(levels)]) // neighboring levels can cross

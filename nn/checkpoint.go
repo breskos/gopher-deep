@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -38,6 +39,9 @@ type stateInfo struct {
 	Best      *float64  `json:"best,omitempty"`
 	SinceBest int       `json:"since_best"`
 	Seed      [2]uint64 `json:"seed"`
+	// Skipped lists the epochs whose TrainLoss is NaN because every step was
+	// skipped. JSON knows no NaN.
+	Skipped []int `json:"skipped_epochs,omitempty"`
 }
 
 // Prefixes of the names in TrainingState.Values.
@@ -78,8 +82,16 @@ func (r *run) save(c Checkpoint, tr *trainer) error {
 		s.Values[prefixOptimizer+name] = v
 	}
 	r.Steps = tr.steps
+	info := r.stateInfo
+	h := *info.History
+	h.Epochs, info.History, info.Skipped = slices.Clone(h.Epochs), &h, nil
+	for i, e := range h.Epochs {
+		if math.IsNaN(e.TrainLoss) {
+			h.Epochs[i].TrainLoss, info.Skipped = 0, append(info.Skipped, i)
+		}
+	}
 	var err error
-	if s.Info, err = json.Marshal(r.stateInfo); err != nil {
+	if s.Info, err = json.Marshal(info); err != nil {
 		return fmt.Errorf("nn: checkpoint: %w", err)
 	}
 	if err := c.Save(s); err != nil {
@@ -102,6 +114,12 @@ func (r *run) load(c Checkpoint, tr *trainer) error {
 	var info stateInfo
 	if err := json.Unmarshal(s.Info, &info); err != nil || info.History == nil || info.Epoch < 0 {
 		return errCheckpoint
+	}
+	for _, i := range info.Skipped {
+		if i < 0 || i >= len(info.History.Epochs) {
+			return errCheckpoint
+		}
+		info.History.Epochs[i].TrainLoss = math.NaN()
 	}
 	group := func(prefix string) ([][]float32, error) {
 		var out [][]float32

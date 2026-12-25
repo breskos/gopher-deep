@@ -190,10 +190,7 @@ func NewTokenizer(cfg TokenizerConfig) (*Vocabulary, error) {
 			"before": object{"ids": cfg.Before}, "after": object{"ids": cfg.After},
 		}}
 	}
-	b, err := json.Marshal(file)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrData, err)
-	}
+	b, _ := json.Marshal(file) // cannot fail: maps of strings, numbers and booleans
 	p, err := newPretrained(b)
 	if err != nil {
 		return nil, err

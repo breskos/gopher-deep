@@ -16,6 +16,8 @@ Pretrained models of photos, words and speech, and more language models. CLIP an
 - `data.ReadTokenizer` reads the tokenizer of CLIP: lower case, its division into words, and the mark at the end of a word
 - `vision` and `speech` read weights from `model.safetensors` or from `pytorch_model.bin`, without Python and without running any code of the file: only tensors are accepted
 - `vision.Config` and `speech.Config` with `Workers`; `Load` takes one
+- `language.Load` runs the template of the model file, written in Jinja, when no template of the package knows it, as `transformers` and llama.cpp do: Gemma 3, Phi 3, Phi 4, DeepSeek-R1, Mistral Small 3 and others chat without a `Config.Template`. Texts of messages never become special tokens, and a template that refuses a conversation returns `ErrTemplate` with its reason
+- `onnx.Write` exports `RMSNorm`, `SwiGLU`, `UnitLength` and `Dot`
 
 ### Changed
 - photos are scaled for CLIP exactly as Pillow does it, so the vectors agree with those of the reference implementation
@@ -25,7 +27,17 @@ Pretrained models of photos, words and speech, and more language models. CLIP an
 - the token at the start is added when the template of the file begins with it, as llama.cpp does, also for GGUF files whose tokenizer does not ask for it
 - ChatML templates with instructions of their own for conversations without any, as in Qwen2.5 and SmolLM2, keep them
 - answers in JSON may have one space between their parts, or a line break and up to 20 spaces: small models filled them with white space before
+- `<end_of_turn>` and `<｜end▁of▁sentence｜>` end answers, for Gemma and DeepSeek
+- every package has a test coverage of at least 99 % on arm64, and `make cover` checks it; error branches that could never run were removed
 - the server names only models that answer when a request asks for an unknown one, and says so when the name is one of a model for vectors
+
+### Fixed
+- `onnx.Load` crashed on QLinearMatMul, QLinearConv and MatMulInteger whose scales or zero points do not fit their weights; now it returns an error
+- `nn` training with checkpoints no longer stops when every step of an epoch was skipped: the loss of such an epoch is NaN, which JSON cannot hold, so the checkpoint keeps it apart
+- `agents.TrainDQN` failed with `ErrCustomLayer` when `Config.Body` held layers of your own; its second network is now built like the first
+- `serve.NewDrift` and `serve.NewLimits` crashed on data whose samples have no shape; now they return an error
+- `data.Analyze`, `Moments`, `Apply`, `Views`, `MixUp`, `CutMix` and `Join` crashed on a dataset that returns a batch without values or with fewer rows than asked for; now they return `ErrData`
+- reading PyTorch weights crashed on a tensor whose strides are so large that the end of the tensor overflows; now it is an error
 
 ## [1.26.0]
 

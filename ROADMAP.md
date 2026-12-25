@@ -40,7 +40,7 @@ gopher-deep covers all disciplines of deep learning with networks that an ordina
 | Mathematics | Derivatives forward, Jacobian and Hessian matrices, gradients per sample, complex values and the Fourier transform with gradients | 1.24 |
 | Language models on graphics cards | Weights with 4 and 8 bits and the kept keys on the card; on an M4 it writes faster than the processor | 1.25 |
 | Language model server | Answers in JSON of a schema, calls of tools, vectors for search, beginnings shared by several users, a memory of 8 bits for long conversations | 1.26 |
-| Pretrained speech and photos | Whisper writes down speech in about 100 languages, CLIP searches photos with words; Granite, SmolLM3 and OLMo 2 as language models, and the thoughts of models that think apart from their answers | 1.27 |
+| Pretrained speech and photos | Whisper writes down speech in about 100 languages, CLIP searches photos with words; Granite, SmolLM3 and OLMo 2 as language models, any chat template of a model file run as Jinja (Gemma 3, Phi 3, DeepSeek-R1), and the thoughts of models that think apart from their answers | 1.27 |
 
 The [changelog](CHANGELOG.md) has the details of every step. Nothing is published yet.
 
@@ -81,7 +81,7 @@ Is something missing for your task? Open an [issue](https://github.com/breskos/g
 - Reference values generated once with PyTorch and checked in as test data; Python is not needed to run the tests
 - A precision test trains the same small network in float32 and, internally, in float64 with several seeds and compares the accuracy
 - Quality tests train real networks on synthetic data and fail if the result gets worse
-- Test coverage of at least 95 % in every package, fuzz tests for every loader
+- Test coverage of at least 99 % in every package (95 % for the kernels on amd64), fuzz tests for every loader
 
 ## Looked at and left out
 

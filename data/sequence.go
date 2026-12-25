@@ -47,12 +47,9 @@ func (w *windows) Len() int { return w.series.Dim(0) - w.steps - w.ahead + 1 }
 
 func (w *windows) Batch(indices []int) (Batch, error) {
 	values := w.series.Dim(1)
-	x, err := tensor.New(len(indices), w.steps, values)
-	if err != nil {
-		return Batch{}, fmt.Errorf("data: batch: %w", err)
-	}
-	y, err := tensor.New(len(indices), len(w.columns))
-	if err != nil {
+	x, err1 := tensor.New(len(indices), w.steps, values)
+	y, err2 := tensor.New(len(indices), len(w.columns))
+	if err := errors.Join(err1, err2); err != nil {
 		return Batch{}, fmt.Errorf("data: batch: %w", err)
 	}
 	size := w.steps * values

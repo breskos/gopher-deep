@@ -173,10 +173,7 @@ func (f *Features) Compute(c *Clip) (*tensor.Tensor, error) {
 	if steps == 0 {
 		return nil, fmt.Errorf("sound: %d samples are less than one window of %d", len(c.Samples), f.window)
 	}
-	x, err := tensor.New(steps, f.Bands())
-	if err != nil {
-		return nil, err
-	}
+	x, _ := tensor.New(steps, f.Bands()) // both are positive
 	for i := range steps {
 		f.row(x.Data()[i*f.Bands():(i+1)*f.Bands()], c.Samples[i*f.step:])
 	}

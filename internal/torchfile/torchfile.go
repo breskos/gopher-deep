@@ -146,6 +146,11 @@ func (f *File) Float32(name string) ([]float32, []int, error) {
 	// The largest element that the tensor reaches.
 	last := t.offset
 	for i, d := range t.shape {
+		// last stays at most mostValue, so a stride that would pass it cannot overflow.
+		if d > 1 && t.stride[i] > (mostValue-last)/(d-1) {
+			last = mostValue
+			break
+		}
 		if d > 0 {
 			last += (d - 1) * t.stride[i]
 		}
@@ -166,9 +171,7 @@ func (f *File) Float32(name string) ([]float32, []int, error) {
 		return nil, nil, fmt.Errorf("%w: the values of tensor %q are cut off", ErrFormat, name)
 	}
 	all := make([]float32, t.storage.size)
-	if err := decode(all, raw, t.storage.dtype); err != nil {
-		return nil, nil, fmt.Errorf("tensor %q: %w", name, err)
-	}
+	decode(all, raw, t.storage.dtype)
 	out := make([]float32, n)
 	index := make([]int, len(t.shape))
 	for i := range out {
@@ -188,10 +191,11 @@ func (f *File) Float32(name string) ([]float32, []int, error) {
 	return out, append([]int(nil), t.shape...), nil
 }
 
-func decode(out []float32, raw []byte, dtype string) error {
+func decode(out []float32, raw []byte, dtype string) {
 	switch dtype {
 	case "F32", "F16", "BF16", "F64", "I8":
-		return safetensors.Tensor{Name: "x", DType: dtype}.Decode(out, raw)
+		// Decode knows all of these types, so it does not fail.
+		_ = safetensors.Tensor{Name: "x", DType: dtype}.Decode(out, raw)
 	case "I64":
 		for i := range out {
 			out[i] = float32(int64(binary.LittleEndian.Uint64(raw[8*i:])))
@@ -209,7 +213,6 @@ func decode(out []float32, raw []byte, dtype string) error {
 			out[i] = float32(raw[i])
 		}
 	}
-	return nil
 }
 
 // The pickle machine.

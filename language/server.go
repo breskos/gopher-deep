@@ -99,7 +99,7 @@ func NewHandler(m *Model, cfg ServerConfig) (*Handler, error) {
 		h.models[name] = m
 	}
 	for name, m := range h.models {
-		if m.template == nil {
+		if !m.chats() {
 			return nil, fmt.Errorf("%w (model %q)", ErrTemplate, name)
 		}
 		h.names = append(h.names, name)

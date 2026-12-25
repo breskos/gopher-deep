@@ -25,3 +25,10 @@ func TestCapability(t *testing.T) {
 		t.Error("SDOT is not recognized")
 	}
 }
+
+// The kernels for blocks without SDOT compute the same.
+func TestBlocksWithoutSDOT(t *testing.T) {
+	defer func(old bool) { sdot = old }(sdot)
+	sdot = false
+	TestLinearBlocks(t)
+}

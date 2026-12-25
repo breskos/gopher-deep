@@ -66,8 +66,8 @@ func NewDrift(set data.Dataset, window int) (*Drift, error) {
 				d.images = x.Dims() == 3
 				columns = make([][]float64, d.columns(x))
 			}
-			if d.columns(x) != len(columns) {
-				return nil, errors.New("serve: samples of different shapes")
+			if n := d.columns(x); n == 0 || n != len(columns) {
+				return nil, errors.New("serve: samples of different shapes, or without a shape")
 			}
 			for c, v := range d.describe(x) {
 				columns[c] = append(columns[c], v)

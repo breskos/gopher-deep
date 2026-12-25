@@ -89,9 +89,8 @@ func PCA(x *tensor.Tensor, components int) (points *tensor.Tensor, share []float
 		rows[i] = float64(v) - mean[i%d]
 		total += rows[i] * rows[i]
 	}
-	if points, err = tensor.New(n, components); err != nil {
-		return nil, nil, err
-	}
+	// Both sizes are positive.
+	points, _ = tensor.New(n, components)
 	rng := rand.New(rand.NewPCG(1, 1)) // any start leads to the same result
 	axis, next, scores := make([]float64, d), make([]float64, d), make([]float64, n)
 	for c := range components {
@@ -245,10 +244,7 @@ func TSNE(ctx context.Context, x *tensor.Tensor, cfg TSNEConfig) (*tensor.Tensor
 			y[i] += speed[i]
 		}
 	}
-	out, err := tensor.New(n, 2)
-	if err != nil {
-		return nil, err
-	}
+	out, _ := tensor.New(n, 2) // n is at least 4
 	var mean [2]float64
 	for i, v := range y {
 		mean[i%2] += v / float64(n)

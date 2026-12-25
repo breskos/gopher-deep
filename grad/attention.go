@@ -149,10 +149,7 @@ func (t *Tape) attention(a kernels.Attention, ignore []bool, y, q, k, v *Var, ba
 		kernels.AttentionForward(sample(a, ignore, i), part(y.data, i, out), part(q.data, i, out), part(k.data, i, in), part(v.data, i, in), part(weights, i, size), scratch)
 	})
 	if t.watch != nil {
-		w, err := tensor.FromSlice(slices.Clone(weights), n, a.Heads, a.Steps, a.Keys)
-		if err != nil {
-			return t.fail("Attention", ErrShape, "%v", err)
-		}
+		w, _ := tensor.FromSlice(slices.Clone(weights), n, a.Heads, a.Steps, a.Keys) // one weight per head, query and key
 		t.watch(AttentionWeights{w})
 	}
 	if y.grad == nil {

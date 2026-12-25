@@ -132,10 +132,7 @@ func (a *attention) look(t *grad.Tape, x *grad.Var, cfg grad.AttentionConfig) *g
 		cfg.Ignore = cutMask(cfg.Ignore, n, steps, 0, a.source)
 	}
 	y := a.output.Forward(t, t.AttentionWith(a.query.Forward(t, rest), a.key.Forward(t, source), a.value.Forward(t, source), cfg))
-	zeros, err := tensor.New(n, a.source, size)
-	if err != nil {
-		return t.Fail(err)
-	}
+	zeros, _ := tensor.New(n, a.source, size) // a part of x
 	return t.Concat(1, t.Const(zeros), y)
 }
 

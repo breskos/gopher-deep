@@ -243,15 +243,10 @@ func (t *Tape) ownGrad(p *Param) []float32 {
 }
 
 // ensureGrad reserves memory for Param.Grad.
-func (p *Param) ensureGrad() error {
+func (p *Param) ensureGrad() {
 	if p.Grad == nil || p.Grad.Len() != p.Value.Len() {
-		g, err := tensor.New(p.Value.Shape()...)
-		if err != nil {
-			return err
-		}
-		p.Grad = g
+		p.Grad, _ = tensor.New(p.Value.Shape()...) // the shape of a tensor is valid
 	}
-	return nil
 }
 
 // errAlone is the error of a part that waits for others that have ended.

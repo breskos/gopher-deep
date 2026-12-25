@@ -500,10 +500,7 @@ func (r *graphRun) node(i int) *grad.Var {
 		for i, v := range positions {
 			p[i] = float32(v)
 		}
-		pt, err := tensor.FromSlice(p, values.Shape()...)
-		if err != nil {
-			return t.Fail(err)
-		}
+		pt, _ := tensor.FromSlice(p, values.Shape()...) // one position per value
 		return t.Const(pt)
 	case "logsoftmax":
 		return t.LogSoftmax(x)
@@ -587,10 +584,7 @@ func (r *graphRun) compare(x, y *grad.Var, less bool) *grad.Var {
 	if r.t.Err() != nil {
 		return x
 	}
-	z, err := tensor.New(x.Shape()...)
-	if err != nil {
-		return r.t.Fail(err)
-	}
+	z, _ := tensor.New(x.Shape()...) // the shape of a value is valid
 	b := y.Data()
 	for i, v := range x.Data() {
 		if w := b[i%len(b)]; less && v < w || !less && v == w {

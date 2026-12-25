@@ -109,10 +109,7 @@ func Heads(heads ...Head) Loss {
 				column++
 				loss = t.CrossEntropy(part, classes)
 			} else {
-				want, err := tensor.New(n, h.Outputs)
-				if err != nil {
-					return t.Fail(err)
-				}
+				want, _ := tensor.New(n, h.Outputs) // a part of the outputs
 				for i := range n {
 					copy(want.Data()[i*h.Outputs:(i+1)*h.Outputs], b.Y.Data()[i*values+column:])
 				}
@@ -168,10 +165,7 @@ func CrossEntropyWith(cfg CrossEntropyConfig) Loss {
 		if !(cfg.Smoothing >= 0 && cfg.Smoothing < 1) {
 			return t.Fail(fmt.Errorf("nn: smoothing must be in [0, 1), got %v", cfg.Smoothing))
 		}
-		want, err := tensor.New(out.Shape()...)
-		if err != nil {
-			return t.Fail(fmt.Errorf("nn: %w", err))
-		}
+		want, _ := tensor.New(out.Shape()...) // the shape of a value is valid
 		w := want.Data()
 		switch {
 		case b.Classes != nil:

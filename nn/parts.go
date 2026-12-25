@@ -22,10 +22,7 @@ func (n *Network) parts(samples int, training bool) int {
 		if !complete(specsOf(n.body.layers)) {
 			return // a layer of the user might look at several samples
 		}
-		x, err := tensor.New(n.batchOfOne...)
-		if err != nil {
-			return
-		}
+		x, _ := tensor.New(n.batchOfOne...) // the input of the network is valid
 		t := grad.NewTape(grad.NoGrad())
 		if n.Forward(t, t.Const(x)); t.Err() == nil {
 			n.cost = t.Work()

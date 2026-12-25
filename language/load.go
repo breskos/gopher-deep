@@ -199,9 +199,7 @@ func load(s source, cfg Config) (*Model, error) {
 			return nil, l.err
 		}
 	}
-	if l.err != nil {
-		return nil, l.err
-	}
+	// check makes sure there is a block, and every block returns l.err.
 	m.info = Info{Name: l.name, Architecture: l.architecture, Blocks: l.blocks, Width: l.width, Context: l.context, Weights: l.weights, Bytes: l.bytes, Pooling: cmp.Or(l.pooling, "mean")}
 	m.prepareTexts(l.template, l.ends, l.bos, l.bosName)
 	return m, nil
@@ -246,11 +244,7 @@ func (l *loader) vector(name string, n, head int, needed bool) *tensor.Tensor {
 	if l.err = one(l.source, name, x); l.err != nil {
 		return nil
 	}
-	y, err := tensor.New(n)
-	if err != nil {
-		l.err = err
-		return nil
-	}
+	y, _ := tensor.New(n) // n ≥ 1, as every caller asks for
 	for i := range x {
 		y.Data()[i] = x[from(i, head)]
 		if l.shift != 0 && strings.HasSuffix(name, "norm.weight") {

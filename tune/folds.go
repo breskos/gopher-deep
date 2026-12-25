@@ -125,9 +125,7 @@ func CrossPredict(ctx context.Context, set data.Dataset, k int, rng *rand.Rand, 
 		width := out.Dim(1)
 		if all == nil {
 			labels = n.Labels()
-			if all, err = tensor.New(set.Len(), width); err != nil {
-				return nil, err
-			}
+			all, _ = tensor.New(set.Len(), width) // set has samples, width is positive
 		}
 		if width != all.Dim(1) {
 			return nil, errors.New("tune: the networks have different numbers of outputs")

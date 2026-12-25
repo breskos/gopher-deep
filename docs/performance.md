@@ -165,4 +165,4 @@ err := t.Err()
 
 ## In CI
 
-For pull requests, CI compares the benchmarks with the base branch and fails if the geometric mean gets more than 10 % slower or a single benchmark more than 50 %. All tests run with every kind of kernel.
+Once CI runs for pull requests again (it is started by hand while the repository is private), it compares the benchmarks with the base branch and fails if the geometric mean gets more than 10 % slower or a single benchmark more than 50 %. All tests run with every kind of kernel.

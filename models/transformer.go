@@ -178,9 +178,7 @@ func translation(net *nn.Network, source []int, start int) (from, target, entrie
 	}
 	target, entries = out[0], out[1]
 	from = in[0] - target
-	if x, err = tensor.New(in...); err != nil {
-		return 0, 0, 0, nil, err
-	}
+	x, _ = tensor.New(in...) // the input of a network is valid
 	source = source[:min(len(source), from)]
 	for i, token := range source {
 		x.Data()[from-len(source)+i] = float32(token)
@@ -208,10 +206,7 @@ func translateBeam(ctx context.Context, net *nn.Network, source []int, start, en
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		batch, err := tensor.New(len(open), x.Len())
-		if err != nil {
-			return nil, err
-		}
+		batch, _ := tensor.New(len(open), x.Len()) // open is never empty here
 		for i, b := range open {
 			row := batch.Data()[i*x.Len() : (i+1)*x.Len()]
 			copy(row, x.Data())
@@ -253,10 +248,8 @@ func translateBeam(ctx context.Context, net *nn.Network, source []int, start, en
 			break
 		}
 	}
+	// open is only empty when every token ended a target, and then best is set.
 	if best == nil {
-		if len(open) == 0 {
-			return nil, nil
-		}
 		best = &open[0]
 	}
 	return best.tokens, nil
@@ -362,8 +355,8 @@ func Generate(ctx context.Context, net *nn.Network, prompt []int, cfg GenerateCo
 // reader returns a function that computes the scores for the token after a
 // text, which grows from call to call.
 func reader(net *nn.Network, steps, entries int) (func(text []int) ([]float32, error), error) {
-	s, err := net.NewStepper()
-	if err == nil {
+	// NewStepper fails only with ErrNoStepper.
+	if s, err := net.NewStepper(); err == nil {
 		read := 0 // tokens of the text
 		return func(text []int) (y []float32, err error) {
 			if read == 0 {
@@ -381,14 +374,8 @@ func reader(net *nn.Network, steps, entries int) (func(text []int) ([]float32, e
 			return y, nil
 		}, nil
 	}
-	if !errors.Is(err, nn.ErrNoStepper) {
-		return nil, err
-	}
 	// Networks with other layers compute all steps again for every token.
-	x, err := tensor.New(steps)
-	if err != nil {
-		return nil, err
-	}
+	x, _ := tensor.New(steps) // steps is the input of a network
 	p := net.NewPredictor()
 	return func(text []int) ([]float32, error) {
 		// A step does not see later ones, so a short text can stand at the

@@ -196,9 +196,6 @@ func CorrectionSet(corrections []Correction, shape []int, labels []string) (data
 	if len(labels) > 0 {
 		return data.Classification(inputs, known)
 	}
-	targets, err := tensor.FromSlice(y, len(corrections), len(y)/len(corrections))
-	if err != nil {
-		return nil, err
-	}
+	targets, _ := tensor.FromSlice(y, len(corrections), len(y)/len(corrections)) // cannot fail: all targets have the same length
 	return data.Regression(inputs, targets)
 }

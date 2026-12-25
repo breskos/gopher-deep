@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/breskos/gopher-deep/internal/jinja"
 )
 
 // Message is a part of a conversation.
@@ -224,7 +226,8 @@ func recognize(jinja string) Template {
 }
 
 // endNames are tokens that end an answer.
-var endNames = []string{"<|im_end|>", "<|eot_id|>", "<|eom_id|>", "<|end_of_text|>", "<|endoftext|>", "<|end|>", "</s>"}
+var endNames = []string{"<|im_end|>", "<|eot_id|>", "<|eom_id|>", "<|end_of_text|>", "<|endoftext|>", "<|end|>", "</s>",
+	"<end_of_turn>", "<｜end▁of▁sentence｜>"}
 
 func (m *Model) prepareTexts(jinja string, ends, bos []int, bosName string) {
 	m.special = m.words.Special()
@@ -238,6 +241,9 @@ func (m *Model) prepareTexts(jinja string, ends, bos []int, bosName string) {
 	}
 	if m.template = m.cfg.Template; m.template == nil {
 		m.template = recognize(jinja)
+	}
+	if m.template == nil {
+		m.render = m.runner(jinja, bos, ends)
 	}
 	m.ends = slices.Clone(ends)
 	for _, name := range endNames {
@@ -255,7 +261,7 @@ func (m *Model) Tokens(messages []Message, answer bool) ([]int, error) {
 
 // tokens is Tokens with tools that the model may call.
 func (m *Model) tokens(messages []Message, tools []Tool, answer bool) ([]int, error) {
-	if m.template == nil {
+	if !m.chats() {
 		return nil, ErrTemplate
 	}
 	for i, msg := range messages {
@@ -275,7 +281,11 @@ func (m *Model) tokens(messages []Message, tools []Tool, answer bool) ([]int, er
 			text.Reset()
 		}
 	}
-	for _, p := range m.template(messages, answer) {
+	parts, err := m.parts(messages, answer)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range parts {
 		for s := p.Text; s != ""; {
 			at, name := len(s), ""
 			if p.Control {
@@ -305,6 +315,82 @@ func (m *Model) nextSpecial(s string) (at int, name string) {
 		}
 	}
 	return at, name
+}
+
+// chats reports whether the model knows how to write conversations.
+func (m *Model) chats() bool { return m.template != nil || m.render != nil }
+
+// parts writes a conversation with the template of the model.
+func (m *Model) parts(messages []Message, answer bool) ([]Part, error) {
+	if m.template != nil {
+		return m.template(messages, answer), nil
+	}
+	return m.render(messages, answer)
+}
+
+// runner returns a function that runs the template of the model file, written in Jinja, as
+// transformers and llama.cpp do, or nil if there is none or it cannot be read. What the
+// template writes itself may contain special tokens; the texts of the messages never do.
+func (m *Model) runner(src string, bos, ends []int) func([]Message, bool) ([]Part, error) {
+	src = jinjaSource(src)
+	if strings.TrimSpace(src) == "" {
+		return nil
+	}
+	t, err := jinja.Parse(src)
+	if err != nil {
+		return nil
+	}
+	name := func(ids []int) jinja.Trusted {
+		if len(ids) == 0 {
+			return ""
+		}
+		for n, id := range m.special {
+			if id == ids[0] && n != "" {
+				return jinja.Trusted(n)
+			}
+		}
+		return jinja.Trusted(m.words.Bytes(ids[0]))
+	}
+	start, end := name(bos), name(ends)
+	return func(messages []Message, answer bool) ([]Part, error) {
+		list := make([]any, len(messages))
+		for i, msg := range messages {
+			list[i] = jinja.Object{{Key: "role", Value: msg.Role}, {Key: "content", Value: msg.Text}}
+		}
+		pieces, err := t.Render(map[string]any{"messages": list, "add_generation_prompt": answer,
+			"bos_token": start, "eos_token": end}, jinja.Options{})
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrTemplate, err)
+		}
+		parts := make([]Part, 0, len(pieces))
+		for _, p := range pieces {
+			parts = append(parts, Part{p.Text, p.Template})
+		}
+		// The tokenizer adds the token at the start itself; it must not come twice.
+		if len(m.bos) > 0 && start != "" && len(parts) > 0 && parts[0].Control && strings.HasPrefix(parts[0].Text, string(start)) {
+			parts[0].Text = parts[0].Text[len(start):]
+		}
+		return parts, nil
+	}
+}
+
+// jinjaSource returns the template as Jinja: tokenizer_config.json writes it as a JSON
+// string, or as a list of named templates of which "default" is the one for conversations.
+func jinjaSource(src string) string {
+	var text string
+	if json.Unmarshal([]byte(src), &text) == nil {
+		return text
+	}
+	var named []struct{ Name, Template string }
+	if json.Unmarshal([]byte(src), &named) == nil {
+		for _, n := range named {
+			if n.Name == "default" {
+				return n.Template
+			}
+		}
+		return ""
+	}
+	return src
 }
 
 // startsWithBos reports whether a template in Jinja writes the token bos_token first. It may

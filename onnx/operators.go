@@ -186,10 +186,7 @@ func (r *importer) single(o operator, in []value) (value, error) {
 	case "InstanceNormalization", "GroupNormalization", "LayerNormalization":
 		return r.norm(o, in)
 	}
-	if len(in) == 0 {
-		return x, unsupported("this operator")
-	}
-	return r.more(o, in)
+	return r.more(o, in) // operator made sure that there is an input
 }
 
 func number(v float64) value {

@@ -161,6 +161,9 @@ func (m *mixed) Batch(indices []int) (Batch, error) {
 		all = append(all, m.rng.IntN(m.set.Len()))
 	}
 	b, err := m.set.Batch(all)
+	if err == nil {
+		err = valid(b, len(all))
+	}
 	if err != nil {
 		return b, err
 	}
@@ -174,10 +177,7 @@ func (m *mixed) Batch(indices []int) (Batch, error) {
 	for i := range own {
 		own[i] = i
 	}
-	x, err := gather(b.X, own)
-	if err != nil {
-		return b, err
-	}
+	x, _ := gather(b.X, own) // cannot fail: valid has checked the rows
 	y, err := tensor.New(n, m.classes)
 	if err != nil {
 		return b, fmt.Errorf("data: batch: %w", err)
