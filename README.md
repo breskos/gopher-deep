@@ -26,13 +26,13 @@ label, err := net.Classify(x)
 - **One program from data to production:** train, evaluate, explain, serve over HTTP, notice when the inputs change, and replace the model without losing a request.
 - **Fast on ordinary processors:** matrix kernels in Go assembly for arm64 and amd64 are part of every build, and training uses all cores. `go build` is all you need.
 - **Starts from what others have trained:** ResNet with ImageNet weights, text encoders such as BERT and RoBERTa, and networks in the ONNX format, with LoRA to adapt them.
-- **Runs language models:** Llama, Qwen, Gemma, Phi, Mistral and models with experts such as Qwen3-30B-A3B answer questions, sort texts, write JSON of a schema and call your functions inside your program, with 4 or 8 bits per weight, and learn from your examples. A server in the format of the OpenAI API comes with it.
+- **Runs language models:** Llama, Qwen, Gemma, Phi, Mistral, Granite, SmolLM3, OLMo 2 and models with experts such as Qwen3-30B-A3B answer questions, sort texts, write JSON of a schema and call your functions inside your program, with 4 or 8 bits per weight, and learn from your examples. Models that think, such as SmolLM3, keep their thoughts apart from the answer. A server in the format of the OpenAI API comes with it. Published models give the same prompts and tokens as the `transformers` package of Python, and nearly always the same answers.
 - **Hears and sees:** Whisper writes down speech in about 100 languages, and CLIP searches photos with words and sorts them into classes that you only name, from the published weights.
 - **Open for your own ideas:** automatic differentiation is a public package, so a layer of your own needs only a forward pass, second derivatives let networks learn to solve equations, and Jacobian and Hessian matrices, gradients per sample and the Fourier transform with gradients are there for the mathematics around them.
 - **Reproducible:** the same seed gives the same network, bit for bit, for any number of cores on the same machine and build.
-- **Tested thoroughly:** every gradient is checked numerically, outputs and training steps are compared with PyTorch, every loader is fuzz-tested, and every package has a test coverage of at least 95 %. Mistakes are errors, not panics.
+- **Tested thoroughly:** every gradient is checked numerically, outputs and training steps are compared with PyTorch, published language models, CLIP and Whisper with `transformers`, every loader is fuzz-tested, and every package has a test coverage of at least 95 %. Mistakes are errors, not panics.
 
-It is made for networks that train on ordinary computers in seconds to hours. A [graphics card](docs/gpu.md) makes large ones up to three times as fast on an Apple M4, through a module of its own. [Several computers](docs/cluster.md) can train together, too. For models that need many cards, use [GoMLX](https://github.com/gomlx/gomlx) or PyTorch.
+It is made for networks that train on ordinary computers in seconds to hours. A [graphics card](docs/gpu.md) makes large ones up to four times as fast on an Apple M4, through a module of its own. [Several computers](docs/cluster.md) can train together, too. For models that need many cards, use [GoMLX](https://github.com/gomlx/gomlx) or PyTorch.
 
 ## Does it work on real data?
 
@@ -186,7 +186,7 @@ Measured on an Apple M4, see [performance](docs/performance.md):
 | --- | ---: | ---: | ---: |
 | `models.CNN(10)`, images of 28×28 | 52,138 | 34,500 images/s | 27 µs |
 | `models.ResNet(10, 1, 8)`, images of 28×28 | 19,810 | 5,700 images/s | 141 µs |
-| `models.ResNet18(1000)`, photos of 224×224 | 11,689,512 | | 33 ms, with int8 17 ms |
+| `models.ResNet18(1000)`, photos of 224×224 | 11,689,512 | | 22 ms, with int8 17 ms |
 
 ## Packages
 

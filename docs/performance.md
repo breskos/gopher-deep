@@ -20,9 +20,9 @@ gopher-deep runs on ordinary CPUs: no cgo and no BLAS. For large networks, there
 
 | Network, one photo of 224×224 | Prediction, 1 core |
 | --- | ---: |
-| `models.ResNet18` | 33 / 139 ms, with [int8](#faster-predictions) 17 ms |
+| `models.ResNet18` | 22 / 135 ms, with [int8](#faster-predictions) 17 ms |
 | `models.EfficientNet` | 26 ms |
-| `models.MobileNet` | 14 / 34 ms, with int8 12 ms |
+| `models.MobileNet` | 12 / 34 ms, with int8 12 ms |
 
 One epoch over 60,000 images, the size of MNIST, takes about 2 seconds with the CNN and 11 seconds with the ResNet. Numbers vary by 10 to 20 % between runs. Run them yourself:
 
@@ -44,10 +44,10 @@ label, err := fast.Classify(x)
 
 | Network | As it is | `Optimize()` | with `Int8()` |
 | --- | ---: | ---: | ---: |
-| `ResNet18`, one photo, one core | 51 ms | 51 ms | **17 ms** |
-| `ResNet18`, 16 photos, all cores | 72 photos/s | 77 photos/s | **279 photos/s** |
-| `MobileNet`, one photo, one core | 14.3 ms | 14.6 ms | **12.2 ms** |
-| `MobileNet`, 16 photos, all cores | 233 photos/s | 284 photos/s | **319 photos/s** |
+| `ResNet18`, one photo, one core | 22 ms | 22 ms | **17 ms** |
+| `ResNet18`, 16 photos, all cores | 133 photos/s | 138 photos/s | **282 photos/s** |
+| `MobileNet`, one photo, one core | 11.7 ms | 11.2 ms | 11.8 ms |
+| `MobileNet`, 16 photos, all cores | 267 photos/s | 321 photos/s | **367 photos/s** |
 | `ResNet(10, 1, 8)`, 256 small images, all cores | 35,000 images/s | 38,000 images/s | **49,000 images/s** |
 | `CNN(10)`, 256 small images, all cores | 195,000 images/s | 185,000 images/s | **225,000 images/s** |
 

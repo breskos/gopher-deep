@@ -74,7 +74,7 @@ shares, err := m.Classify(ctx, img, labels)
 
 CLIP has two transformers. The one for photos cuts a photo into squares, 32×32 pixels for `patch32`, and reads them like the words of a sentence. The one for texts reads the tokens. Both end in a projection to the same number of values. In training, CLIP saw batches of photos with their captions and learned to give every photo the largest similarity with its own caption.
 
-`Image` scales the photo so that its shorter side has `Info().ImageSize` pixels, cuts the square in the middle and normalizes the colors as the model learned it. CLIP scaled its photos bicubically, `Image` averages the pixels. Vectors of the same photo differ a little, which hardly changes which photo or label wins.
+`Image` scales the photo so that its shorter side has `Info().ImageSize` pixels, cuts the square in the middle and normalizes the colors as the model learned it. It scales bicubically, exactly as the Python library Pillow with which CLIP was made, so the vectors are the same as those of the reference implementation.
 
 ## Limits
 

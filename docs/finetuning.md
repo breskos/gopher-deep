@@ -52,7 +52,7 @@ Measured on an Apple M4, in a normal build and without [assembly](performance.md
 
 | | Normal | Plain Go |
 | --- | ---: | ---: |
-| Predict one image, 1 core | 55 ms | 155 ms |
+| Predict one image, 1 core | 22 ms | 135 ms |
 | Many predictions in parallel, per image | 16 ms | 44 ms |
 | Train the last layer, per image | 25 ms | 51 ms |
 | Train all layers, per image | 69 ms | 157 ms |

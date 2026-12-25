@@ -25,7 +25,9 @@ Requests that arrive at the same time are computed together. If too many wait, t
 | `Workers` | GOMAXPROCS | Goroutines that compute a batch |
 | `MaxBody` | by input size | Largest request in bytes |
 | `Drift` | none | Watches the inputs, see below |
-| `Limits`, `Feedback`, `Version`, `Logger` | none | See [safe operation](operation.md) |
+| `Device` | processor | A graphics card, see [graphics cards](gpu.md) |
+| `Logger` | `slog.Default()` | Changes of the model and failures, see [safe operation](operation.md) |
+| `Limits`, `Feedback`, `Version` | none | See [safe operation](operation.md) |
 
 Without HTTP, `serve.NewBatcher` does the same for the goroutines of your program. It helps for larger networks: for a ResNet with images of 64×64, 64 goroutines got 338 predictions per second with `Workers: 8` and 104 with one goroutine and `Predict`. For small networks, call `Predict` directly. It is safe for concurrent use.
 
@@ -87,7 +89,7 @@ The training afterwards is essential. A CNN for generated digits, compressed wit
 
 ## Faster predictions
 
-`net.Optimize(nn.Int8())` returns a copy that computes with small whole numbers: a ResNet-18 then needs 17 ms for a photo instead of 51. See [performance](performance.md#faster-predictions) for what it costs.
+`net.Optimize(nn.Int8())` returns a copy that computes with small whole numbers: a ResNet-18 then needs 17 ms for a photo instead of 22. See [performance](performance.md#faster-predictions) for what it costs.
 
 ## A smaller network
 

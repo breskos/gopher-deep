@@ -93,6 +93,14 @@ Speed in the core. See [docs/performance.md](docs/performance.md#the-matrix-unit
 - values of 16 bits for training: on the M4 they are hardly faster than 32 bits and less exact
 - merged steps such as `GELU` after a product: the saving is too small to measure
 
+## [1.22.0]
+
+Second derivatives. See [docs/grad.md](docs/grad.md#derivatives-of-derivatives).
+
+### Added
+- `Tape.Grad`: the derivatives of a value as values on the tape, which can be part of a loss and derived again, for the operations of dense networks
+- the example [equation](examples/equation): a network learns the solution of a differential equation from its second derivative
+
 ## [1.20.0]
 
 Language models in operation. See [docs/language.md](docs/language.md#serve-it).
@@ -102,14 +110,6 @@ Language models in operation. See [docs/language.md](docs/language.md#serve-it).
 - `Options.Draft` and `Options.Guesses`: a small model guesses tokens that the model checks in one pass, with the same answers in kind, and exactly the same with `Greedy`
 - `Model.Preferences`, `Adaptation.Prefer` and `Preference`: learning from pairs of a better and a worse answer (DPO)
 - the example `language` takes a draft model and serves four users at a time
-
-## [1.22.0]
-
-Second derivatives. See [docs/grad.md](docs/grad.md#derivatives-of-derivatives).
-
-### Added
-- `Tape.Grad`: the derivatives of a value as values on the tape, which can be part of a loss and derived again, for the operations of dense networks
-- the example [equation](examples/equation): a network learns the solution of a differential equation from its second derivative
 
 ## [1.19.0]
 

@@ -80,7 +80,7 @@ s := m.NewSession("Answer briefly. /no_think")
 
 ### The template
 
-Every model has learned conversations in a form of its own, its template. `Load` recognizes ChatML (Qwen, SmolLM), Llama 3, Mistral, Zephyr, OLMo 2, Granite and SmolLM3 from the template in the file, and the prompts are the same, character for character, as those that the template of the file gives in Python. The templates of Granite and SmolLM3 write the date of today into the instructions; the token at the start is added if the template begins with it. For another template, write a `Config.Template`.
+Every model has learned conversations in a form of its own, its template. `Load` recognizes ChatML (Qwen, SmolLM), Llama 3, Mistral, Zephyr, OLMo 2, Granite and SmolLM3 from the template in the file, and the prompts are the same, character for character, as those that the template of the file gives in Python. The templates of Granite and SmolLM3 write the date of today into the instructions; the token at the start is added if the template begins with it. Gemma 3 and Phi 3 load, but their templates are not recognized yet: `Chat` returns `ErrTemplate` until you write a `Config.Template`, while `Generate` works without one. For another template, write a `Config.Template` as well.
 
 ## Answers in JSON
 

@@ -32,7 +32,7 @@ A card is fast when it gets much work at a time. Measured on an Apple M4, whose 
 
 The rows are samples per second. The trainings were measured again for 1.26: the other rows held, the transformer was faster on both. In short:
 
-- **Photos and wide layers:** two to three times as fast here, transformers 1.7 times. A card of its own has much more computing power, but we have not measured one yet.
+- **Photos and wide layers:** two to three times as fast in training and up to four times in predictions, transformers 1.7 times. A card of its own has much more computing power, but we have not measured one yet.
 - **Small images, tables, short sequences:** hardly any gain, or a loss. Stay on the processor.
 - **One sample at a time:** the processor usually wins.
 

@@ -24,7 +24,7 @@ For photos:
 | --- | ---: | ---: | ---: | --- |
 | `mobilenet` | 14 MB | 72.9 % | 14 ms | Apache 2.0 |
 | `efficientnet` | 21 MB | **77.7 %** | 26 ms | Apache 2.0 |
-| `resnet18` | 47 MB | 69.8 % | 51 ms, with int8 17 ms | BSD 3-Clause |
+| `resnet18` | 47 MB | 69.8 % | 22 ms, with int8 17 ms | BSD 3-Clause |
 | `resnet34` | 87 MB | 73.3 % | | BSD 3-Clause |
 | `resnet50` | 102 MB | 76.2 % | | BSD 3-Clause |
 
