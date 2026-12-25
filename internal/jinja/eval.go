@@ -24,10 +24,14 @@ type Options struct {
 }
 
 // maxSteps limits loops and calls, so that no template runs forever; maxDepth limits
-// macros that call themselves.
+// macros that call themselves. maxText limits every string and the output, and maxWork the
+// bytes of all strings that a template makes, so that a template from a model file can
+// neither fill the memory nor keep the processor busy for long.
 const (
 	maxSteps = 1 << 20
 	maxDepth = 100
+	maxText  = 1 << 24
+	maxWork  = 1 << 30
 )
 
 type scope struct {
@@ -48,7 +52,46 @@ type renderer struct {
 	out   text
 	steps int
 	depth int
+	work  int // bytes of strings made and written so far
+	wrote int // bytes written
 	opts  Options
+}
+
+// errLarge is returned when a template makes a string or an output larger than maxText.
+func errLarge() error { return fail("the template writes too much") }
+
+// charge counts what a value cost to make, and refuses values that are too large.
+func (r *renderer) charge(v value, err error) (value, error) {
+	if err != nil {
+		return v, err
+	}
+	n := 0
+	switch v := v.(type) {
+	case text:
+		if n = v.size() + len(v); v.size() > maxText {
+			return nil, errLarge()
+		}
+	case *list:
+		if n = len(v.items); n > maxSteps {
+			return nil, fail("the template makes a list that is too long")
+		}
+	}
+	if r.work += n; r.work > maxWork {
+		return nil, fail("the template runs too long")
+	}
+	return v, nil
+}
+
+// emit writes t to the output.
+func (r *renderer) emit(t text) error {
+	if _, err := r.charge(t, nil); err != nil {
+		return err
+	}
+	r.out = append(r.out, t...)
+	if r.wrote += t.size(); r.wrote > maxText {
+		return errLarge()
+	}
+	return nil
 }
 
 // errBreak and errContinue end an iteration of a loop.
@@ -106,13 +149,13 @@ func (r *renderer) run(nodes []node, s *scope) error {
 func (r *renderer) exec(n node, s *scope) error {
 	switch n := n.(type) {
 	case textNode:
-		r.out = append(r.out, seg{n.text, true})
+		return r.emit(literal(n.text))
 	case outputNode:
 		v, err := r.eval(n.e, s)
 		if err != nil {
 			return err
 		}
-		r.out = append(r.out, str(v)...)
+		return r.emit(str(v))
 	case *ifNode:
 		for i, c := range n.conds {
 			v, err := r.eval(c, s)
@@ -151,7 +194,7 @@ func (r *renderer) exec(n node, s *scope) error {
 		if err != nil {
 			return err
 		}
-		r.out = append(r.out, str(v)...)
+		return r.emit(str(v))
 	}
 	return nil
 }
@@ -367,15 +410,15 @@ func (r *renderer) eval(e expr, s *scope) (value, error) {
 		}
 		return index(x, i)
 	case sliceExpr:
-		return r.slice(e, s)
+		return r.charge(r.slice(e, s))
 	case *callExpr:
-		return r.call(e, s)
+		return r.charge(r.call(e, s))
 	case *filterExpr:
 		x, err := r.eval(e.x, s)
 		if err != nil {
 			return nil, err
 		}
-		return r.filter(e.name, x, e.args, e.kwargs, s)
+		return r.charge(r.filter(e.name, x, e.args, e.kwargs, s))
 	case *testExpr:
 		x, err := r.eval(e.x, s)
 		if err != nil {
@@ -406,7 +449,7 @@ func (r *renderer) eval(e expr, s *scope) (value, error) {
 		}
 		return x, nil
 	case binaryExpr:
-		return r.binary(e, s)
+		return r.charge(r.binary(e, s))
 	case condExpr:
 		c, err := r.eval(e.cond, s)
 		if err != nil {
@@ -480,7 +523,11 @@ func (r *renderer) binary(e binaryExpr, s *scope) (value, error) {
 		ok, err := contains(rv, l)
 		return ok == (e.op == "in"), err
 	case "~":
-		return str(l).concat(str(rv)), nil
+		a, b := str(l), str(rv)
+		if a.size()+b.size() > maxText {
+			return nil, errLarge()
+		}
+		return a.concat(b), nil
 	}
 	return arithmetic(e.op, l, rv)
 }
@@ -515,10 +562,16 @@ func arithmetic(op string, l, r value) (value, error) {
 		switch a := l.(type) {
 		case text:
 			if b, ok := r.(text); ok {
+				if a.size()+b.size() > maxText {
+					return nil, errLarge()
+				}
 				return a.concat(b), nil
 			}
 		case *list:
 			if b, ok := r.(*list); ok {
+				if len(a.items)+len(b.items) > maxSteps {
+					return nil, fail("the template makes a list that is too long")
+				}
 				return &list{append(slices.Clone(a.items), b.items...)}, nil
 			}
 		}
@@ -526,11 +579,17 @@ func arithmetic(op string, l, r value) (value, error) {
 	if op == "*" {
 		if a, ok := l.(text); ok {
 			if n, ok := r.(int); ok {
+				if n > 0 && a.size() > maxText/n {
+					return nil, errLarge()
+				}
 				return a.derived(strings.Repeat(a.String(), max(n, 0))), nil
 			}
 		}
 		if a, ok := l.(*list); ok {
 			if n, ok := r.(int); ok {
+				if n > 0 && len(a.items) > maxSteps/n {
+					return nil, fail("the template makes a list that is too long")
+				}
 				out := &list{}
 				for range max(n, 0) {
 					out.items = append(out.items, a.items...)
@@ -688,7 +747,7 @@ func (r *renderer) slice(e sliceExpr, s *scope) (value, error) {
 		elems = x.items
 	case text:
 		t = x
-		for _, c := range []rune(x.String()) {
+		for _, c := range x.String() {
 			elems = append(elems, string(c))
 		}
 	case undefined, nil:

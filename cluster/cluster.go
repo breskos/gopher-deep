@@ -48,7 +48,8 @@ type Config struct {
 	// networks and makes them a little less precise. The setting of the leader counts.
 	Compress bool
 	// Listen is the address where a joining computer waits for one of the others, if there are
-	// more than two. The default is any free port. Set it if a firewall allows only certain ones.
+	// more than two. The default is a free port on the address with which it reaches the leader.
+	// Set it if a firewall allows only certain ports.
 	Listen string
 }
 
@@ -203,16 +204,24 @@ func Join(ctx context.Context, address string, cfg Config) (*Team, error) {
 	if err != nil {
 		return nil, err
 	}
-	at := cfg.Listen
-	if at == "" {
-		at = ":0"
-	}
-	l, err := listen(ctx, at)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	leader, err := dial(ctx, address, id)
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	// By default it waits on the address with which it reached the leader, which the leader
+	// gives to the others. On all addresses, another program could take the same port on one
+	// of them, and the others would reach that program instead.
+	at := cfg.Listen
+	if at == "" {
+		at = net.JoinHostPort(leader.LocalAddr().(*net.TCPAddr).IP.String(), "0")
+	}
+	l, err := listen(ctx, at)
+	if err != nil {
+		_ = leader.Close()
+		return nil, err
+	}
 	neighbors := make(chan guest, 1)
 	accept(ctx, l, id, func(conn net.Conn) error {
 		var h hello
@@ -226,11 +235,6 @@ func Join(ctx context.Context, address string, cfg Config) (*Team, error) {
 			return ctx.Err()
 		}
 	})
-
-	leader, err := dial(ctx, address, id)
-	if err != nil {
-		return nil, err
-	}
 	conns := []net.Conn{leader}
 	give := func(err error) (*Team, error) {
 		for _, c := range conns {

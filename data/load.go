@@ -313,7 +313,7 @@ func (c *CSVFile) index(cfg CSVConfig) error {
 	r.Comma, r.ReuseRecord = c.comma, true
 	head, err := r.Read()
 	if err != nil {
-		return fmt.Errorf("%w: names of the columns: %v", ErrData, err)
+		return fmt.Errorf("%w: names of the columns: %w", ErrData, err)
 	}
 	c.columns = len(head)
 	head = slices.Clone(head)
@@ -370,7 +370,7 @@ func (c *CSVFile) index(cfg CSVConfig) error {
 			break
 		}
 		if err != nil {
-			return fmt.Errorf("%w: %v", ErrData, err)
+			return fmt.Errorf("%w: %w", ErrData, err)
 		}
 		if err := errors.Join(numbers(x, row, c.inputs), numbers(y, row, c.targets)); err != nil {
 			line, _ := r.FieldPos(0)

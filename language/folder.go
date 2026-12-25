@@ -69,7 +69,7 @@ func readJSON(path string, v any) error {
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return fmt.Errorf("%w: %s: %v", ErrModel, path, err)
+		return fmt.Errorf("%w: %s: %w", ErrModel, path, err)
 	}
 	return nil
 }

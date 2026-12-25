@@ -243,7 +243,7 @@ func readIDXFile(path string, dims int) ([]byte, []int, error) {
 func readIDX(r io.Reader, dims int) ([]byte, []int, error) {
 	head := make([]byte, 4+4*dims)
 	if _, err := io.ReadFull(r, head); err != nil {
-		return nil, nil, fmt.Errorf("%w: IDX header: %v", ErrData, err)
+		return nil, nil, fmt.Errorf("%w: IDX header: %w", ErrData, err)
 	}
 	if head[0] != 0 || head[1] != 0 || head[2] != 8 || int(head[3]) != dims {
 		return nil, nil, fmt.Errorf("%w: not an IDX file with bytes in %d dimensions", ErrData, dims)
@@ -259,7 +259,7 @@ func readIDX(r io.Reader, dims int) ([]byte, []int, error) {
 	// ReadAll grows with the data, so a wrong header cannot reserve memory.
 	data, err := io.ReadAll(io.LimitReader(r, size))
 	if err != nil {
-		return nil, nil, fmt.Errorf("%w: IDX data: %v", ErrData, err)
+		return nil, nil, fmt.Errorf("%w: IDX data: %w", ErrData, err)
 	}
 	if int64(len(data)) != size {
 		return nil, nil, fmt.Errorf("%w: IDX file has %d values, its header says %d", ErrData, len(data), size)

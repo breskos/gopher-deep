@@ -255,7 +255,6 @@ func TestJoinErrors(t *testing.T) {
 		"power":              func() (*Team, error) { return Lead(ctx, "127.0.0.1:0", 2, Config{Secret: secret, Power: -1}) },
 		"power, joining":     func() (*Team, error) { return Join(ctx, "127.0.0.1:1", Config{Secret: secret, Power: math.NaN()}) },
 		"address":            func() (*Team, error) { return Lead(ctx, "no address", 2, good) },
-		"listen":             func() (*Team, error) { return Join(ctx, "127.0.0.1:1", Config{Secret: secret, Listen: "no address"}) },
 		"address, joining":   func() (*Team, error) { return Join(ctx, "no port", good) },
 		"nobody comes":       func() (*Team, error) { return Lead(short, "127.0.0.1:0", 2, good) },
 		"nobody leads":       func() (*Team, error) { return Join(short, "127.0.0.1:1", good) },
@@ -267,6 +266,30 @@ func TestJoinErrors(t *testing.T) {
 	if team, err := Lead(ctx, "127.0.0.1:0", 1, good); err != nil || team.Size() != 1 {
 		t.Errorf("alone: %v", err)
 	}
+}
+
+// A joining computer that cannot wait at its address gives up after it reached the leader.
+func TestJoinListen(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	l, err := listen(ctx, "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := newIdentity(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	led := make(chan struct{})
+	go func() {
+		defer close(led)
+		_, _ = lead(ctx, l, 2, 1, false, id)
+	}()
+	if team, err := Join(ctx, l.Addr().String(), Config{Secret: secret, Listen: "no address"}); err == nil || team != nil {
+		t.Error("no error")
+	}
+	cancel()
+	<-led
 }
 
 // Strangers do not disturb a team that is about to form, and neither does someone who left.
@@ -391,7 +414,8 @@ func TestWaiting(t *testing.T) {
 		joined <- err
 	}()
 	time.Sleep(100 * time.Millisecond)
-	short, stop := context.WithTimeout(ctx, 1500*time.Millisecond)
+	// The window is long enough for the handshake under the race detector on a busy machine.
+	short, stop := context.WithTimeout(ctx, 5*time.Second)
 	defer stop()
 	if _, err := Lead(short, address, 3, Config{Secret: secret}); err == nil || !strings.Contains(err.Error(), "2 of 3") {
 		t.Errorf("one is missing: %v", err)

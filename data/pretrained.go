@@ -146,7 +146,7 @@ func newPretrained(b []byte) (*pretrained, error) {
 		} `json:"padding"`
 	}
 	if err := json.Unmarshal(b, &f); err != nil {
-		return nil, fmt.Errorf("%w: tokenizer: %v", ErrData, err)
+		return nil, fmt.Errorf("%w: tokenizer: %w", ErrData, err)
 	}
 	// SentencePiece stores its vocabulary in another form, so look at the type
 	// first.
@@ -155,7 +155,7 @@ func newPretrained(b []byte) (*pretrained, error) {
 		Merges []json.RawMessage `json:"merges"`
 	}
 	if err := json.Unmarshal(f.Model, &kind); err != nil {
-		return nil, fmt.Errorf("%w: tokenizer: %v", ErrData, err)
+		return nil, fmt.Errorf("%w: tokenizer: %w", ErrData, err)
 	}
 	if kind.Type == "" && kind.Merges != nil {
 		kind.Type = "BPE" // older files
@@ -165,7 +165,7 @@ func newPretrained(b []byte) (*pretrained, error) {
 	switch kind.Type {
 	case "BPE", "WordPiece":
 		if err := json.Unmarshal(f.Model, &m); err != nil {
-			return nil, fmt.Errorf("%w: tokenizer: %v", ErrData, err)
+			return nil, fmt.Errorf("%w: tokenizer: %w", ErrData, err)
 		}
 		p.index, p.tokens = m.Vocab, make(map[int]string, len(m.Vocab))
 		for t, id := range m.Vocab {
@@ -369,7 +369,7 @@ func (p *pretrained) surround(c *component) error {
 				ID string `json:"id"`
 			}
 			if err := json.Unmarshal(item["SpecialToken"], &s); err != nil {
-				return fmt.Errorf("%w: tokenizer: template: %v", ErrData, err)
+				return fmt.Errorf("%w: tokenizer: template: %w", ErrData, err)
 			}
 			if text {
 				p.after = append(p.after, c.SpecialTokens[s.ID].IDs...)

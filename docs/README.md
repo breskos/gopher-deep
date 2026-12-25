@@ -8,7 +8,7 @@ New here? Read [getting started](getting-started.md) first, then the guide for y
 | --- | --- |
 | [Getting started](getting-started.md) | A complete first program, step by step, and what to do if it does not learn |
 | [Coming from PyTorch](pytorch.md) | The counterpart of every name you know, and how closely the results match |
-| [Results](results.md) | What to expect on real data, and when a simple method is better |
+| [Results](results.md) | Accuracy on real data with confidence intervals, and how gopher-deep was checked against PyTorch, `transformers`, ONNX Runtime and Jinja2 |
 
 ## Your data
 

@@ -19,10 +19,11 @@ import (
 // it and accept only connections from someone who has this key. TLS does the rest.
 type identity struct{ config *tls.Config }
 
-const (
-	minSecret = 16
-	rounds    = 200_000 // make guessing a bad secret expensive
-)
+const minSecret = 16
+
+// rounds makes guessing a bad secret expensive. It is a variable only so that the tests,
+// which build hundreds of identities under the race detector, can lower it.
+var rounds = 200_000
 
 func newIdentity(secret string) (*identity, error) {
 	if len(secret) < minSecret {

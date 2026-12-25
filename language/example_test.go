@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"net/http"
 
 	"github.com/breskos/gopher-deep/language"
 	"github.com/breskos/gopher-deep/nn"
+	"github.com/breskos/gopher-deep/serve"
 )
 
 func ExampleModel_Chat() {
@@ -74,5 +74,8 @@ func ExampleNewHandler() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Fatal(http.ListenAndServe("localhost:8080", h))
+	// serve.ListenAndServe sets timeouts and stops in order when the context ends.
+	if err := serve.ListenAndServe(context.Background(), "localhost:8080", h); err != nil {
+		log.Fatal(err)
+	}
 }

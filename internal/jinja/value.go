@@ -51,19 +51,42 @@ func (t text) derived(s string) text {
 	return text{{s, t.lit()}}
 }
 
-func (t text) concat(u text) text {
-	out := make(text, 0, len(t)+len(u))
-	for _, s := range append(slices.Clone(t), u...) {
-		if s.s == "" {
-			continue
+func (t text) concat(u text) text { return merge(t, u) }
+
+// merge joins texts in linear time and joins neighbouring pieces of the same origin.
+func merge(parts ...text) text {
+	out := text{}
+	var b strings.Builder
+	lit, open := false, false
+	flush := func() {
+		if b.Len() > 0 {
+			out = append(out, seg{b.String(), lit})
+			b.Reset()
 		}
-		if n := len(out); n > 0 && out[n-1].lit == s.lit {
-			out[n-1].s += s.s
-			continue
-		}
-		out = append(out, s)
 	}
+	for _, p := range parts {
+		for _, s := range p {
+			if s.s == "" {
+				continue
+			}
+			if open && s.lit != lit {
+				flush()
+			}
+			lit, open = s.lit, true
+			b.WriteString(s.s)
+		}
+	}
+	flush()
 	return out
+}
+
+// size is the length of t in bytes.
+func (t text) size() int {
+	n := 0
+	for _, s := range t {
+		n += len(s.s)
+	}
+	return n
 }
 
 // trimSpace removes white space at both ends and keeps the origin of the rest.

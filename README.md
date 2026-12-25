@@ -1,10 +1,32 @@
-# gopher-deep
+<p align="center">
+  <img src="https://breskos.com/wp-content/uploads/2026/11/gopher.png" alt="The gopher, logo of gopher-deep" width="220">
+</p>
 
-[![Go Reference](https://pkg.go.dev/badge/github.com/breskos/gopher-deep.svg)](https://pkg.go.dev/github.com/breskos/gopher-deep)
-[![CI](https://github.com/breskos/gopher-deep/actions/workflows/ci.yml/badge.svg)](https://github.com/breskos/gopher-deep/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+<h1 align="center">gopher-deep</h1>
 
-**Deep learning in pure Go.** Train networks on images, sound, sensor data and texts, fine-tune pretrained ones, and run them inside any Go program. No cgo, no Python, no dependencies outside the standard library. A graphics card is welcome, but not needed.
+<p align="center"><b>Deep learning in pure Go.</b><br>Train, fine-tune and run neural networks and language models inside any Go program.<br>No cgo, no Python, no dependencies outside the standard library.</p>
+
+<p align="center">
+  <a href="https://pkg.go.dev/github.com/breskos/gopher-deep"><img src="https://pkg.go.dev/badge/github.com/breskos/gopher-deep.svg" alt="Go Reference"></a>
+  <a href="https://github.com/breskos/gopher-deep/actions/workflows/ci.yml"><img src="https://github.com/breskos/gopher-deep/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="go.mod"><img src="https://img.shields.io/badge/go-%E2%89%A5%201.24-00ADD8.svg" alt="Go 1.24 or newer"></a>
+  <a href="CHECKS.md"><img src="https://img.shields.io/badge/coverage-%E2%89%A5%2099%25-brightgreen.svg" alt="Test coverage of at least 99 %"></a>
+  <a href="go.mod"><img src="https://img.shields.io/badge/dependencies-none-brightgreen.svg" alt="No dependencies"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="License"></a>
+</p>
+
+<p align="center">
+  <a href="docs/getting-started.md">Getting started</a> ·
+  <a href="docs/README.md">Guides</a> ·
+  <a href="examples/README.md">Examples</a> ·
+  <a href="docs/results.md">Results</a> ·
+  <a href="ROADMAP.md">Roadmap</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+gopher-deep trains networks on images, sound, sensor data and texts, fine-tunes pretrained ones such as ResNet and BERT, uses CLIP and Whisper for photos and speech, runs language models such as Llama, Qwen, Gemma and Phi, and serves all of them over HTTP, from one `go build`. A graphics card is welcome, but not needed.
+
+> **Status:** version 1.27.0, feature complete and stable from v1. The repository is prepared for its first public release; see the [roadmap](ROADMAP.md#first-public-release) for what remains.
 
 ![Three pictures of a network that learns to separate three spirals](docs/pictures/learning.png)
 
@@ -20,19 +42,21 @@ history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{})
 label, err := net.Classify(x)
 ```
 
+**Contents:** [Why](#why-gopher-deep) · [Results](#does-it-work-on-real-data) · [Quick start](#quick-start) · [Use cases](#what-do-you-want-to-do) · [Look inside](#look-inside) · [Speed](#speed) · [Packages](#packages) · [Platforms](#platforms) · [Stability](#stable-and-safe-to-update) · [Contributing](#contributing)
+
 ## Why gopher-deep?
 
 - **Easy to use:** describe the layers, call `Fit`, call `Classify`. Input sizes are inferred, and shape mistakes are reported when the network is created, not in the middle of training.
 - **One program from data to production:** train, evaluate, explain, serve over HTTP, notice when the inputs change, and replace the model without losing a request.
 - **Fast on ordinary processors:** matrix kernels in Go assembly for arm64 and amd64 are part of every build, and training uses all cores. `go build` is all you need.
 - **Starts from what others have trained:** ResNet with ImageNet weights, text encoders such as BERT and RoBERTa, and networks in the ONNX format, with LoRA to adapt them.
-- **Runs language models:** Llama, Qwen, Gemma, Phi, Mistral, Granite, SmolLM3, OLMo 2 and models with experts such as Qwen3-30B-A3B answer questions, sort texts, write JSON of a schema and call your functions inside your program, with 4 or 8 bits per weight, and learn from your examples. Models that think, such as SmolLM3, keep their thoughts apart from the answer. A server in the format of the OpenAI API comes with it. Published models give the same prompts and tokens as the `transformers` package of Python, and nearly always the same answers.
+- **Runs language models:** Llama, Qwen, Gemma, Phi, Mistral, Granite, SmolLM3, OLMo 2 and models with experts such as Qwen3-30B-A3B answer questions, sort texts, write JSON of a schema and call your functions inside your program, with 4 or 8 bits per weight, and learn from your examples. Models that think, such as SmolLM3, keep their thoughts apart from the answer. A server in the format of the OpenAI API comes with it. Published models give the same prompts and tokens as the `transformers` package of Python, and nearly always the same answers; the chat template of any model file runs in a Jinja interpreter that matches Python's for 23 published models.
 - **Hears and sees:** Whisper writes down speech in about 100 languages, and CLIP searches photos with words and sorts them into classes that you only name, from the published weights.
 - **Open for your own ideas:** automatic differentiation is a public package, so a layer of your own needs only a forward pass, second derivatives let networks learn to solve equations, and Jacobian and Hessian matrices, gradients per sample and the Fourier transform with gradients are there for the mathematics around them.
 - **Reproducible:** the same seed gives the same network, bit for bit, for any number of cores on the same machine and build.
 - **Tested thoroughly:** every gradient is checked numerically, outputs and training steps are compared with PyTorch, published language models, CLIP and Whisper with `transformers`, every loader is fuzz-tested, and every package has a test coverage of at least 99 %. Mistakes are errors, not panics.
 
-It is made for networks that train on ordinary computers in seconds to hours. A [graphics card](docs/gpu.md) makes large ones up to four times as fast on an Apple M4, through a module of its own. [Several computers](docs/cluster.md) can train together, too. For models that need many cards, use [GoMLX](https://github.com/gomlx/gomlx) or PyTorch.
+It is made for networks that train on ordinary computers in seconds to hours. A [graphics card](docs/gpu.md), through a module of its own, makes predictions of large networks up to four times and training on photos about twice as fast on an Apple M4. [Several computers](docs/cluster.md) can train together, too. For models that need many cards, use [GoMLX](https://github.com/gomlx/gomlx) or PyTorch.
 
 ## Does it work on real data?
 
@@ -40,13 +64,13 @@ It is made for networks that train on ordinary computers in seconds to hours. A 
 | --- | ---: | ---: |
 | CIFAR-10, trained from scratch in an hour | **90.1 %** right | 27.7 % |
 | Ants or bees, ResNet-18 fine-tuned with 244 photos | **94.1 %** right | 45.8 % |
-| Movements from smartphone sensors | **93.1 %** right | 72.7 % |
+| Movements from smartphone sensors | **93.3 %** right | 72.7 % |
 | Rented bikes, three hours ahead | off by **37** | off by 76 |
 | Positive or negative reviews, trained from scratch | **84.5 %** right | 81.1 % |
 | The same with a pretrained text encoder and LoRA | **93.9 %** right | 81.1 % |
 | Next character of fairy tales | 56.9 % right | **60.9 %** |
 
-All on test data that the networks have not seen, on an Apple M4. The last one does not pay off, and we say so. [Results](docs/results.md) explains how far you can trust these numbers and how to repeat them; the data is in [gopher-deep-data](https://github.com/breskos/gopher-deep-data).
+All on test data that the networks have not seen, on an Apple M4. The last one does not pay off, and we say so. [Results](docs/results.md) gives the confidence intervals, explains how far you can trust these numbers and how to repeat them, and shows how gopher-deep was compared value by value with PyTorch, `transformers`, ONNX Runtime and Jinja2. The data is in [gopher-deep-data](https://github.com/breskos/gopher-deep-data).
 
 ## Quick start
 
@@ -224,6 +248,19 @@ Measured on an Apple M4, see [performance](docs/performance.md):
 | [gopher-learn](https://github.com/breskos/gopher-learn) | Tabular data, classic models and online learning |
 | [gopher-embed](https://github.com/breskos/gopher-embed) | Text embeddings and search with pretrained transformer encoders |
 | **gopher-deep** | Training your own networks on images, sound, time series and texts |
+
+## Platforms
+
+| Platform | State |
+| --- | --- |
+| macOS and Linux, arm64 | all tests; assembly kernels for NEON and the matrix unit of the M4 |
+| macOS and Linux, amd64 | all tests; assembly kernels for AVX2 and FMA, so far run in emulation only |
+| Linux on 32-bit x86, 32-bit ARM and RISC-V | short tests, kernels in Go |
+| WebAssembly | short tests, kernels in Go |
+| Windows | builds; tests have not run there yet |
+| Graphics cards | Apple Metal through the module [`gpu`](docs/gpu.md); Vulkan and DirectX 12 build, but have not been tried on a card |
+
+`go build -tags purego` uses the kernels in Go everywhere. [Small devices](docs/small-devices.md) has the details for boards and browsers.
 
 ## Stable and safe to update
 

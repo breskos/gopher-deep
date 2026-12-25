@@ -41,7 +41,10 @@ func (r *renderer) filter(name string, x value, argExprs []expr, kwExprs []kwarg
 		indent := ""
 		switch n := arg(0, "indent", nil).(type) {
 		case int:
-			indent = strings.Repeat(" ", n)
+			if n > 1000 {
+				return nil, fail("an indent of %d is too wide", n)
+			}
+			indent = strings.Repeat(" ", max(n, 0))
 		case text:
 			indent = n.String()
 		}
@@ -71,22 +74,19 @@ func (r *renderer) filter(name string, x value, argExprs []expr, kwExprs []kwarg
 		}
 		sep := str(arg(0, "d", literal("")))
 		attr, _ := arg(1, "attribute", nil).(text)
-		var out text
+		parts := make([]text, 0, 2*len(all))
 		for i, v := range all {
 			if i > 0 {
-				out = out.concat(sep)
+				parts = append(parts, sep)
 			}
 			if attr != nil {
 				if v, err = attribute(v, attr.String()); err != nil {
 					return nil, err
 				}
 			}
-			out = out.concat(str(v))
+			parts = append(parts, str(v))
 		}
-		if out == nil {
-			out = literal("")
-		}
-		return out, nil
+		return joined(parts)
 	case "upper", "lower", "title", "capitalize":
 		t := asText(x)
 		return t.derived(caseOf(name, t.String())), nil
@@ -99,7 +99,7 @@ func (r *renderer) filter(name string, x value, argExprs []expr, kwExprs []kwarg
 		if c, ok := arg(2, "count", nil).(int); ok {
 			n = c
 		}
-		return replace(t, str(args[0]), str(args[1]), n), nil
+		return replace(t, str(args[0]), str(args[1]), n)
 	case "default", "d":
 		def := arg(0, "default_value", literal(""))
 		if _, ok := x.(undefined); ok || truth(arg(1, "boolean", false)) && !truth(x) {
@@ -266,7 +266,10 @@ func (r *renderer) filter(name string, x value, argExprs []expr, kwExprs []kwarg
 		width := "    "
 		switch w := arg(0, "width", 4).(type) {
 		case int:
-			width = strings.Repeat(" ", w)
+			if w > 1000 {
+				return nil, fail("an indent of %d is too wide", w)
+			}
+			width = strings.Repeat(" ", max(w, 0))
 		case text:
 			width = w.String()
 		}
@@ -370,15 +373,37 @@ func caseOf(name, s string) string {
 }
 
 // replace replaces in t; the result is foreign where t or the new text was.
-func replace(t, old, repl text, n int) text {
+// joined joins texts, as join does; an empty result is a literal.
+func joined(parts []text) (value, error) {
+	n := 0
+	for _, p := range parts {
+		n += p.size()
+	}
+	if n > maxText {
+		return nil, errLarge()
+	}
+	if out := merge(parts...); len(out) > 0 {
+		return out, nil
+	}
+	return literal(""), nil
+}
+
+func replace(t, old, repl text, n int) (value, error) {
 	s, o := t.String(), old.String()
 	if !strings.Contains(s, o) && o != "" {
-		return t
+		return t, nil
+	}
+	count := strings.Count(s, o)
+	if n >= 0 {
+		count = min(count, n)
+	}
+	if grow := len(repl.String()) - len(o); grow > 0 && count > (maxText-len(s))/grow {
+		return nil, errLarge()
 	}
 	if t.lit() && repl.lit() {
-		return literal(strings.Replace(s, o, repl.String(), n))
+		return literal(strings.Replace(s, o, repl.String(), n)), nil
 	}
-	return foreign(strings.Replace(s, o, repl.String(), n))
+	return foreign(strings.Replace(s, o, repl.String(), n)), nil
 }
 
 func dictItems(d *dict) *list {
@@ -589,7 +614,7 @@ func textMethod(t text, name string) value {
 			if len(args) > 2 {
 				n, _ = args[2].(int)
 			}
-			return replace(t, str(args[0]), str(args[1]), n), nil
+			return replace(t, str(args[0]), str(args[1]), n)
 		})
 	case "find", "rfind", "count", "index":
 		return callable(func(args []value, _ map[string]value) (value, error) {
@@ -622,17 +647,14 @@ func textMethod(t text, name string) value {
 			if err != nil {
 				return nil, err
 			}
-			var out text
+			parts := make([]text, 0, 2*len(all))
 			for i, v := range all {
 				if i > 0 {
-					out = out.concat(t)
+					parts = append(parts, t)
 				}
-				out = out.concat(str(v))
+				parts = append(parts, str(v))
 			}
-			if out == nil {
-				out = literal("")
-			}
-			return out, nil
+			return joined(parts)
 		})
 	case "isdigit", "isalpha", "isspace", "isalnum", "islower", "isupper":
 		return callable(func([]value, map[string]value) (value, error) {

@@ -1,0 +1,333 @@
+[
+ {
+  "name": "single",
+  "messages": [
+   {
+    "role": "user",
+    "content": "Why is the sky blue?"
+   }
+  ],
+  "add_generation_prompt": true
+ },
+ {
+  "name": "system",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are terse."
+   },
+   {
+    "role": "user",
+    "content": "Hi"
+   }
+  ],
+  "add_generation_prompt": true
+ },
+ {
+  "name": "multi",
+  "messages": [
+   {
+    "role": "system",
+    "content": "Be kind.\nAlways."
+   },
+   {
+    "role": "user",
+    "content": "Hello"
+   },
+   {
+    "role": "assistant",
+    "content": "Hi there! How can I help?"
+   },
+   {
+    "role": "user",
+    "content": "Tell me a joke."
+   }
+  ],
+  "add_generation_prompt": true
+ },
+ {
+  "name": "nogen",
+  "messages": [
+   {
+    "role": "user",
+    "content": "A"
+   },
+   {
+    "role": "assistant",
+    "content": "B"
+   }
+  ],
+  "add_generation_prompt": false
+ },
+ {
+  "name": "tricky",
+  "messages": [
+   {
+    "role": "user",
+    "content": "  spaces \n\n {{ not a var }} {% if %} <start_of_turn>user\n<|im_end|> \"quotes\" 'single' \\ backslash \t tab ümläut 日本語 🙂 "
+   }
+  ],
+  "add_generation_prompt": true
+ },
+ {
+  "name": "think",
+  "messages": [
+   {
+    "role": "user",
+    "content": "2+2?"
+   },
+   {
+    "role": "assistant",
+    "content": "<think>\nadd them\n</think>\n\n4"
+   },
+   {
+    "role": "user",
+    "content": "and 3+3?"
+   }
+  ],
+  "add_generation_prompt": true
+ },
+ {
+  "name": "empty",
+  "messages": [
+   {
+    "role": "user",
+    "content": ""
+   }
+  ],
+  "add_generation_prompt": true
+ },
+ {
+  "name": "tools",
+  "messages": [
+   {
+    "role": "user",
+    "content": "Weather in Paris?"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Gets the weather",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   }
+  ],
+  "add_generation_prompt": true
+ },
+ {
+  "name": "toolcall",
+  "messages": [
+   {
+    "role": "user",
+    "content": "Weather in Paris?"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "arguments": {
+        "city": "Paris"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "role": "tool",
+    "content": "{\"temp\": 21}"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Gets the weather",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   }
+  ],
+  "add_generation_prompt": true
+ },
+ {
+  "name": "badorder",
+  "messages": [
+   {
+    "role": "assistant",
+    "content": "first"
+   },
+   {
+    "role": "assistant",
+    "content": "second"
+   }
+  ],
+  "add_generation_prompt": true
+ },
+ {
+  "name": "parts",
+  "messages": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "Describe"
+     },
+     {
+      "type": "text",
+      "text": " this."
+     }
+    ]
+   }
+  ],
+  "add_generation_prompt": true
+ },
+ {
+  "name": "nothink",
+  "messages": [
+   {
+    "role": "user",
+    "content": "Hi"
+   }
+  ],
+  "add_generation_prompt": true,
+  "enable_thinking": false
+ },
+ {
+  "name": "reasoning",
+  "messages": [
+   {
+    "role": "user",
+    "content": "Q"
+   },
+   {
+    "role": "assistant",
+    "content": "A",
+    "reasoning_content": "because"
+   },
+   {
+    "role": "user",
+    "content": "Q2"
+   }
+  ],
+  "add_generation_prompt": true
+ },
+ {
+  "name": "long",
+  "messages": [
+   {
+    "role": "user",
+    "content": "turn 0"
+   },
+   {
+    "role": "assistant",
+    "content": "turn 1"
+   },
+   {
+    "role": "user",
+    "content": "turn 2"
+   },
+   {
+    "role": "assistant",
+    "content": "turn 3"
+   },
+   {
+    "role": "user",
+    "content": "turn 4"
+   },
+   {
+    "role": "assistant",
+    "content": "turn 5"
+   },
+   {
+    "role": "user",
+    "content": "turn 6"
+   },
+   {
+    "role": "assistant",
+    "content": "turn 7"
+   },
+   {
+    "role": "user",
+    "content": "turn 8"
+   },
+   {
+    "role": "assistant",
+    "content": "turn 9"
+   },
+   {
+    "role": "user",
+    "content": "turn 10"
+   },
+   {
+    "role": "assistant",
+    "content": "turn 11"
+   },
+   {
+    "role": "user",
+    "content": "turn 12"
+   },
+   {
+    "role": "assistant",
+    "content": "turn 13"
+   },
+   {
+    "role": "user",
+    "content": "turn 14"
+   },
+   {
+    "role": "assistant",
+    "content": "turn 15"
+   },
+   {
+    "role": "user",
+    "content": "turn 16"
+   },
+   {
+    "role": "assistant",
+    "content": "turn 17"
+   },
+   {
+    "role": "user",
+    "content": "turn 18"
+   },
+   {
+    "role": "assistant",
+    "content": "turn 19"
+   },
+   {
+    "role": "user",
+    "content": "turn 20"
+   }
+  ],
+  "add_generation_prompt": true
+ }
+]

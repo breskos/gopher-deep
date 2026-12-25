@@ -84,7 +84,7 @@ func Open(path string) (*File, error) {
 func Read(r io.ReaderAt, size int64) (*File, error) {
 	var lenBuf [8]byte
 	if _, err := r.ReadAt(lenBuf[:], 0); err != nil {
-		return nil, fmt.Errorf("%w: header length: %v", ErrCorrupt, err)
+		return nil, fmt.Errorf("%w: header length: %w", ErrCorrupt, err)
 	}
 	n := binary.LittleEndian.Uint64(lenBuf[:])
 	if n > maxHeader || int64(n) > size-8 {
@@ -92,11 +92,11 @@ func Read(r io.ReaderAt, size int64) (*File, error) {
 	}
 	head := make([]byte, n)
 	if _, err := r.ReadAt(head, 8); err != nil {
-		return nil, fmt.Errorf("%w: header: %v", ErrCorrupt, err)
+		return nil, fmt.Errorf("%w: header: %w", ErrCorrupt, err)
 	}
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(head, &raw); err != nil {
-		return nil, fmt.Errorf("%w: header JSON: %v", ErrCorrupt, err)
+		return nil, fmt.Errorf("%w: header JSON: %w", ErrCorrupt, err)
 	}
 	dataStart := 8 + int64(n)
 	dataLen := size - dataStart
@@ -104,7 +104,7 @@ func Read(r io.ReaderAt, size int64) (*File, error) {
 	for name, msg := range raw {
 		if name == "__metadata__" {
 			if err := json.Unmarshal(msg, &f.Metadata); err != nil {
-				return nil, fmt.Errorf("%w: metadata: %v", ErrCorrupt, err)
+				return nil, fmt.Errorf("%w: metadata: %w", ErrCorrupt, err)
 			}
 			continue
 		}
@@ -114,7 +114,7 @@ func Read(r io.ReaderAt, size int64) (*File, error) {
 			Offsets []uint64 `json:"data_offsets"`
 		}
 		if err := json.Unmarshal(msg, &v); err != nil {
-			return nil, fmt.Errorf("%w: tensor %q: %v", ErrCorrupt, name, err)
+			return nil, fmt.Errorf("%w: tensor %q: %w", ErrCorrupt, name, err)
 		}
 		size, ok := dtypeSize[v.DType]
 		if !ok {
@@ -215,7 +215,7 @@ func (f *File) Bytes(t Tensor, from, n int, buffer []byte) ([]byte, error) {
 	}
 	buffer = slices.Grow(buffer[:0], size*n)[:size*n]
 	if n, err := f.r.ReadAt(buffer, t.begin+int64(size)*int64(from)); n < len(buffer) {
-		return nil, fmt.Errorf("%w: reading %q: %v", ErrCorrupt, t.Name, err)
+		return nil, fmt.Errorf("%w: reading %q: %w", ErrCorrupt, t.Name, err)
 	}
 	return buffer, nil
 }

@@ -5,7 +5,7 @@ Nothing is published yet. The versions below are steps of the development; the f
 
 ## [1.27.0]
 
-Pretrained models of photos, words and speech, and more language models. CLIP and Whisper were checked with published weights: their results agree with the reference implementation, see [checks](CHECKS.md). So do Qwen2.5, OLMo 2, Granite 3.3 and SmolLM3 from published GGUF files, and the server for language models with the official `openai` package of Python.
+Pretrained models of photos, words and speech, and more language models. CLIP and Whisper were checked with published weights: their results agree with the reference implementation, see [checks](CHECKS.md). So do Qwen2.5, OLMo 2, Granite 3.3 and SmolLM3 from published GGUF files, and the server for language models with the official `openai` package of Python. Chat templates of model files run in a Jinja interpreter that writes the same prompts as Python's Jinja2 for 23 published models, and Gemma 3 and Phi 3 chat from their published files.
 
 ### Added
 - package `vision`: CLIP models from folders of Hugging Face. `Image` and `Text` give vectors of the same space, `Similarity` compares them and `Classify` sorts a photo into classes that are only named. See [docs/vision.md](docs/vision.md) and [examples/photowords](examples/photowords)
@@ -16,8 +16,9 @@ Pretrained models of photos, words and speech, and more language models. CLIP an
 - `data.ReadTokenizer` reads the tokenizer of CLIP: lower case, its division into words, and the mark at the end of a word
 - `vision` and `speech` read weights from `model.safetensors` or from `pytorch_model.bin`, without Python and without running any code of the file: only tensors are accepted
 - `vision.Config` and `speech.Config` with `Workers`; `Load` takes one
-- `language.Load` runs the template of the model file, written in Jinja, when no template of the package knows it, as `transformers` and llama.cpp do: Gemma 3, Phi 3, Phi 4, DeepSeek-R1, Mistral Small 3 and others chat without a `Config.Template`. Texts of messages never become special tokens, and a template that refuses a conversation returns `ErrTemplate` with its reason
+- `language.Load` runs the template of the model file, written in Jinja, when no template of the package knows it, as `transformers` and llama.cpp do: Gemma 3, Phi 3, Phi 4, DeepSeek-R1, Mistral Small 3 and others chat without a `Config.Template`. Texts of messages never become special tokens, and a template that refuses a conversation returns `ErrTemplate` with its reason; limits on steps, depth, the size of strings and the work of a template keep a hostile model file from hanging the program or filling its memory
 - `onnx.Write` exports `RMSNorm`, `SwiGLU`, `UnitLength` and `Dot`
+- `internal/jinja/testdata/compare` compares the interpreter with Jinja2 on any set of published templates, see [checks](CHECKS.md)
 
 ### Changed
 - photos are scaled for CLIP exactly as Pillow does it, so the vectors agree with those of the reference implementation
@@ -30,6 +31,8 @@ Pretrained models of photos, words and speech, and more language models. CLIP an
 - `<end_of_turn>` and `<｜end▁of▁sentence｜>` end answers, for Gemma and DeepSeek
 - every package has a test coverage of at least 99 % on arm64, and `make cover` checks it; error branches that could never run were removed
 - the server names only models that answer when a request asks for an unknown one, and says so when the name is one of a model for vectors
+- errors of the readers of data, tokenizers, GGUF and safetensors files and of the server wrap their cause, so `errors.Is` and `errors.As` find it, such as `io.EOF` or a `*json.SyntaxError`, as well as the error of the package
+- golangci-lint and the race detector report nothing
 
 ### Fixed
 - `onnx.Load` crashed on QLinearMatMul, QLinearConv and MatMulInteger whose scales or zero points do not fit their weights; now it returns an error
@@ -37,6 +40,7 @@ Pretrained models of photos, words and speech, and more language models. CLIP an
 - `agents.TrainDQN` failed with `ErrCustomLayer` when `Config.Body` held layers of your own; its second network is now built like the first
 - `serve.NewDrift` and `serve.NewLimits` crashed on data whose samples have no shape; now they return an error
 - `data.Analyze`, `Moments`, `Apply`, `Views`, `MixUp`, `CutMix` and `Join` crashed on a dataset that returns a batch without values or with fewer rows than asked for; now they return `ErrData`
+- `cluster.Join` waited for its neighbour on every address of the computer, so another program could take the same port on one of them and receive the connection meant for it; it now waits on the address with which it reaches the leader
 - reading PyTorch weights crashed on a tensor whose strides are so large that the end of the tensor overflows; now it is an error
 
 ## [1.26.0]

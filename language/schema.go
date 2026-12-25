@@ -71,7 +71,7 @@ var anything = func() *shape {
 func NewSchema(schema []byte) (*Schema, error) {
 	var v any
 	if err := json.Unmarshal(schema, &v); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrSchema, err)
+		return nil, fmt.Errorf("%w: %w", ErrSchema, err)
 	}
 	c := compiler{root: v, refs: map[string]*shape{}}
 	s, err := c.compile(v)
