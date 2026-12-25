@@ -294,7 +294,23 @@ These models were loaded from the files that their makers or the community publi
 
 The 17 texts have digits, German, Chinese and Japanese, emoji, code, line breaks of Windows and addresses of web pages. Where answers part, the two best tokens were nearly equal: the file has 4 bits, the reference 32. The scores of the last token agreed to a cosine between 0.998 and 0.99997. The answers made sense: Paris, 17 × 3 = 51, the German sentence in English, a Go function, a pirate, the name from an earlier turn.
 
-The same four were served with the `openai` package of Python: chat, stream, calls of tools with their results, `json_object`, `json_schema`, `max_tokens`, `stop` and vectors all worked. SmolLM3 thinks first, so `max_tokens` must leave room for the thoughts, or it ends before the answer; with `/no_think` in the instructions it answers directly. The vectors of language models for chat are rough: use a model made for vectors where it matters.
+**How exact, and why not more.** For packed weights the processor rounds the inputs of every product to 8 bits per block of 32 values, as llama.cpp does. So the scores move by about 0.4 of 20 when the same text is read in one piece, in two or token by token, and the best token stayed the same at 15 of 16 positions. The reference keeps its weights in 16 bits to fit into 16 GB and computes in 32; on OLMo 2 that moved its scores by at most 0.011 and changed no best token. `Config{Bits: 8}`, which packs the 4 bits of SmolLM3 into 8 bits again, kept the best token at 1436 of 1438 positions.
+
+**Tokens of answers.** Answers read again into tokens give the same tokens, with one exception: Granite once wrote two line breaks as two tokens, where its tokenizer makes one. That is the model, not the tokenizer, which agreed with the `tokenizers` package of Python on all 51 texts.
+
+**Served with the `openai` package of Python**, with `ServerConfig{Sessions: 2}` and the model also as a model for vectors:
+
+| | Qwen2.5 0.5B | OLMo 2 1B | Granite 3.3 2B | SmolLM3 3B, `/no_think` | SmolLM3 3B, thinking |
+| --- | --- | --- | --- | --- | --- |
+| Chat and stream | yes | yes | yes | yes | only with room for the thoughts |
+| Calls of tools | yes | yes | yes | yes | yes |
+| Answer from the result of a tool | yes | repeats the result | yes | yes | yes |
+| `json_object` and `json_schema` | yes | yes | yes | yes | yes |
+| `max_tokens` and `stop` | yes | yes | yes | yes | yes |
+| The same `seed` gave the same answer | no | yes | yes | no | not tried: no answer in 20 tokens |
+| Cosine of cat to kitten and to stocks | 0.80 to 0.81 | 0.77 to 0.58 | 0.79 to 0.72 | 0.62 to 0.71 | 0.62 to 0.71 |
+
+SmolLM3 thinks first: a question of arithmetic took more than 600 tokens of thoughts, so a `max_tokens` of 20 ended before the answer. The thoughts came as `reasoning_content`, also word by word, and the answer apart from them. With `/no_think` in the instructions it answers directly. Where the same `seed` gave different answers, the second request read part of the first conversation from memory and the rest anew, which rounds differently, see `seed` [above](#serve-it). The vectors of language models for chat are rough, as the last row shows: only OLMo 2 and Granite put the cat nearer to the kitten than to stocks: use a model made for vectors where it matters. Small models also make mistakes of content: OLMo 2 and SmolLM3 gave Berlin a population of 3, valid by the schema; the schema shapes the answer, not its truth.
 
 To repeat it with a model of yours, of an architecture that `transformers` knows:
 
