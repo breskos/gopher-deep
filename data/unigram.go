@@ -34,7 +34,7 @@ func newUnigram(model json.RawMessage) (*unigram, []string, int, error) {
 		ByteFallback bool                 `json:"byte_fallback"`
 	}
 	if err := json.Unmarshal(model, &m); err != nil {
-		return nil, nil, 0, fmt.Errorf("%w: tokenizer: %v", ErrData, err)
+		return nil, nil, 0, fmt.Errorf("%w: tokenizer: %w", ErrData, err)
 	}
 	if m.Unknown == nil || m.ByteFallback {
 		return nil, nil, 0, unsupported("option of the model", "Unigram")

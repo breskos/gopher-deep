@@ -82,7 +82,7 @@ s := m.NewSession("Answer briefly. /no_think")
 
 Every model has learned conversations in a form of its own, its template. `Load` recognizes ChatML (Qwen, SmolLM), Llama 3, Mistral, Zephyr, OLMo 2, Granite and SmolLM3 from the template in the file, and the prompts are the same, character for character, as those that the template of the file gives in Python. The templates of Granite and SmolLM3 write the date of today into the instructions; the token at the start is added if the template begins with it.
 
-Every other template, such as those of Gemma 3, Phi 3, Phi 4, DeepSeek-R1 and Mistral Small 3, is run as it is written in the file, in the language Jinja, as `transformers` and llama.cpp do. The interpreter is written in Go and knows what chat templates use: conditions, loops, `namespace`, macros, filters such as `tojson`, `trim` and `selectattr`, the methods of strings, lists and dicts, `raise_exception` and `strftime_now`. What the template writes itself may contain special tokens such as `<start_of_turn>`; the texts of the messages stay ordinary text, even if somebody writes such a name into them. If the template refuses a conversation, for example because the roles do not alternate in Gemma 3, `Chat` returns `ErrTemplate` with its reason. Tools are described in the instructions, in the way of Hermes, as for ChatML. Only a model file without a template, or with one that cannot be read, needs a `Config.Template`; `Generate` works without one. The tests run the published templates of Gemma 3, Qwen2.5, Llama 3.1, DeepSeek-R1, Phi 3 and Mistral; Gemma 3 and Phi 3 have not been compared with `transformers` with their published weights yet.
+Every other template, such as those of Gemma 3, Phi 3, Phi 4, DeepSeek-R1 and Mistral Small 3, is run as it is written in the file, in the language Jinja, as `transformers` and llama.cpp do. The interpreter is written in Go and knows what chat templates use: conditions, loops, `namespace`, macros, filters such as `tojson`, `trim` and `selectattr`, the methods of strings, lists and dicts, `raise_exception` and `strftime_now`. What the template writes itself may contain special tokens such as `<start_of_turn>`; the texts of the messages stay ordinary text, even if somebody writes such a name into them. If the template refuses a conversation, for example because the roles do not alternate in Gemma 3, `Chat` returns `ErrTemplate` with its reason. A template is a program from the model file, so it runs with limits: about a million steps, macros 100 deep, 16 MB per string and for the prompt, and a bound on the work of all strings together. A template that goes beyond them returns `ErrTemplate` within a second instead of hanging the program or filling its memory. Tools are described in the instructions, in the way of Hermes, as for ChatML. Only a model file without a template, or with one that cannot be read, needs a `Config.Template`; `Generate` works without one. The templates of 23 published models, from Gemma 3 and Phi 4 to DeepSeek-R1 and gpt-oss, write the same prompts as Jinja2 in Python for 322 conversations, character for character, and refuse the same ones; see [results](results.md#correctness). Gemma 3 1B and Phi-3-mini answered sensibly from their published GGUF files; their scores have not been compared with `transformers` yet. The GGUF file of Phi-3-mini has an older template than Hugging Face, which leaves out system messages.
 
 ## Answers in JSON
 
@@ -261,7 +261,7 @@ Go frees memory only after it has grown to about twice of what is needed. If a l
 
 ### On the graphics card
 
-On a Mac, the graphics card writes faster than the processor. Open the card with the module [gpu](gpu.md) and pass it:
+A language model can write on the graphics card. Open the card with the module [gpu](gpu.md) and pass it:
 
 ```go
 card, err := gpu.Open()
@@ -276,10 +276,10 @@ The weights move to the card with the first answer and stay there, packed with 4
 
 | | Processor | Card |
 | --- | ---: | ---: |
-| Writing | 92 tokens/s | 173 tokens/s |
-| Reading 256 tokens | 514 tokens/s | 383 tokens/s |
+| Writing | 230 tokens/s | 171 tokens/s |
+| Reading 256 tokens | 920 tokens/s | 384 tokens/s |
 
-Writing, where every token needs all weights, is the card's strength. Reading a long question is faster on the processor, whose matrix unit computes many tokens at once; for short questions and long answers the card wins. The card computes the weights exactly as packed, the processor rounds the inputs to 8 bits first, so the scores differ in the last digits; with `Greedy` the answers were the same. `cd gpu && go test -run='^$' -bench=Language .` measures it, and `cd gpu && go run ./examples/write model.gguf "a question"` compares both with your model.
+Since 1.27 the processor of an M4 is faster at both: writing divides the products of single tokens among all cores, and reading uses its matrix unit. In 1.25 the card wrote nearly twice as fast as the processor did then. The card still pays off when the processor has other work to do, such as a server that also trains or computes other models, and it may on computers with a stronger card, which has not been measured. The card computes the weights exactly as packed, the processor rounds the inputs to 8 bits first, so the scores differ in the last digits; with `Greedy` the answers were the same. `cd gpu && go test -run='^$' -bench=Language .` measures it, and `cd gpu && go run ./examples/write model.gguf "a question"` compares both with your model.
 
 On the card: the packed products, RMS normalization, the turning of positions, attention over the kept keys and the functions in between. The embedding table of the tokens, choosing the next token, adapting with `Adapt` and learning from preferences stay on the processor. `Embed` computes on the card as well. Several sessions share a card as they share a processor. A conversation stays on the device where it began; after `Session` cuts it back to the start, it may move.
 

@@ -24,17 +24,20 @@ A card is fast when it gets much work at a time. Measured on an Apple M4, whose 
 
 | Network | Batch | Training, processor | Training, card | Prediction, processor | Prediction, card |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `models.ResNet18`, photos of 224×224 | 16 | 21/s | **61/s** | 82/s | **197/s** |
-| `models.MobileNet`, photos of 224×224 | 16 | 44/s | **85/s** | 250/s | **340/s** |
-| `models.LanguageModel`, width 256, four blocks, 128 tokens | 32 | 120/s | **202/s** | 357/s | **810/s** |
-| Three dense layers, 1024 wide | 256 | 22,000/s | **42,000/s** | 46,000/s | **183,000/s** |
-| `models.CNN`, small images of 32×32 | 128 | 35,000/s | 39,000/s | 95,000/s | 117,000/s |
+| `models.ResNet18`, photos of 224×224 | 16 | 35/s | **63/s** | 135/s | **201/s** |
+| `models.MobileNet`, photos of 224×224 | 16 | 48/s | **88/s** | 297/s | **356/s** |
+| `models.LanguageModel`, width 256, four blocks, 128 tokens | 32 | 200/s | 208/s | 365/s | **832/s** |
+| Three dense layers, 1024 wide | 256 | 31,000/s | 30,000/s | 47,000/s | **180,000/s** |
+| `models.CNN`, small images of 32×32 | 128 | 30,000/s | 38,000/s | 95,000/s | 122,000/s |
 
-The rows are samples per second. The trainings were measured again for 1.26: the other rows held, the transformer was faster on both. In short:
+The rows are samples per second, measured with 1.27; the processor has become faster since 1.25, the card stayed where it was. In short:
 
-- **Photos and wide layers:** two to three times as fast in training and up to four times in predictions, transformers 1.7 times. A card of its own has much more computing power, but we have not measured one yet.
-- **Small images, tables, short sequences:** hardly any gain, or a loss. Stay on the processor.
+- **Photos:** about 1.8 times as fast in training and 1.2 to 1.5 times in predictions.
+- **Transformers and wide layers:** two to four times as fast in predictions, but no faster in training, where the optimizer and the many small steps stay on the processor.
+- **Small images, tables, short sequences:** hardly any gain. Stay on the processor.
 - **One sample at a time:** the processor usually wins.
+
+A card of its own has much more computing power than the one inside an M4, but none has been measured yet.
 
 Find out what your computer does:
 

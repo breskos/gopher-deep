@@ -24,7 +24,7 @@ func (h *Handler) embeddings(w http.ResponseWriter, r *http.Request) {
 		Dimensions int    `json:"dimensions"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, h.cfg.MaxBody)).Decode(&q); err != nil {
-		refuse(w, http.StatusBadRequest, fmt.Errorf("the request is not possible; input must be a text or a list of texts: %v", err))
+		refuse(w, http.StatusBadRequest, fmt.Errorf("the request is not possible; input must be a text or a list of texts: %w", err))
 		return
 	}
 	e, name := h.embedder(q.Model)

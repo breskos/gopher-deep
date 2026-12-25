@@ -342,7 +342,7 @@ func (f *File) Bytes(t Tensor, row, n int, buffer []byte) ([]byte, error) {
 	size := t.Type.Bytes(length)
 	buffer = slices.Grow(buffer[:0], n*size)[:n*size]
 	if k, err := f.r.ReadAt(buffer, t.begin+int64(row)*int64(size)); k < len(buffer) {
-		return nil, fmt.Errorf("%w: reading %q: %v", ErrCorrupt, t.Name, err)
+		return nil, fmt.Errorf("%w: reading %q: %w", ErrCorrupt, t.Name, err)
 	}
 	return buffer, nil
 }

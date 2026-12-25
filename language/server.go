@@ -308,7 +308,7 @@ func (h *Handler) chat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, h.cfg.MaxBody)).Decode(&q); err != nil {
-		refuse(w, http.StatusBadRequest, fmt.Errorf("the request is not possible: %v", err))
+		refuse(w, http.StatusBadRequest, fmt.Errorf("the request is not possible: %w", err))
 		return
 	}
 	m, ok := h.models[q.Model]

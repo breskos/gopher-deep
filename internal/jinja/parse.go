@@ -210,9 +210,10 @@ func closingTag(s, closing string) int {
 		c := s[i]
 		switch {
 		case quote != 0:
-			if c == '\\' {
+			switch c {
+			case '\\':
 				i++
-			} else if c == quote {
+			case quote:
 				quote = 0
 			}
 		case c == '\'' || c == '"':
@@ -225,7 +226,7 @@ func closingTag(s, closing string) int {
 }
 
 func split(s string) (string, string) {
-	i := strings.IndexFunc(s, func(r rune) bool { return !(unicode.IsLetter(r) || r == '_' || unicode.IsDigit(r)) })
+	i := strings.IndexFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && r != '_' && !unicode.IsDigit(r) })
 	if i < 0 {
 		return s, ""
 	}
@@ -467,9 +468,10 @@ func findWord(s, word string) int {
 		c := s[i]
 		switch {
 		case quote != 0:
-			if c == '\\' {
+			switch c {
+			case '\\':
 				i++
-			} else if c == quote {
+			case quote:
 				quote = 0
 			}
 		case c == '\'' || c == '"':
