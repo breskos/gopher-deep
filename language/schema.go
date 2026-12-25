@@ -349,8 +349,13 @@ const (
 	sHex // 4 hexadecimal digits follow, n counts them in seen
 )
 
-// maxSpace is the most white space in a row, so that a model cannot fill its answer with it.
-const maxSpace = 40
+// White space between the parts of JSON is one space or tab, or a line break followed by up
+// to maxIndent spaces and tabs, as in the grammars of llama.cpp: small models otherwise fill
+// their answers with it. newLine marks the line break in the count of a frame.
+const (
+	maxIndent = 20
+	newLine   = 1 << 20
+)
 
 // maxNumber is the most characters of a number.
 const maxNumber = 32
@@ -422,12 +427,16 @@ func (f *frame) with(change func(g *frame)) *frame {
 	return &g
 }
 
-// space continues a frame with white space, up to maxSpace in a row.
+// space continues a frame with white space, as far as it may go.
 func (f *frame) space(b byte, out []*frame) ([]*frame, bool) {
 	if !isSpace(b) {
 		return out, false
 	}
-	if f.n < maxSpace {
+	count, broken := f.n&^newLine, f.n&newLine != 0
+	switch {
+	case b == '\n' && f.n == 0:
+		out = append(out, f.with(func(g *frame) { g.n = newLine }))
+	case (b == ' ' || b == '\t') && (broken && count < maxIndent || !broken && count == 0):
 		out = append(out, f.with(func(g *frame) { g.n++ }))
 	}
 	return out, true

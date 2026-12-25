@@ -5,12 +5,14 @@ Nothing is published yet. The versions below are steps of the development; the f
 
 ## [1.27.0]
 
-Pretrained models of photos, words and speech, and more language models. CLIP and Whisper were checked with published weights: their results agree with the reference implementation, see [checks](CHECKS.md). So does the server for language models with the official `openai` package of Python.
+Pretrained models of photos, words and speech, and more language models. CLIP and Whisper were checked with published weights: their results agree with the reference implementation, see [checks](CHECKS.md). So do Qwen2.5, OLMo 2, Granite 3.3 and SmolLM3 from published GGUF files, and the server for language models with the official `openai` package of Python.
 
 ### Added
 - package `vision`: CLIP models from folders of Hugging Face. `Image` and `Text` give vectors of the same space, `Similarity` compares them and `Classify` sorts a photo into classes that are only named. See [docs/vision.md](docs/vision.md) and [examples/photowords](examples/photowords)
 - package `speech`: Whisper models from folders of Hugging Face. `Transcribe` writes down what is said in about 100 languages, or translates it into English; `Language` recognizes the language. See [docs/speech.md](docs/speech.md#with-a-pretrained-model) and [examples/whisper](examples/whisper)
-- `language.Load` knows Granite, SmolLM3 and OLMo 2
+- `language.Load` knows Granite, SmolLM3 and OLMo 2, with their templates `language.Granite`, `language.SmolLM3` and `language.OLMo2`, which write the same prompts as the templates of their files
+- `Answer.Thought` and `Options.OnThought`: the thoughts of models that think before they answer, such as SmolLM3, Qwen3 and DeepSeek-R1, apart from the answer; the server sends them as `reasoning_content`
+- `TestPublished`, `internal/cmd/dequant` and `language/testdata/reference.py` compare a published model with the `transformers` package of Python
 - `data.ReadTokenizer` reads the tokenizer of CLIP: lower case, its division into words, and the mark at the end of a word
 - `vision` and `speech` read weights from `model.safetensors` or from `pytorch_model.bin`, without Python and without running any code of the file: only tensors are accepted
 - `vision.Config` and `speech.Config` with `Workers`; `Load` takes one
@@ -19,6 +21,10 @@ Pretrained models of photos, words and speech, and more language models. CLIP an
 - photos are scaled for CLIP exactly as Pillow does it, so the vectors agree with those of the reference implementation
 - products with up to three rows, such as one new token, no longer use the matrix unit of the M4, and products with fewer than 256 rows are divided among the cores with vector instructions instead: a decoder step of Whisper takes 6 ms instead of 35 ms, a photo for CLIP 45 ms instead of a second
 - one long sequence divides the heads of its attention among the cores, and tiles of attention are 256 wide: Whisper hears 30 seconds in 0.4 s instead of 0.9 s
+- the tokenizers that GGUF files name `dbrx`, `smaug-bpe` and `refact` are known
+- the token at the start is added when the template of the file begins with it, as llama.cpp does, also for GGUF files whose tokenizer does not ask for it
+- ChatML templates with instructions of their own for conversations without any, as in Qwen2.5 and SmolLM2, keep them
+- answers in JSON may have one space between their parts, or a line break and up to 20 spaces: small models filled them with white space before
 - the server names only models that answer when a request asks for an unknown one, and says so when the name is one of a model for vectors
 
 ## [1.26.0]

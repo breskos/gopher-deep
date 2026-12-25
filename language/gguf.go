@@ -104,6 +104,9 @@ func (s *ggufSource) read(cfg Config) error {
 			set.speeds[i] /= float64(f)
 		}
 	}
+	if id := s.Int("tokenizer.ggml.bos_token_id", -1); id >= 0 {
+		set.bos = []int{id}
+	}
 	for _, name := range []string{"eos", "eot", "eom"} {
 		if id := s.Int("tokenizer.ggml."+name+"_token_id", -1); id >= 0 {
 			set.ends = append(set.ends, id)
@@ -120,7 +123,14 @@ func (s *ggufSource) read(cfg Config) error {
 var ways = map[string]data.Splitting{
 	"gpt-2": data.SplitGPT2, "phi-2": data.SplitGPT2, "smollm": data.SplitSmolLM, "qwen2": data.SplitQwen, "deepseek-r1-qwen": data.SplitQwen,
 	"llama3": data.SplitLlama3, "llama-v3": data.SplitLlama3, "llama-bpe": data.SplitLlama3, "falcon3": data.SplitLlama3,
+	// OLMo 2 and SmolLM3: divided like Llama 3, but without a token at the start.
+	"dbrx": data.SplitLlama3, "smaug-bpe": data.SplitLlama3,
+	// Granite: every digit alone, then like GPT-2.
+	"refact": data.SplitSmolLM,
 }
+
+// startWays put a token before every text unless the file says otherwise.
+var startWays = map[string]bool{"llama3": true, "llama-v3": true, "llama-bpe": true, "falcon3": true}
 
 // The kinds of tokens.
 const (
@@ -144,7 +154,7 @@ func (s *ggufSource) tokenizer() (*data.Vocabulary, error) {
 		if cfg.Splitting, ok = ways[way]; !ok {
 			return nil, fmt.Errorf("%w: the tokenizer divides words in the way of %q; set Config.Tokenizer to the tokenizer.json of the model", ErrModel, way)
 		}
-		start = cfg.Splitting == data.SplitLlama3
+		start = startWays[way]
 	default:
 		return nil, fmt.Errorf("%w: tokenizer %q", ErrModel, kind)
 	}

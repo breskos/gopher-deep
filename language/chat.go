@@ -1,9 +1,12 @@
 package language
 
 import (
+	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Message is a part of a conversation.
@@ -34,6 +37,20 @@ type Template func(messages []Message, answer bool) []Part
 // ChatML is the template of Qwen, SmolLM and many others: <|im_start|>user … <|im_end|>.
 func ChatML(messages []Message, answer bool) []Part {
 	return simple(messages, answer, "<|im_start|>%s\n", "<|im_end|>\n", false)
+}
+
+// defaultSystem finds the instructions that a ChatML template of Qwen 2.5 or SmolLM2 writes if
+// a conversation has none.
+var defaultSystem = regexp.MustCompile(`'<\|im_start\|>system\\n([^'"<]+)<\|im_end\|>\\n'`)
+
+// chatMLWith is ChatML with instructions for conversations that have none of their own.
+func chatMLWith(system string) Template {
+	return func(messages []Message, answer bool) []Part {
+		if len(messages) == 0 || messages[0].Role != "system" {
+			return append([]Part{{"<|im_start|>system\n" + system + "<|im_end|>\n", true}}, ChatML(messages, answer)...)
+		}
+		return ChatML(messages, answer)
+	}
 }
 
 // Llama3 is the template of Llama 3 and its successors.
@@ -80,6 +97,95 @@ func Mistral(messages []Message, answer bool) []Part {
 	return out
 }
 
+// OLMo2 is the template of OLMo 2 and Tülu 3: <|user|> and <|assistant|> on lines of their
+// own, and the end token after every answer. The token at the start comes from the model.
+func OLMo2(messages []Message, answer bool) []Part {
+	var out []Part
+	for i, m := range messages {
+		switch m.Role {
+		case "system", "user":
+			out = append(out, Part{"<|" + m.Role + "|>\n", true}, Part{m.Text, false}, Part{"\n", true})
+		case "assistant":
+			out = append(out, Part{"<|assistant|>\n", true}, Part{m.Text, false}, Part{"<|endoftext|>", true})
+			if i < len(messages)-1 {
+				out = append(out, Part{"\n", true})
+			}
+		}
+	}
+	if answer {
+		out = append(out, Part{"<|assistant|>\n", true})
+	}
+	return out
+}
+
+// today returns the date that some templates write into the instructions.
+var today = time.Now
+
+// Granite is the template of Granite 3 of IBM. Without instructions of its own, the model
+// gets those that IBM wrote, with the date of today.
+func Granite(messages []Message, answer bool) []Part {
+	system := []Part{{" Knowledge Cutoff Date: April 2024.\n Today's Date: " + today().Format("January 02, 2006") + ". You are Granite, developed by IBM. You are a helpful AI assistant.", true}}
+	if len(messages) > 0 && messages[0].Role == "system" {
+		system, messages = []Part{{messages[0].Text, false}}, messages[1:]
+	}
+	out := append(append([]Part{{"<|start_of_role|>system<|end_of_role|>", true}}, system...), Part{"<|end_of_text|>\n", true})
+	for _, m := range messages {
+		out = append(out, Part{"<|start_of_role|>" + m.Role + "<|end_of_role|>", true}, Part{m.Text, false}, Part{"<|end_of_text|>\n", true})
+	}
+	if answer && len(messages) > 0 {
+		out = append(out, Part{"<|start_of_role|>assistant<|end_of_role|>", true})
+	}
+	return out
+}
+
+// SmolLM3 is the template of SmolLM3: ChatML with a head of instructions that tells the date
+// and whether the model thinks before it answers. It does by default; "/no_think" in the
+// instructions turns that off, "/system_override" replaces the whole head by them.
+func SmolLM3(messages []Message, answer bool) []Part {
+	mode, system := "/think", ""
+	if len(messages) > 0 && messages[0].Role == "system" {
+		system = messages[0].Text
+		if strings.Contains(system, "/no_think") {
+			mode = "/no_think"
+		}
+	}
+	custom := strings.TrimRight(strings.ReplaceAll(strings.ReplaceAll(system, "/no_think", ""), "/think", ""), " \t\n\r")
+	out := []Part{{"<|im_start|>system\n", true}}
+	switch {
+	case strings.Contains(system, "/system_override"):
+		out = append(out, Part{strings.TrimRight(strings.ReplaceAll(custom, "/system_override", ""), " \t\n\r"), false}, Part{"<|im_end|>\n", true})
+	default:
+		out = append(out, Part{"## Metadata\n\nKnowledge Cutoff Date: June 2025\nToday Date: " + today().Format("02 January 2006") + "\nReasoning Mode: " + mode + "\n\n## Custom Instructions\n\n", true})
+		switch {
+		case custom != "":
+			out = append(out, Part{custom + "\n\n", false})
+		case mode == "/think":
+			out = append(out, Part{smolThink, true})
+		default:
+			out = append(out, Part{"You are a helpful AI assistant named SmolLM, trained by Hugging Face.\n\n", true})
+		}
+	}
+	empty := ""
+	if mode == "/no_think" {
+		empty = "<think>\n\n</think>\n"
+	}
+	for _, m := range messages {
+		switch m.Role {
+		case "user", "tool":
+			out = append(out, Part{"<|im_start|>user\n", true}, Part{m.Text, false}, Part{"<|im_end|>\n", true})
+		case "assistant":
+			out = append(out, Part{"<|im_start|>assistant\n" + empty, true}, Part{strings.TrimLeft(m.Text, "\n"), false}, Part{"<|im_end|>\n", true})
+		}
+	}
+	if answer {
+		out = append(out, Part{"<|im_start|>assistant\n" + empty, true})
+	}
+	return out
+}
+
+// smolThink are the instructions of SmolLM3 when it thinks and has none of its own.
+const smolThink = "You are a helpful AI assistant named SmolLM, trained by Hugging Face. Your role as an assistant involves thoroughly exploring questions through a systematic thinking process before providing the final precise and accurate solutions. This requires engaging in a comprehensive cycle of analysis, summarizing, exploration, reassessment, reflection, backtracking, and iteration to develop well-considered thinking process. Please structure your response into two main sections: Thought and Solution using the specified format: <think> Thought section </think> Solution section. In the Thought section, detail your reasoning process in steps. Each step should include detailed considerations such as analysing questions, summarizing relevant findings, brainstorming new ideas, verifying the accuracy of the current steps, refining any errors, and revisiting previous steps. In the Solution section, based on various attempts, explorations, and reflections from the Thought section, systematically present the final solution that you deem correct. The Solution section should be logical, accurate, and concise and detail necessary steps needed to reach the conclusion.\n\n"
+
 // Plain writes only the texts, one after the other. It suits models that have not learned to
 // have conversations.
 func Plain(messages []Message, answer bool) []Part {
@@ -96,7 +202,16 @@ func recognize(jinja string) Template {
 		return !slices.ContainsFunc(all, func(s string) bool { return !strings.Contains(jinja, s) })
 	}
 	switch {
+	case has("<|im_start|>", "Reasoning Mode", "/no_think"):
+		return SmolLM3
+	case has("<|start_of_role|>", "<|end_of_role|>"):
+		return Granite
+	case has("<|user|>", "<|assistant|>", "bos_token") && !has("<|end|>") && !has("[gMASK]"):
+		return OLMo2
 	case has("<|im_start|>") && !has("<|im_sep|>") && !has("<end_of_utterance>"):
+		if m := defaultSystem.FindStringSubmatch(jinja); m != nil {
+			return chatMLWith(strings.ReplaceAll(m[1], `\n`, "\n"))
+		}
 		return ChatML
 	case has("<|start_header_id|>", "<|end_header_id|>"):
 		return Llama3
@@ -111,10 +226,16 @@ func recognize(jinja string) Template {
 // endNames are tokens that end an answer.
 var endNames = []string{"<|im_end|>", "<|eot_id|>", "<|eom_id|>", "<|end_of_text|>", "<|endoftext|>", "<|end|>", "</s>"}
 
-func (m *Model) prepareTexts(jinja string, ends []int) {
+func (m *Model) prepareTexts(jinja string, ends, bos []int, bosName string) {
 	m.special = m.words.Special()
 	m.texts = &tokenTexts{}
 	m.bos = m.words.EncodeSpecial("")
+	if id, ok := m.words.Token(bosName); ok && bos == nil {
+		bos = []int{id}
+	}
+	if len(m.bos) == 0 && m.cfg.Template == nil && startsWithBos(jinja) {
+		m.bos = bos // the tokenizer does not add it, but the conversations begin with it
+	}
 	if m.template = m.cfg.Template; m.template == nil {
 		m.template = recognize(jinja)
 	}
@@ -185,3 +306,26 @@ func (m *Model) nextSpecial(s string) (at int, name string) {
 	}
 	return at, name
 }
+
+// startsWithBos reports whether a template in Jinja writes the token bos_token first. It may
+// be written as JSON, as in tokenizer_config.json.
+func startsWithBos(jinja string) bool {
+	var text string
+	if json.Unmarshal([]byte(jinja), &text) == nil {
+		jinja = text
+	}
+	for {
+		jinja = strings.TrimSpace(jinja)
+		if !strings.HasPrefix(jinja, "{#") {
+			break
+		}
+		end := strings.Index(jinja, "#}")
+		if end < 0 {
+			return false
+		}
+		jinja = jinja[end+2:]
+	}
+	return startBos.MatchString(jinja)
+}
+
+var startBos = regexp.MustCompile(`^\{\{-?\s*bos_token\s*-?\}\}`)

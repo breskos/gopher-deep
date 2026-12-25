@@ -40,6 +40,10 @@ type settings struct {
 	words    *data.Vocabulary
 	template string
 	ends     []int
+	// bos is the token before every text, if the file names one, and bosName its name; the
+	// conversations of some templates begin with it.
+	bos     []int
+	bosName string
 	// count is the number of experts, zero without; used of them compute every token.
 	// normTop makes the weights of those add up to 1.
 	count, used int
@@ -199,7 +203,7 @@ func load(s source, cfg Config) (*Model, error) {
 		return nil, l.err
 	}
 	m.info = Info{Name: l.name, Architecture: l.architecture, Blocks: l.blocks, Width: l.width, Context: l.context, Weights: l.weights, Bytes: l.bytes, Pooling: cmp.Or(l.pooling, "mean")}
-	m.prepareTexts(l.template, l.ends)
+	m.prepareTexts(l.template, l.ends, l.bos, l.bosName)
 	return m, nil
 }
 

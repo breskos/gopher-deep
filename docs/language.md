@@ -20,8 +20,8 @@ Try it: `go run ./examples/language chat model.gguf`
 | `qwen2`, `qwen3` | Qwen 2, Qwen 2.5, Qwen 3 |
 | `gemma3` | Gemma 3, the text part; every sixth block sees everything, the others a window |
 | `phi3` | Phi 3 with up to 4096 tokens |
-| `granite` | Granite 3 of IBM |
-| `smollm3` | SmolLM3; every fourth block does not turn the positions |
+| `granite` | Granite 3 of IBM, with its own template and instructions that name the date |
+| `smollm3` | SmolLM3; every fourth block does not turn the positions, and it thinks before it answers |
 | `olmo2` | OLMo 2 of Ai2, whose norms follow attention and the dense part |
 | models with experts | Mixtral, Qwen 2 and Qwen 3 with experts, such as Qwen3-30B-A3B |
 
@@ -64,8 +64,23 @@ When the conversation no longer fits, `Ask` forgets the oldest questions. If you
 | `Draft`, `Guesses` | A small model guesses, the large one checks, see [faster with a helper](#faster-with-a-helper) |
 | `Schema` | The answer is JSON of a schema, see [answers in JSON](#answers-in-json) |
 | `Tools`, `ToolChoice` | The model calls functions, see [call tools](#call-tools) |
+| `OnThought` | Gets the thoughts of models that think, word by word, see [models that think](#models-that-think) |
 
 What users write cannot pretend to be an instruction of the system: names such as `<|im_start|>` are ordinary text in their messages. But a model can still be talked into things. Do not let its answers trigger anything that you would not let the user do.
+
+### Models that think
+
+SmolLM3, Qwen3 and the distilled models of DeepSeek-R1 think before they answer, between `<think>` and `</think>`. `Answer.Thought` has those thoughts, `Answer.Text` only the answer; `OnText` gets only the answer, `OnThought` the thoughts. `Ask` keeps only the answer in `Messages`, as the models expect it. The server sends the thoughts as `reasoning_content`, like other servers do.
+
+Thinking makes answers better and much longer: give such models a larger `Tokens`. SmolLM3 thinks unless the instructions contain `/no_think`:
+
+```go
+s := m.NewSession("Answer briefly. /no_think")
+```
+
+### The template
+
+Every model has learned conversations in a form of its own, its template. `Load` recognizes ChatML (Qwen, SmolLM), Llama 3, Mistral, Zephyr, OLMo 2, Granite and SmolLM3 from the template in the file, and the prompts are the same, character for character, as those that the template of the file gives in Python. The templates of Granite and SmolLM3 write the date of today into the instructions; the token at the start is added if the template begins with it. For another template, write a `Config.Template`.
 
 ## Answers in JSON
 
@@ -227,8 +242,12 @@ Measured on an Apple M4 with 16 GB, on the processor:
 | Model | Weights | Reading | Writing |
 | --- | ---: | ---: | ---: |
 | Dolphin 3.0 Llama 3.1, 4 bits | 8 billion | 40 tokens/s | 13 to 15 tokens/s |
+| SmolLM3, 4 bits (Q4_K_M) | 3 billion | 85 tokens/s | 18 tokens/s |
+| Granite 3.3, 4 bits (Q4_K_M) | 2.5 billion | 100 tokens/s | 26 tokens/s |
+| OLMo 2, 4 bits (Q4_K_M) | 1.5 billion | 300 tokens/s | 47 tokens/s |
+| Qwen2.5-Instruct, 8 bits | 0.5 billion | 630 tokens/s | 55 tokens/s |
 
-A token is about three quarters of an English word. The speed grows about as fast as the model shrinks: `go test ./language -run='^$' -bench=.` measures a small network with random weights, and `language chat` shows the speed of yours.
+Reading means 400 tokens of a question, writing 128 tokens of an answer, one conversation. A token is about three quarters of an English word. The speed grows about as fast as the model shrinks: `go test ./language -run='^$' -bench=.` measures a small network with random weights, and `language chat` shows the speed of yours.
 
 Reading is much faster than writing, because many words are computed at once. Writing is limited by the speed of the memory: every word needs all weights.
 
@@ -261,6 +280,30 @@ The weights move to the card with the first answer and stay there, packed with 4
 Writing, where every token needs all weights, is the card's strength. Reading a long question is faster on the processor, whose matrix unit computes many tokens at once; for short questions and long answers the card wins. The card computes the weights exactly as packed, the processor rounds the inputs to 8 bits first, so the scores differ in the last digits; with `Greedy` the answers were the same. `cd gpu && go test -run='^$' -bench=Language .` measures it, and `cd gpu && go run ./examples/write model.gguf "a question"` compares both with your model.
 
 On the card: the packed products, RMS normalization, the turning of positions, attention over the kept keys and the functions in between. The embedding table of the tokens, choosing the next token, adapting with `Adapt` and learning from preferences stay on the processor. `Embed` computes on the card as well. Several sessions share a card as they share a processor. A conversation stays on the device where it began; after `Session` cuts it back to the start, it may move.
+
+## Checked with published models
+
+These models were loaded from the files that their makers or the community publish, and compared with the `transformers` package of Python, which computed with exactly the same weights in 32 bits:
+
+| Model | Prompts as the template of the file writes them | Tokens of 17 texts | Best next token the same | Greedy answers the same, word for word |
+| --- | --- | --- | ---: | --- |
+| Qwen2.5-0.5B-Instruct, 8 bits | 7 of 7 | 17 of 17 | 265 of 278 | 7 of 7 |
+| OLMo 2 1B Instruct, 4 bits | 7 of 7 | 17 of 17 | 194 of 196 | 6 of 7, the seventh the same for 22 tokens |
+| Granite 3.3 2B Instruct, 4 bits | 7 of 7 | 17 of 17 | 398 of 431 | 6 of 7, the seventh differs in a near tie |
+| SmolLM3 3B, 4 bits | 7 of 7 | 17 of 17 | 1438 of 1438 | 4 of 7, the others the same for 6 to 13 tokens |
+
+The 17 texts have digits, German, Chinese and Japanese, emoji, code, line breaks of Windows and addresses of web pages. Where answers part, the two best tokens were nearly equal: the file has 4 bits, the reference 32. The scores of the last token agreed to a cosine between 0.998 and 0.99997. The answers made sense: Paris, 17 × 3 = 51, the German sentence in English, a Go function, a pirate, the name from an earlier turn.
+
+The same four were served with the `openai` package of Python: chat, stream, calls of tools with their results, `json_object`, `json_schema`, `max_tokens`, `stop` and vectors all worked. SmolLM3 thinks first, so `max_tokens` must leave room for the thoughts, or it ends before the answer; with `/no_think` in the instructions it answers directly. The vectors of language models for chat are rough: use a model made for vectors where it matters.
+
+To repeat it with a model of yours, of an architecture that `transformers` knows:
+
+```sh
+go run ./internal/cmd/dequant model.gguf weights      # four bytes per weight
+go test ./language -run Published -args -published model.gguf -dir out
+python3 language/testdata/reference.py weights out    # pip install torch transformers jinja2 tokenizers
+go test ./language -run Published -v -args -published model.gguf -dir out
+```
 
 ## Other models
 

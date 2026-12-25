@@ -202,11 +202,12 @@ func (f *folder) open(path string, cfg Config) error {
 	}
 	var texts struct {
 		Template json.RawMessage `json:"chat_template"`
+		Start    json.RawMessage `json:"bos_token"`
 	}
 	if err := readJSON(filepath.Join(path, "tokenizer_config.json"), &texts); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	set.template = string(texts.Template)
+	set.template, set.bosName = string(texts.Template), tokenName(texts.Start)
 	if b, err := os.ReadFile(filepath.Join(path, "chat_template.jinja")); err == nil {
 		set.template = string(b)
 	}
@@ -358,3 +359,17 @@ func (f *folder) decode(name string, b []byte, x []float32) error {
 }
 
 func (f *folder) groups(string, []byte, func(int, *gguf.Group)) {}
+
+// tokenName reads the name of a token in tokenizer_config.json: a text, or an object with
+// the text in content.
+func tokenName(raw json.RawMessage) string {
+	var name string
+	if json.Unmarshal(raw, &name) == nil {
+		return name
+	}
+	var object struct {
+		Content string `json:"content"`
+	}
+	_ = json.Unmarshal(raw, &object)
+	return object.Content
+}

@@ -20,6 +20,13 @@ func TestSchemaValid(t *testing.T) {
 		want         bool
 	}{
 		{person, `{"name":"Ann"}`, true},
+		{person, "{\n  \"name\": \"Ann\",\n  \"tags\": [\n    \"a\",\n\t\"b\"\n  ]\n}", true},
+		{person, "{\"name\": \"Ann\"" + strings.Repeat(" ", 2) + "}", false},
+		{person, "{\"name\":\n\n\"Ann\"}", false},
+		{person, "{\"name\": \n\"Ann\"}", false},
+		{person, "{\n" + strings.Repeat(" ", 20) + "\"name\":\"Ann\"}", true},
+		{person, "{\n" + strings.Repeat(" ", 21) + "\"name\":\"Ann\"}", false},
+		{person, "{\"name\":\"Ann\"\r\n}", false},
 		{person, `{ "age" : 31 , "name" : "Ann" }`, true},
 		{person, `{"age":31}`, false},
 		{person, `{"name":"Annabel"}`, false},

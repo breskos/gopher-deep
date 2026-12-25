@@ -386,7 +386,7 @@ func (h *Handler) chat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply.Object = "chat.completion"
-	message := &said{Role: "assistant", Text: &a.Text, Calls: calls(a.Calls, false)}
+	message := &said{Role: "assistant", Text: &a.Text, Thought: a.Thought, Calls: calls(a.Calls, false)}
 	if a.Text == "" && len(a.Calls) > 0 {
 		message.Text = nil
 	}
@@ -482,15 +482,17 @@ type choiceOf struct {
 
 // said is an answer in the format of OpenAI.
 type said struct {
-	Role  string     `json:"role"`
-	Text  *string    `json:"content"`
-	Calls []toolCall `json:"tool_calls,omitempty"`
+	Role    string     `json:"role"`
+	Text    *string    `json:"content"`
+	Thought string     `json:"reasoning_content,omitempty"`
+	Calls   []toolCall `json:"tool_calls,omitempty"`
 }
 
 type delta struct {
-	Role  string     `json:"role,omitempty"`
-	Text  string     `json:"content,omitempty"`
-	Calls []toolCall `json:"tool_calls,omitempty"`
+	Role    string     `json:"role,omitempty"`
+	Text    string     `json:"content,omitempty"`
+	Thought string     `json:"reasoning_content,omitempty"`
+	Calls   []toolCall `json:"tool_calls,omitempty"`
 }
 
 type reply struct {
@@ -539,6 +541,10 @@ func (r reply) stream(ctx context.Context, s *Session, tokens []int, o Options) 
 	}
 	own := o.OnText
 	o.OnText = func(text string) bool { return piece(delta{Text: text}, nil) && (own == nil || own(text)) }
+	ownThought := o.OnThought
+	o.OnThought = func(text string) bool {
+		return piece(delta{Thought: text}, nil) && (ownThought == nil || ownThought(text))
+	}
 	a, err := s.write(ctx, tokens, o, true)
 	if err != nil {
 		send(map[string]any{"error": map[string]any{"message": err.Error(), "type": "server_error"}})

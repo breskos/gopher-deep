@@ -33,6 +33,9 @@ func TestTemplates(t *testing.T) {
 		"zephyr":  {"'<|user|>\n' + eos_token", Zephyr, "<|system|>\nBe brief.</s>\n<|user|>\n Hi </s>\n<|assistant|>\nHello</s>\n<|user|>\nWhy?</s>\n<|assistant|>\n"},
 		"mistral": {"[INST]", Mistral, "[INST] Be brief.\n\n Hi  [/INST] Hello</s>[INST] Why? [/INST]"},
 		"plain":   {"", Plain, "Be brief. Hi HelloWhy?"},
+		"olmo2":   {"{{ bos_token }}'<|user|>\n' '<|assistant|>\n'", OLMo2, "<|system|>\nBe brief.\n<|user|>\n Hi \n<|assistant|>\nHello<|endoftext|>\n<|user|>\nWhy?\n<|assistant|>\n"},
+		"granite": {"<|start_of_role|> <|end_of_role|>", Granite, "<|start_of_role|>system<|end_of_role|>Be brief.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|> Hi <|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Hello<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>Why?<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>"},
+		"smollm3": {"'<|im_start|>' Reasoning Mode /no_think", SmolLM3, "<|im_start|>system\n## Metadata\n\nKnowledge Cutoff Date: June 2025\nToday Date: " + today().Format("02 January 2006") + "\nReasoning Mode: /think\n\n## Custom Instructions\n\nBe brief.\n\n<|im_start|>user\n Hi <|im_end|>\n<|im_start|>assistant\nHello<|im_end|>\n<|im_start|>user\nWhy?<|im_end|>\n<|im_start|>assistant\n"},
 		"other":   {"<|user|><|end|>", nil, ""},
 		"system":  {"[INST][SYSTEM_PROMPT]", nil, ""},
 	} {

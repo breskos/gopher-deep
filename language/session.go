@@ -40,6 +40,9 @@ type Options struct {
 	Rand *rand.Rand
 	// OnText is called with every new piece of the answer. Returning false stops.
 	OnText func(text string) bool
+	// OnThought is called with every new piece of the thoughts of models that think before
+	// they answer, see Answer.Thought. Returning false stops.
+	OnThought func(text string) bool
 	// Draft is a small model with the same tokens, for example of the same family, that
 	// guesses the next tokens. The model checks all guesses in one pass and keeps those it
 	// would have chosen itself, so the answers are the same in kind, only faster if the
@@ -71,6 +74,10 @@ type Answer struct {
 	// Calls are the calls of Options.Tools that the model has written; Text is then what it
 	// wrote besides them.
 	Calls []Call
+	// Thought is what models such as SmolLM3, Qwen3 and DeepSeek-R1 think before they answer,
+	// between <think> and </think>. It is not part of Text, and Ask does not keep it in
+	// Messages.
+	Thought string
 }
 
 func (o *Options) prepare() error {
@@ -339,7 +346,12 @@ func (s *Session) write(ctx context.Context, tokens []int, o Options, trim bool)
 		s.m.together.leave()
 	}()
 	c := choice.Chooser{Temperature: o.Temperature, TopK: o.TopK, TopP: o.TopP, Rand: o.Rand}
-	w := writer{stop: o.Stop, trim: trim, on: o.OnText}
+	open := s.m.opensThought(tokens)
+	thoughts := newThinking(open)
+	w := writer{stop: o.Stop, trim: trim, on: func(piece string) bool {
+		thought, text := thoughts.add(piece)
+		return (thought == "" || o.OnThought == nil || o.OnThought(thought)) && (text == "" || o.OnText == nil || o.OnText(text))
+	}}
 	if call != nil && o.ToolChoice != ToolsNone {
 		// Calls are not shown piece by piece.
 		w.quiet = callStart
@@ -398,7 +410,12 @@ func (s *Session) write(ctx context.Context, tokens []int, o Options, trim bool)
 		}
 	}
 	w.finish()
-	a.Text = w.text.String()
+	if thought, text := thoughts.finish(); o.OnThought != nil && thought != "" {
+		o.OnThought(thought)
+	} else if o.OnText != nil && text != "" {
+		o.OnText(text)
+	}
+	a.Thought, a.Text = divideThought(w.text.String(), open)
 	if call != nil && o.ToolChoice != ToolsNone {
 		a.Text, a.Calls = s.m.calls(a.Text, o.Rand)
 	}
