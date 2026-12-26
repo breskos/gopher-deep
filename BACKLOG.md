@@ -34,7 +34,7 @@ These belong to the [release checklist](ROADMAP.md#first-public-release) and the
 
 | ID | Entry | Why | Needs | Done when |
 | --- | --- | --- | --- | --- |
-| C-1 | Classify the reviews with Meta's Llama-3.1-8B-Instruct | The measurement in [language models](docs/language.md) used Dolphin 3.0, a community fine-tune | download, about 5 GB | the result of the official model is in the guide, on all 593 reviews |
+| C-1 | Classify the reviews with Meta's Llama-3.1-8B-Instruct | The measurement in [language models](docs/language.md) used Dolphin 3.0, a community fine-tune, and stopped after 300 texts for lack of memory (see Q-1 in [Done](#done)) | download, about 5 GB | the result of the official model is in the guide, on all 593 reviews, run with `GOMEMLIMIT` |
 | C-2 | Load the published weights of ResNet-34, ResNet-50, MobileNet and EfficientNet | `hub` offers them, but only ResNet-18 was loaded and compared | download, about 220 MB | the classes of a few photos agree with torchvision or timm; planned for [1.29](ROADMAP.md#next-versions) |
 | C-3 | Compare Gemma 3 and Phi 3 score by score with `transformers` | They answer sensibly, but only the four other models were compared exactly | download of `torch`, `transformers`, `tokenizers`, about 100 MB | listed in [language models](docs/language.md#checked-with-published-models); planned for [1.29](ROADMAP.md#next-versions) |
 | C-4 | Mistral and models with experts with published weights | Tested only with small files made for the tests | download; Qwen3-30B-A3B needs about 17 GB of memory | compared as in C-3 |
@@ -45,7 +45,6 @@ These belong to the [release checklist](ROADMAP.md#first-public-release) and the
 
 | ID | Entry | Why | Needs | Done when |
 | --- | --- | --- | --- | --- |
-| Q-1 | Memory of `Choose` over many texts | The review run with an 8B model was stopped after 300 texts because the memory of 16 GB was full. Could be a leak, could be the cache of the model | time | a run over all 593 texts keeps its memory flat, or the cause is fixed |
 | Q-2 | One run for all numbers of a network | ResNet-18 and MobileNet show slightly different numbers on [performance](docs/performance.md) and [graphics cards](docs/gpu.md), because they come from separate runs | time | the pages share one measurement, or each says which run it is |
 | Q-3 | Explain the two training speeds of transformers | [Graphics cards](docs/gpu.md) gives `LanguageModel` 200 samples/s (25,600 tokens/s), [performance](docs/performance.md) 15,500 to 16,800 tokens/s for the same size | time | the pages say why they differ, or agree |
 | Q-4 | The digit networks of [small devices](docs/small-devices.md) | They reach 98.7 % there and 100 % in [results](docs/results.md) | time | both come from the same run |
@@ -64,6 +63,7 @@ These belong to the [release checklist](ROADMAP.md#first-public-release) and the
 | F-4 | Day of `serve` | One minute with 1.1 million requests went well. How long a run must be, and on which machine, to call it proven | hardware, time |
 | F-5 | Cards of NVIDIA, AMD and Intel | Vulkan and DirectX build, but were never tried on a card. Whether to wait for users or rent a machine | hardware, decision |
 | F-6 | Spoken words of real people | The example `words` was tried with artificial words and computer voices. Which public data set to use, with speakers kept apart in training and test | download |
+| F-7 | Weights outside the memory that Go manages | Go lets a program grow to about twice what it keeps, and the weights are most of that. Reading GGUF files with `mmap` would keep them out, so a model of 5 GB would need about 5 GB, and the system could share them between programs. Open: the way on Windows and WebAssembly, and whether the packed form of the weights can stay as it is in the file | time, decision |
 
 ## Ideas
 
@@ -82,4 +82,8 @@ Moved here from the roadmap, because they are not planned for a version yet. The
 
 ## Done
 
-Nothing yet since this backlog was started. Results of finished entries go into the guides and the [changelog](CHANGELOG.md).
+Results of finished entries go into the guides and the [changelog](CHANGELOG.md).
+
+| ID | Entry | Result |
+| --- | --- | --- |
+| Q-1 | Memory of `Choose` over many texts | No leak: with 4- and 8-bit weights, the memory stayed flat over 5,000 calls. Two causes: every call of `Model.Choose` built a new session, whose working memory for a model of 8 billion weights is in the order of gigabytes, and Go frees memory only once it has grown to about twice what it keeps, the weights included. The methods of `Model` now reuse their sessions (about 30 times less allocated per call, the same answers), and the guide explains `GOMEMLIMIT`, which kept a test with 300 MB of weights at 334 MB instead of 596 MB. Keeping the weights out of the memory of Go is F-7 |

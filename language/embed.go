@@ -22,7 +22,8 @@ func (m *Model) Embed(ctx context.Context, text string) ([]float32, error) {
 	if len(tokens) > m.info.Context {
 		return nil, fmt.Errorf("%w: %d tokens do not fit in %d", ErrTooLong, len(tokens), m.info.Context)
 	}
-	s := m.NewSession()
+	s := m.borrow()
+	defer m.giveBack(s)
 	out := make([]float64, m.info.Width)
 	for from := 0; from < len(tokens); from += portion {
 		if err := ctx.Err(); err != nil {

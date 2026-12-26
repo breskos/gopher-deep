@@ -23,6 +23,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/breskos/gopher-deep/data"
 	"github.com/breskos/gopher-deep/grad"
@@ -98,6 +99,9 @@ type Model struct {
 	blocks            []block
 	adapter           *adapter // nil without
 	together          *together
+	// spare holds sessions for the methods of Model that answer one call, so that their
+	// memory is reused instead of collected after every call.
+	spare *sync.Pool
 }
 
 // Info describes a model.
@@ -352,13 +356,17 @@ func (m *Model) scores(t *grad.Tape, x *grad.Var) *grad.Var {
 
 // Generate continues a text. For questions to a model that has learned to answer, use Chat.
 func (m *Model) Generate(ctx context.Context, prompt string, o Options) (Answer, error) {
-	return m.NewSession().Generate(ctx, prompt, o)
+	s := m.borrow()
+	defer m.giveBack(s)
+	return s.Generate(ctx, prompt, o)
 }
 
 // Chat answers the last message of a conversation. The roles are "system" for instructions
 // at the start, "user" and "assistant" for earlier answers.
 func (m *Model) Chat(ctx context.Context, messages []Message, o Options) (Answer, error) {
-	return m.NewSession().Chat(ctx, messages, o)
+	s := m.borrow()
+	defer m.giveBack(s)
+	return s.Chat(ctx, messages, o)
 }
 
 // Choose returns how likely each of the options is as the answer to a conversation, compared
@@ -366,7 +374,28 @@ func (m *Model) Chat(ctx context.Context, messages []Message, o Options) (Answer
 // for the class and pass the names of the classes. A model without a template sees the
 // messages as one text that the options continue.
 func (m *Model) Choose(ctx context.Context, messages []Message, options []string) ([]float64, error) {
-	return m.NewSession().Choose(ctx, messages, options)
+	s := m.borrow()
+	defer m.giveBack(s)
+	return s.Choose(ctx, messages, options)
+}
+
+// borrow returns an empty session for one call. A session that read a long text holds the
+// memory of the model for it, which for large models is far more than the text itself.
+func (m *Model) borrow() *Session {
+	if s, ok := m.spare.Get().(*Session); ok && s.m == m {
+		return s
+	}
+	return m.NewSession()
+}
+
+// giveBack empties a session of borrow, so that the next call starts as with a new one.
+func (m *Model) giveBack(s *Session) {
+	s.cut(0)
+	s.Messages = nil
+	if s.draft != nil {
+		s.draft.cut(0)
+	}
+	m.spare.Put(s)
 }
 
 // Perplexity tells how surprising a text is for the model: with 10, it wavers between 10
@@ -378,7 +407,8 @@ func (m *Model) Perplexity(ctx context.Context, text string) (float64, error) {
 	if len(tokens) < 2 {
 		return 0, fmt.Errorf("language: Perplexity needs a text of at least two tokens")
 	}
-	s, sum, n := m.NewSession(), 0.0, 0
+	s, sum, n := m.borrow(), 0.0, 0
+	defer m.giveBack(s)
 	// Every part of the text sees at least half of the context before it.
 	size := min(m.info.Context, 2048)
 	for from := 0; ; from += size / 2 {

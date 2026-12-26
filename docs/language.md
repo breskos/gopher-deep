@@ -158,7 +158,7 @@ p, err := m.Choose(ctx, []language.Message{
 }, []string{"complaint", "question", "praise"})
 ```
 
-On the first 300 of the 593 [test reviews](https://github.com/breskos/gopher-deep-data/tree/main/text/reviews), Dolphin 3.0, a community fine-tune of Llama 3.1 with 8 billion weights, in 4 bits, told positive from negative in **98.3 %**, without having seen a single example. Counting words, trained with 2,386 examples, reaches 77.0 % on the same 300. The price is time: 2.7 seconds per text instead of microseconds. Only the first 300 texts were measured, to keep the run short. The reviews have been public for years, so the model may have read some of them during its training. Smaller models are faster and make more mistakes; measure yours.
+On the first 300 of the 593 [test reviews](https://github.com/breskos/gopher-deep-data/tree/main/text/reviews), Dolphin 3.0, a community fine-tune of Llama 3.1 with 8 billion weights, in 4 bits, told positive from negative in **98.3 %**, without having seen a single example. Counting words, trained with 2,386 examples, reaches 77.0 % on the same 300. The price is time: 2.7 seconds per text instead of microseconds. The run was stopped after 300 texts, when the 16 GB of the computer were full: without `GOMEMLIMIT`, Go let the program grow to about twice the weights, see [speed and memory](#speed-and-memory). The reviews have been public for years, so the model may have read some of them during its training. Smaller models are faster and make more mistakes; measure yours.
 
 Repeat it with a table of your own: `go run ./examples/language classify model.gguf reviews.csv`
 
@@ -261,7 +261,7 @@ Reading is much faster than writing, because many words are computed at once. Wr
 
 **One beginning, many questions.** `Session.Copy` returns a session that remembers the same without reading it again: read a long document once, then ask about it in several copies, in goroutines of their own if you like.
 
-Go frees memory only after it has grown to about twice of what is needed. If a large model barely fits, set the limit that your computer can afford, for example `GOMEMLIMIT=10GiB`.
+Go frees memory only after it has grown to about twice of what is needed, and the weights count as needed: a model of 5 GB can make the program grow to 10 GB. If a large model barely fits, set the limit that your computer can afford, for example `GOMEMLIMIT=10GiB` or `debug.SetMemoryLimit`; then Go frees memory earlier and the program stays below it, as long as the weights and one conversation per user fit. The methods of `Model` reuse the memory of their sessions, so `Choose` over many texts produces little to free.
 
 ### On the graphics card
 
