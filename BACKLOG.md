@@ -52,6 +52,7 @@ These belong to the [release checklist](ROADMAP.md#first-public-release) and the
 | Q-6 | Coverage badge with a source | The badge in the README is static and links to CHECKS | R-1 | the badge links to the CI run or a coverage report |
 | Q-7 | Links to compare versions in the changelog | Usual for a changelog, possible only after the first tag | release | every version heading links to its changes on GitHub |
 | Q-8 | Seeds of the worlds in the guide for agents | The example seeds every world from a random number, so two runs differ | time | the example shows repeatable seeds, for example from a counter |
+| Q-9 | The matrix unit for single predictions | With gopher-deep 1.27, a prediction of the GRU for bike demand takes 156 µs with assembly and 39 µs without (36 µs with 1.5). `smeWorth` decides by `k` and `n` only, so the matrix unit also computes products of one row, where switching it on and holding back signals costs more than it saves. Using the rows too must keep the results the same for any number of workers | time | small products of one sample are at least as fast as without assembly, and the results stay bit for bit the same for any number of workers |
 
 ## Needs refinement
 
