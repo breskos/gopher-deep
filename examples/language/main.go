@@ -1,5 +1,5 @@
 // This example runs a language model on your computer. It needs a file with a model in the
-// format GGUF, or a folder of Hugging Face; docs/language.md tells where to find them.
+// format GGUF, or a Hugging Face model folder; docs/language.md tells where to find them.
 //
 //	go run ./examples/language chat model.gguf [draft.gguf]
 //	go run ./examples/language serve model.gguf [draft.gguf]

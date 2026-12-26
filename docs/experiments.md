@@ -6,7 +6,7 @@ Package `tune` finds good settings and keeps track of what you have tried.
 
 ```go
 space := tune.Space{
-	"rate":    tune.Log(1e-4, 1e-1),     // as many small as large values
+	"rate":    tune.Log(1e-4, 1e-1),     // spread evenly on a log scale
 	"hidden":  tune.Choice(16, 32, 64),
 	"dropout": tune.Range(0, 0.5),
 }
@@ -80,4 +80,4 @@ The log is a text file with one JSON object per line.
 err = tune.WriteTensorBoard("runs/first", history)
 ```
 
-Then start `tensorboard --logdir runs`. The files follow the published format and are checked by tests, but not with the program itself.
+Then start `tensorboard --logdir runs`. The files follow the published format and are checked by tests, but the tests do not open them in TensorBoard.

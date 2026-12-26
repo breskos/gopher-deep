@@ -55,7 +55,7 @@ train := data.Apply(data.Parallel(set, 8), rng, data.Flip()) // decode with 8 go
 history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{Prefetch: 2}) // while the network trains
 ```
 
-Use `Parallel` inside of `Apply`, because random changes need a fixed order. For images that fit into memory, `InMemory` is the fastest.
+Use `Parallel` inside `Apply`, because random changes need a fixed order. For images that fit into memory, `InMemory` is the fastest.
 
 ## Layers
 
@@ -92,7 +92,7 @@ net, err := nn.New(nn.Config{
 | `models.ResNet(10, 1, 8)`, 28×28 gray | 19,810 | More complex images; slower to train |
 | `models.ResNet18(1000)`, 224×224 color | 11,689,512 | Photos, with [pretrained weights](finetuning.md) |
 | `models.ResNet34(1000)`, `ResNet50(1000)` | 21,797,672, 25,557,032 | The same, more accurate and slower |
-| `models.MobileNet(1000)`, 224×224 color | 3,504,872 | The same on small devices; about one and a half times as fast as ResNet-18 (14 against 22 ms) |
+| `models.MobileNet(1000)`, 224×224 color | 3,504,872 | The same on small devices; almost twice as fast as ResNet-18 (12 against 22 ms) |
 | `models.VisionTransformer(10, 7, cfg)` | depends on `cfg` | Many images; compares all parts of an image with each other |
 | `models.UNet(3, 8, 2)`, 16×16 gray | 29,499 | A class for every pixel |
 | `models.Autoencoder(input, 24)`, 28×28 gray | 90,121 | Learns without labels to describe an image with 24 values |

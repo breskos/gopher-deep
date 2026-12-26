@@ -1,5 +1,5 @@
 // This example searches photos with words and sorts them into classes that are only named,
-// with a pretrained CLIP model. It needs a folder of Hugging Face with the model, such as
+// with a pretrained CLIP model. It needs a Hugging Face model folder with the model, such as
 // openai/clip-vit-base-patch32; docs/vision.md tells which files.
 //
 //	go run ./examples/photowords search clip-folder photos/ "a dog on the beach"

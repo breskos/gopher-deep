@@ -22,13 +22,13 @@ For photos:
 
 | Name | Download | Right on ImageNet | One photo, one core | License |
 | --- | ---: | ---: | ---: | --- |
-| `mobilenet` | 14 MB | 72.9 % | 14 ms | Apache 2.0 |
+| `mobilenet` | 14 MB | 72.9 % | 12 ms | Apache 2.0 |
 | `efficientnet` | 21 MB | **77.7 %** | 26 ms | Apache 2.0 |
 | `resnet18` | 47 MB | 69.8 % | 22 ms, with int8 17 ms | BSD 3-Clause |
 | `resnet34` | 87 MB | 73.3 % | | BSD 3-Clause |
 | `resnet50` | 102 MB | 76.2 % | | BSD 3-Clause |
 
-The accuracy is [published by timm](https://github.com/huggingface/pytorch-image-models/blob/main/results/results-imagenet.csv), where the weights come from. The times are measured on an Apple M4. To learn a few classes of your own from few photos, `resnet18` is a good start: we have [measured it](finetuning.md#accuracy-on-real-photos).
+Only the weights of `resnet18` were loaded and compared so far; for the others the structure and names of the weights are tested, see [open checks](../CHECKS.md). The accuracy is [published by timm](https://github.com/huggingface/pytorch-image-models/blob/main/results/results-imagenet.csv), where the weights come from. The times are measured on an Apple M4. To learn a few classes of your own from few photos, `resnet18` is a good start: we have [measured it](finetuning.md#accuracy-on-real-photos).
 
 For texts:
 
@@ -37,7 +37,7 @@ For texts:
 | `minilm` | 91 MB | English | 384 | Apache 2.0 |
 | `e5-small` | 488 MB | about 100 | 384 | MIT |
 
-`hub.Models()` returns this list with the page of every model. The licenses are those of the files; check that they fit your purpose.
+`hub.Models()` returns this list with the page of every model. The licenses are those of the files; check that they fit your purpose. The photo networks learned from ImageNet, whose images may only be used for non-commercial research; check both for commercial use.
 
 ## Your own classes
 
@@ -76,7 +76,7 @@ net, words, err := hub.Texts(ctx, "e5-small", cfg)
 ## Downloads you can rely on
 
 - **Checked:** every file has a fixed version and a checksum in this package. A file with another content is refused with `hub.ErrHash` and never stays on the disk. Files on the disk are checked again at every start.
-- **Interrupted?** A broken download continues where it stopped, up to four times.
+- **Interrupted?** A broken download is tried up to four times, continuing where it stopped.
 - **Without a connection:** `Config.Offline` forbids downloads and returns `hub.ErrOffline` if a file is missing. To prepare a server, run the program once elsewhere and copy the folder.
 - **The folder** is `gopher-deep` in the [cache of the system](https://pkg.go.dev/os#UserCacheDir), or `Config.Dir`.
 - **Nothing is sent** but the request for the file.

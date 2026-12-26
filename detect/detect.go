@@ -9,7 +9,7 @@
 //	d, err := detect.Train(ctx, windows, detect.Config{})
 //	r, err := d.Check(x) // r.Unusual, r.Score, r.Values
 //
-// NewStream follows a signal value by value.
+// Detector.NewStream follows a signal value by value.
 package detect
 
 import (

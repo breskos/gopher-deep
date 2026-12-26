@@ -97,7 +97,7 @@ distance, err := evaluation.Frechet(a, b)
 
 With diffusion, a classifier recognizes 96.6 % of the digits as what was asked for.
 
-Two questions remain that no distance answers. Does the network only repeat its training data? Compare new samples with the most similar real ones, see [similarity](similarity.md). And may you use what it creates? It can contain what was in your data, including things about people.
+Two questions remain that no distance answers. Does the network only repeat its training data? Compare new samples with the most similar real ones, see [similarity](similarity.md). And can you use what it creates? It may reproduce parts of your training data, including personal data.
 
 What to expect: small images, sensor data and tables work well on an ordinary computer. Large photos from any description need networks and amounts of data that this library is not made for.
 

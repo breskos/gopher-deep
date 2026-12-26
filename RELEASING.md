@@ -18,8 +18,8 @@ Every step of a release, in order.
 
 ## 2. Release pull request
 
-- `CHANGELOG.md`: replace "unreleased" by the date.
-- `ROADMAP.md`: move what is done from "Next" to "What there is".
+- `CHANGELOG.md`: rename "Unreleased" to the version with the date, for example `## 1.28.0 (2027-02-01)`, and add an empty "Unreleased" above it.
+- `ROADMAP.md`: move what is done from "Next versions" to "What there is".
 
 Start the workflow "CI" by hand and merge with a merge commit when it is green.
 
@@ -33,11 +33,11 @@ git push origin refs/tags/vX.Y.Z
 
 Published tags are never moved or deleted, because the Go module proxy keeps them forever. A mistake gets a new patch version.
 
-The module `gpu` gets its version afterwards. In `gpu/go.mod`, replace the version `v0.0.0` by the one just published and remove the line with `replace`, run `go mod tidy` there, commit, and tag:
+The module `gpu` gets its version afterwards. It stays below v1, at v0 with the same minor and patch number (`gpu/v0.Y.Z`), as long as the packages it builds on are below v1. In `gpu/go.mod`, replace the version `v0.0.0` by the one just published and remove the line with `replace`, run `go mod tidy` there, commit, and tag:
 
 ```
-git tag -a gpu/vX.Y.Z -m "gpu/vX.Y.Z"
-git push origin refs/tags/gpu/vX.Y.Z
+git tag -a gpu/v0.Y.Z -m "gpu/v0.Y.Z"
+git push origin refs/tags/gpu/v0.Y.Z
 ```
 
 For further development, put the line with `replace` back.
@@ -55,4 +55,5 @@ Afterwards [pkg.go.dev](https://pkg.go.dev/github.com/breskos/gopher-deep) shows
 1. Make [gopher-deep-data](https://github.com/breskos/gopher-deep-data) public first, because the guides link to it.
 2. Make gopher-deep public. The badges in the README work from then on.
 3. Let CI and Dependabot start by themselves again: the comments in `.github/workflows/ci.yml` and `.github/dependabot.yml` tell how.
-4. In the settings of gopher-deep, turn on private vulnerability reporting, which [SECURITY.md](SECURITY.md) relies on, and add topics such as `go`, `deep-learning`, `neural-network` and `pure-go`.
+4. Rewrite what describes the private state as facts of the release: the status in the README, "Status" and "First public release" in the roadmap, "Before the first release" in [CHECKS.md](CHECKS.md), the first note of the changelog and the section "CI" in [CONTRIBUTING.md](CONTRIBUTING.md).
+5. In the settings of gopher-deep, turn on private vulnerability reporting, which [SECURITY.md](SECURITY.md) relies on, and add topics such as `go`, `deep-learning`, `neural-network` and `pure-go`.

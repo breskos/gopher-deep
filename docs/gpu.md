@@ -1,6 +1,6 @@
 # Graphics cards
 
-The module `gopher-deep/gpu` trains networks and predicts on a graphics card. It needs no cgo, no Python and no toolkit of the manufacturer: `go build` is all, as for the rest of the library.
+The module `gopher-deep/gpu` trains networks and predicts on a graphics card. It needs no cgo, no Python and no vendor toolkit such as CUDA: `go build` is all, as for the rest of the library.
 
 ```
 go get github.com/breskos/gopher-deep/gpu
@@ -30,14 +30,14 @@ A card is fast when it gets much work at a time. Measured on an Apple M4, whose 
 | Three dense layers, 1024 wide | 256 | 31,000/s | 30,000/s | 47,000/s | **180,000/s** |
 | `models.CNN`, small images of 32×32 | 128 | 30,000/s | 38,000/s | 95,000/s | 122,000/s |
 
-The rows are samples per second, measured with 1.27; the processor has become faster since 1.25, the card stayed where it was. In short:
+The rows are samples per second, measured with gopher-deep 1.27 by the benchmarks of this module. The networks and batches differ from those on [performance](performance.md), and numbers vary by 10 to 20 % between runs. In short:
 
 - **Photos:** about 1.8 times as fast in training and 1.2 to 1.5 times in predictions.
 - **Transformers and wide layers:** two to four times as fast in predictions, but no faster in training, where the optimizer and the many small steps stay on the processor.
 - **Small images, tables, short sequences:** hardly any gain. Stay on the processor.
 - **One sample at a time:** the processor usually wins.
 
-A card of its own has much more computing power than the one inside an M4, but none has been measured yet.
+A separate graphics card has much more computing power than the one inside an M4, but none has been measured yet.
 
 Find out what your computer does:
 
@@ -78,7 +78,7 @@ You do not have to know: an operation that the card does not have, or that is to
 | softmax, cross-entropy | other losses, CTC |
 | | layers for graphs, int8, the optimizer |
 
-A network that keeps switching between both can be slower than on the processor alone. Recurrent networks belong there.
+A network that keeps switching between both can be slower than on the processor alone. Recurrent networks therefore stay on the processor.
 
 Layers of your own that use the operations of [`grad`](grad.md) run on the card as well. A tape gets it with `grad.NewTape(grad.On(card))`.
 
@@ -98,7 +98,7 @@ Layers of your own that use the operations of [`grad`](grad.md) run on the card 
 | Linux | Vulkan | builds, not tested on a card yet |
 | Windows | DirectX 12, Vulkan | builds, not tested on a card yet |
 
-The shaders themselves were also compared on a second, independent program that behaves like a card. If you have a card of NVIDIA, AMD or Intel, your result is very welcome, see [open checks](../CHECKS.md):
+The shaders themselves were also compared on a software implementation of WebGPU. If you have a card from NVIDIA, AMD or Intel, your result is very welcome, see [open checks](../CHECKS.md):
 
 ```
 cd gpu && go test . && go test -run='^$' -bench=.

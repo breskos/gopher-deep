@@ -114,7 +114,7 @@ With `Feedback`, every answer has an `id`. When the right answer is known, send 
 curl -d '{"id": "K7Q...", "label": "green"}' http://localhost:8080/feedback
 ```
 
-Send it for right predictions too, otherwise only the mistakes count. `feedback.Accuracy("v7")` is the accuracy in use; `/metrics` has it as `gopherdeep_live_accuracy`. Networks without labels take `"target": [...]` instead.
+Send it for right predictions too, otherwise only the mistakes count. `feedback.Accuracy("v7")` returns the accuracy in use and the number of corrections; `/metrics` has it as `gopherdeep_live_accuracy`. Networks without labels take `"target": [...]` instead.
 
 Every correction is one line of JSON in the file, with the input. Treat it like the data of your users. For the next training:
 

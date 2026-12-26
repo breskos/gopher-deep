@@ -9,6 +9,6 @@
 ## Checklist
 
 - [ ] Tests added or updated
-- [ ] `make vet test lint` passes
+- [ ] `make vet test race lint cover` passes
 - [ ] Exported identifiers are documented
 - [ ] CHANGELOG.md updated (for user-visible changes)

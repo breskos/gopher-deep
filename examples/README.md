@@ -88,7 +88,7 @@ go run ./examples/words
 
 ## Sentiment
 
-Classifies short generated reviews, where a "not" or "but" changes the meaning. Saves and loads the network together with its vocabulary.
+Classifies short generated reviews, where a "not" or "but" changes the meaning. Saves and loads the network together with its vocabulary. See [docs/sequences.md](../docs/sequences.md#text).
 
 ```
 go run ./examples/sentiment
@@ -228,7 +228,7 @@ go run ./examples/compare -network resnet18
 
 Writes down what is said in a WAV file with a pretrained Whisper model, in the language that it recognizes or translated into English. You need a folder with the model. See [docs/speech.md](../docs/speech.md#with-a-pretrained-model).
 
-```bash
+```
 go run ./examples/whisper whisper-folder talk.wav
 go run ./examples/whisper whisper-folder talk.wav translate
 ```
@@ -237,7 +237,7 @@ go run ./examples/whisper whisper-folder talk.wav translate
 
 Searches the photos of a folder with words, or sorts a photo into classes that are only named, with a pretrained CLIP model. You need a folder with the model. See [docs/vision.md](../docs/vision.md).
 
-```bash
+```
 go run ./examples/photowords search clip-folder photos/ "a dog on the beach"
 go run ./examples/photowords classify clip-folder photo.jpg "a cat" "a dog" "a bird"
 ```

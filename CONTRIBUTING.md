@@ -6,12 +6,12 @@ Thanks for your interest in gopher-deep! Contributions of all sizes are welcome:
 
 gopher-deep aims at **deep learning in pure Go — no cgo, no dependencies, embeddable in any Go service.** Before working on a larger feature, check the [roadmap](ROADMAP.md) and open an issue to discuss it. Tabular data and online learning belong to [gopher-learn](https://github.com/breskos/gopher-learn).
 
-Design decisions are explained in the [roadmap](ROADMAP.md) and in [docs/design](docs/design).
+Design decisions are explained in the [roadmap](ROADMAP.md#design-decisions); the original design of v0.1 is in [docs/design](docs/design/v0.1.md).
 
 ## Ground rules
 
 - **Standard library only.** The library must not add dependencies or require cgo. Only the separate module `gpu` has some.
-- **Assembly only for matrix kernels.** Every kernel also exists in Go. Tests compare both; `go test -tags purego ./...` runs the Go version.
+- **Assembly only for a few hot kernels:** matrix products, int8 and the exponential function. Every kernel also exists in Go. Tests compare both; `go test -tags purego ./...` runs the Go version.
 - **Test the assembly for both processors.** On a Mac with Apple silicon, `GOARCH=amd64 ROSETTA_ADVERTISE_AVX=1 go test ./internal/kernels` runs the kernels for Intel and AMD, and without the variable the Go version.
 - **Errors, not panics.** Library code returns errors and never calls `log.Fatal`, `os.Exit` or `panic` on bad input.
 - **Reproducible.** Anything random takes a seed or a `*rand.Rand`.
@@ -40,7 +40,7 @@ The use cases need the data of [gopher-deep-data](https://github.com/breskos/gop
 GOPHER_DEEP_DATA=$PWD/../gopher-deep-data go test -v ./internal/usecases
 ```
 
-Graphics cards have a module of their own in `gpu`, with Go 1.27. `internal/device` says what every kernel computes and does so in plain Go; the tests compare the card with it. Without a card, a slow program can take its place:
+Graphics cards have a module of their own in `gpu`, which needs Go 1.27. `internal/device` says what every kernel computes and does so in plain Go; the tests compare the card with it. Without a card, a slow program can take its place:
 
 ```
 cd gpu && go vet ./... && go test ./...
@@ -65,7 +65,7 @@ While the repository is private, the workflow "CI" is only started by hand. It r
 
 1. Fork the repository and create a branch from `main`.
 2. Keep the change focused: one feature or fix per pull request.
-3. Run `make vet test lint` before pushing.
+3. Run `make vet test race lint cover` before pushing.
 4. Describe what changed and why in the pull request.
 
 By contributing, you agree that your contributions are licensed under the [Apache License 2.0](LICENSE).

@@ -1,5 +1,6 @@
-// Package data provides samples to training: data sets that return
-// mini-batches, splits and helpers for labels.
+// Package data provides samples for training: data sets that return
+// mini-batches, images, CSV files, time series, texts and tokenizers, splits,
+// augmentation and helpers for labels.
 package data
 
 import (

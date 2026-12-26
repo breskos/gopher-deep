@@ -1,5 +1,5 @@
 // This example writes down what is said in a WAV file with a pretrained Whisper model. It
-// needs a folder of Hugging Face with the model, such as openai/whisper-base; docs/speech.md
+// needs a Hugging Face model folder with the model, such as openai/whisper-base; docs/speech.md
 // tells which files.
 //
 //	go run ./examples/whisper model-folder talk.wav

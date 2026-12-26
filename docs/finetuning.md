@@ -28,7 +28,7 @@ The file can come from any program that writes safetensors. `persist.Tensors(pat
 
 ## Classify photos with ResNet-18
 
-`models.ResNet18` has learned from 1.2 million photos of ImageNet to recognize shapes and surfaces. With its weights, a new last layer can learn your own classes. Download `model.safetensors` (47 MB, BSD license) from [timm/resnet18.tv_in1k](https://huggingface.co/timm/resnet18.tv_in1k).
+The ImageNet weights of `models.ResNet18` have learned from 1.2 million photos to recognize shapes and surfaces. With its weights, a new last layer can learn your own classes. Download `model.safetensors` (47 MB, BSD 3-Clause license) from [timm/resnet18.tv_in1k](https://huggingface.co/timm/resnet18.tv_in1k).
 
 ```go
 size := data.ImageSize{Width: 224, Height: 224, Crop: true}
@@ -46,7 +46,7 @@ history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{
 
 For the 1,000 classes of ImageNet, use `ResNet18(1000)` and `ResNet18Names(true)`.
 
-`ResNet34`, `ResNet50` and `MobileNet` work in the same way with the weights of torchvision, and all three also with those of timm. The names are mapped by `ResNet34Names`, `ResNet50Names` and `MobileNetNames`, and by `MobileNetTimmNames` for the weights of timm. `EfficientNet` with `EfficientNetNames` takes the timm weights of efficientnet_b0. `MobileNet` is the fastest, `ResNet50` the most accurate.
+`ResNet34`, `ResNet50` and `MobileNet` are built to load the weights of torchvision, and all three also those of timm; their structure and names are tested, their outputs with published weights not yet. The names are mapped by `ResNet34Names`, `ResNet50Names` and `MobileNetNames`, and by `MobileNetTimmNames` for the weights of timm. `EfficientNet` with `EfficientNetNames` takes the timm weights of efficientnet_b0. `MobileNet` is the fastest, `EfficientNet` the most accurate of them.
 
 Measured on an Apple M4, in a normal build and without [assembly](performance.md#kernels-for-each-processor):
 
@@ -63,7 +63,7 @@ With `CacheFrozen`, only the first pass over the photos takes time: ten epochs w
 
 ### Accuracy on real photos
 
-Ants or bees? Measured on 153 test photos of the [data set of a PyTorch tutorial](https://docs.pytorch.org/tutorials/beginner/transfer_learning_tutorial.html), which has 244 training photos. Always guessing the class that is more frequent in the test photos gives 54 %.
+Ants or bees? Measured on 153 test photos of the [data set of a PyTorch tutorial](https://docs.pytorch.org/tutorials/beginner/transfer_learning_tutorial.html), which has 244 training photos. Always guessing the class that is more frequent in the training photos gives 45.8 %, the one more frequent in the test photos 54 %.
 
 | Network | Training photos | Accuracy (mean) | Range |
 | --- | ---: | ---: | --- |
@@ -98,7 +98,7 @@ Without `Head`, the network returns one row of values per text. Texts with a sim
 
 It knows the architectures BERT, RoBERTa and XLM-RoBERTa. `data.ReadTokenizer` reads their vocabularies, also those of multilingual models. If you only want to compare texts and not train, [gopher-embed](https://github.com/breskos/gopher-embed) is the better choice.
 
-Checked with `multilingual-e5-small` (118 million parameters): 47 German texts get the same tokens as in the original software, and the vectors of 45 of them differ by at most 0.0000003.
+Checked with `multilingual-e5-small` (118 million parameters): 47 German texts get the same tokens as in the original software, and their vectors differ by at most 0.00000023.
 
 ### Accuracy on real reviews
 
@@ -137,7 +137,7 @@ Networks in the ONNX format can be fine-tuned too, see [ONNX](onnx.md#train-it-f
 | Method | Code | Use it when |
 | --- | --- | --- |
 | Everything | nothing to do; use a learning rate of about a tenth | You have a fair amount of data |
-| Last layers only | `net.Freeze("0", "3")` | You have little data; training is faster |
+| Last layers only | `net.Freeze("0", "3")`, the layers with weights before the head | You have little data; training is faster |
 | Different rates | `FitConfig.RateFor` | The new layers should learn faster than the old ones |
 | LoRA | `net.AddLoRA(8, rng)` | You have little data and dense or attention layers |
 

@@ -85,7 +85,7 @@ A small language model on the fairy tales of the brothers Grimm, one character a
 | `DefaultAdam` | 4 | about 21 s | 1.45 |
 | `Muon` | 3 | 22 s | **1.44** |
 
-So the gain per epoch is clear, but the gain in the same time is small here. Muon pays off when data is scarce or batches are large, because its extra time does not depend on the batch. Very wide layers make it slow: its time grows with the cube of the shorter side of the weights.
+So the gain per epoch is clear, but the gain in the same time is small here. Muon pays off when data is scarce or batches are large, because its extra time does not depend on the batch. Very wide layers make it slow: its time grows with the square of the shorter side of the weights times the longer side.
 
 ## Continue after an interruption
 

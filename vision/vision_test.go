@@ -114,7 +114,7 @@ func newTiny(act string) *tiny {
 	return n
 }
 
-// write writes the model as a folder of Hugging Face.
+// write writes the model as a Hugging Face model folder.
 func (n *tiny) write(t testing.TB, change func(config map[string]any)) string {
 	t.Helper()
 	dir := t.TempDir()

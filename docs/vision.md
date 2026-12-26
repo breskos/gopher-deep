@@ -18,7 +18,7 @@ With that you can:
 
 ## Choose a model
 
-`Load` reads a folder of Hugging Face with `config.json`, `tokenizer.json`, the weights in `model.safetensors` or `pytorch_model.bin`, and `preprocessor_config.json` if there is one. Download those four files of the model. `Config.Workers` says how many cores compute; zero uses all of them, 1 suits a server that answers many requests at once.
+`Load` reads a model folder downloaded from Hugging Face with `config.json`, `tokenizer.json`, the weights in `model.safetensors` or `pytorch_model.bin`, and `preprocessor_config.json` if there is one. Download these four files from the model page. `Config.Workers` says how many cores compute; zero uses all of them, 1 suits a server that answers many requests at once.
 
 | Model | Weights | Size of a file in 32 bits | Good for |
 | --- | ---: | ---: | --- |
@@ -30,7 +30,7 @@ Other models of the type `clip` work as well, for example those trained for othe
 
 `pytorch_model.bin` is read without Python and without running any of its code: only tensors and the few objects that hold them are accepted, and a file that asks for anything else is refused.
 
-**How exact:** with `openai/clip-vit-base-patch32`, the vectors of texts and photos agree with those of the reference implementation to a cosine of 1.00000, because photos are scaled exactly like Pillow does it. On a laptop with 10 cores a photo takes about 45 ms, about 110 ms on one core.
+**How exact:** with `openai/clip-vit-base-patch32`, the vectors of texts and photos agree with those of the reference implementation to a cosine of 1.00000, because photos are scaled exactly like Pillow does it. On an Apple M4 with 10 cores a photo takes about 45 ms, about 110 ms on one core.
 
 ## Search photos
 
@@ -68,7 +68,7 @@ shares, err := m.Classify(ctx, img, labels)
 // shares[i] is the share of labels[i], and all add up to 1.
 ```
 
-`Classify` compares the photo with every label and turns the similarities into shares, as CLIP learned it. Sentences like "a photo of a …" work better than single words. If you have a few examples, train a small classifier on the vectors of `Image` instead: it is fast and usually better, see [Ready-made networks](pretrained.md#your-own-classes).
+`Classify` compares the photo with every label and turns the similarities into shares, as CLIP learned it. Sentences like "a photo of a …" work better than single words. If you have a few examples, train a small classifier on the vectors of `Image` instead: it is fast and often more accurate, see [similarity](similarity.md).
 
 ## How it works
 
@@ -79,5 +79,5 @@ CLIP has two transformers. The one for photos cuts a photo into squares, 32×32 
 ## Limits
 
 - **Counting, reading and positions** are hard for CLIP: it confuses "two dogs" and "three dogs", reads text in photos badly, and mixes up left and right.
-- **Prejudices:** CLIP learned from the internet and has learned its prejudices too. Do not use it to judge people.
+- **Bias:** CLIP learned from the internet and took over its biases. Do not use it to judge people.
 - **Not supported yet:** SigLIP and other models of photos and words, and models that answer questions about photos. They are planned, see the [roadmap](../ROADMAP.md).

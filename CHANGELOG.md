@@ -1,9 +1,12 @@
-# Change Log
-All notable changes to this project will be documented in this file.
+# Changelog
 
-Nothing is published yet. The versions below are steps of the development; the first release contains them all.
+All notable changes to this project are documented in this file.
 
-## [1.27.0]
+Nothing is published yet. The versions below 1.27.0 are steps of the development and were never tagged; 1.17, 1.18 and 1.21 were skipped, their contents moved into other steps. The first release contains them all.
+
+## Unreleased
+
+## 1.27.0
 
 Pretrained models of photos, words and speech, and more language models. CLIP and Whisper were checked with published weights: their results agree with the reference implementation, see [checks](CHECKS.md). So do Qwen2.5, OLMo 2, Granite 3.3 and SmolLM3 from published GGUF files, and the server for language models with the official `openai` package of Python. Chat templates of model files run in a Jinja interpreter that writes the same prompts as Python's Jinja2 for 23 published models, and Gemma 3 and Phi 3 chat from their published files.
 
@@ -40,10 +43,10 @@ Pretrained models of photos, words and speech, and more language models. CLIP an
 - `agents.TrainDQN` failed with `ErrCustomLayer` when `Config.Body` held layers of your own; its second network is now built like the first
 - `serve.NewDrift` and `serve.NewLimits` crashed on data whose samples have no shape; now they return an error
 - `data.Analyze`, `Moments`, `Apply`, `Views`, `MixUp`, `CutMix` and `Join` crashed on a dataset that returns a batch without values or with fewer rows than asked for; now they return `ErrData`
-- `cluster.Join` waited for its neighbour on every address of the computer, so another program could take the same port on one of them and receive the connection meant for it; it now waits on the address with which it reaches the leader
+- `cluster.Join` waited for its neighbor on every address of the computer, so another program could take the same port on one of them and receive the connection meant for it; it now waits on the address with which it reaches the leader
 - reading PyTorch weights crashed on a tensor whose strides are so large that the end of the tensor overflows; now it is an error
 
-## [1.26.0]
+## 1.26.0
 
 A server for language models that programs for the OpenAI API can use. See [docs/language.md](docs/language.md#answers-in-json). Checked with small models with random weights; a published model and the official client of OpenAI are still open, see [open checks](CHECKS.md).
 
@@ -55,7 +58,7 @@ A server for language models that programs for the OpenAI API can use. See [docs
 - the server copies the beginning that a new conversation shares with another, such as long instructions, instead of reading it again; `Session.Copy` does the same for your own sessions
 - `Config.MemoryBits`: 8 keeps what a conversation remembers in 8 bits, a quarter of the memory, for long conversations and many users
 
-## [1.25.1]
+## 1.25.1
 
 A consistent API and a faster card.
 
@@ -71,8 +74,7 @@ A consistent API and a faster card.
 - the shape errors of grad, nn and objects match `tensor.ErrShape` with `errors.Is`
 - the graphics card starts with the first kernels while the processor prepares the next ones: language models write twice as fast as before on the card, about twice as fast as on the processor, and a transformer trains about 20 % faster there; several tokens read at once share the weights
 
-
-## [1.25.0]
+## 1.25.0
 
 Language models on Apple graphics cards. See [docs/language.md](docs/language.md#on-the-graphics-card).
 
@@ -81,8 +83,7 @@ Language models on Apple graphics cards. See [docs/language.md](docs/language.md
 - `grad.AllOnDevice`: a tape runs every operation that its device has there, however small
 - `LinearPacked` and `AttentionCached` on devices, and `RMSNorm` in one step for predictions
 
-
-## [1.24.0]
+## 1.24.0
 
 Mathematics. See [docs/grad.md](docs/grad.md#derivatives-forward-jacobian-and-hessian).
 
@@ -93,7 +94,7 @@ Mathematics. See [docs/grad.md](docs/grad.md#derivatives-forward-jacobian-and-he
 - `Complex` values with `FFT`, `IFFT`, `RFFT` and `IRFFT` for every length, and `CMul`, `Conj`, `Magnitude` and `Power`, all with gradients
 - the example [fourier](examples/fourier): a filter of the frequencies of a noisy signal, fixed and learned
 
-## [1.23.0]
+## 1.23.0
 
 Speed in the core. See [docs/performance.md](docs/performance.md#the-matrix-unit-of-apples-m4).
 
@@ -109,7 +110,7 @@ Speed in the core. See [docs/performance.md](docs/performance.md#the-matrix-unit
 - values of 16 bits for training: on the M4 they are hardly faster than 32 bits and less exact
 - merged steps such as `GELU` after a product: the saving is too small to measure
 
-## [1.22.0]
+## 1.22.0
 
 Second derivatives. See [docs/grad.md](docs/grad.md#derivatives-of-derivatives).
 
@@ -117,17 +118,17 @@ Second derivatives. See [docs/grad.md](docs/grad.md#derivatives-of-derivatives).
 - `Tape.Grad`: the derivatives of a value as values on the tape, which can be part of a loss and derived again, for the operations of dense networks
 - the example [equation](examples/equation): a network learns the solution of a differential equation from its second derivative
 
-## [1.20.0]
+## 1.20.0
 
 Language models in operation. See [docs/language.md](docs/language.md#serve-it).
 
 ### Added
 - sessions that write at the same time compute their next tokens in one pass, in the server and in goroutines of your own: 2 to 2.5 times as many tokens per second with 4 to 8 users
-- `Options.Draft` and `Options.Guesses`: a small model guesses tokens that the model checks in one pass, with the same answers in kind, and exactly the same with `Greedy`
+- `Options.Draft` and `Options.Guesses`: a small model guesses tokens that the model checks in one pass, with answers of the same quality, and identical answers with `Greedy`
 - `Model.Preferences`, `Adaptation.Prefer` and `Preference`: learning from pairs of a better and a worse answer (DPO)
 - the example `language` takes a draft model and serves four users at a time
 
-## [1.19.0]
+## 1.19.0
 
 More models. See [docs/language.md](docs/language.md#choose-a-model) and [docs/onnx.md](docs/onnx.md#quantized-files).
 
@@ -146,7 +147,7 @@ More models. See [docs/language.md](docs/language.md#choose-a-model) and [docs/o
 - Mistral and Phi 3 read at most as many tokens as their sliding window
 - coverage is counted over the tests of all packages (`make cover`)
 
-## [1.16.0]
+## 1.16.0
 
 Building blocks. See [docs/layers.md](docs/layers.md), [docs/grad.md](docs/grad.md#products-with-einsum) and [docs/training.md](docs/training.md#adam-or-muon).
 
@@ -160,7 +161,7 @@ Building blocks. See [docs/layers.md](docs/layers.md), [docs/grad.md](docs/grad.
 ### Changed
 - `Softplus` and `Mish` from ONNX files run as one step instead of several
 
-## [1.15.0]
+## 1.15.0
 
 Several computers. See [docs/cluster.md](docs/cluster.md).
 
@@ -169,7 +170,7 @@ Several computers. See [docs/cluster.md](docs/cluster.md).
 - `nn.FitConfig.Team`: they divide every batch and the validation, and end with the same weights. A checkpoint continues after a failure, with any number of computers. Also for `nn.NewTrainer`
 - the example [cluster](examples/cluster)
 
-## [1.14.0]
+## 1.14.0
 
 Language models. See [docs/language.md](docs/language.md).
 
@@ -186,7 +187,7 @@ Language models. See [docs/language.md](docs/language.md).
 - tokenizers divide very long words much faster
 - choosing the next word with `TopK` or `TopP` is faster for large vocabularies; the results stay the same
 
-## [1.13.0]
+## 1.13.0
 
 Graphics cards. See [docs/gpu.md](docs/gpu.md).
 
@@ -199,7 +200,7 @@ Graphics cards. See [docs/gpu.md](docs/gpu.md).
 ### Changed
 - the optimizers use all cores for large layers; the results stay the same, bit for bit
 
-## [1.12.0]
+## 1.12.0
 
 Ready-made networks. See [docs/pretrained.md](docs/pretrained.md).
 
@@ -212,7 +213,7 @@ Ready-made networks. See [docs/pretrained.md](docs/pretrained.md).
 ### Changed
 - `Exp`, `Sigmoid`, `Tanh`, `SiLU`, `Erf` and `Softmax` compute many values at once and are 2 to 9 times as fast, with kernels for arm64 and amd64. Training a GRU is 23 % faster, a small language model 13 %. The last digits of results differ from earlier versions
 
-## [1.11.0]
+## 1.11.0
 
 Faster predictions. See [docs/performance.md](docs/performance.md#faster-predictions).
 
@@ -225,7 +226,7 @@ Faster predictions. See [docs/performance.md](docs/performance.md#faster-predict
 - `PredictBatch` divides large batches into small portions and reuses memory: 1.4 to 2.4 times as fast for networks with small images and for MobileNet
 - convolutions with one filter per channel have a kernel of their own: MobileNet needs 14 instead of 20 ms for a photo
 
-## [1.10.0]
+## 1.10.0
 
 Graphs, learning by reward, volumes and videos. See [docs/graphs.md](docs/graphs.md), [docs/agents.md](docs/agents.md) and [docs/volumes.md](docs/volumes.md).
 
@@ -238,7 +239,7 @@ Graphs, learning by reward, volumes and videos. See [docs/graphs.md](docs/graphs
 - `Tape.Conv3D`, `ConvTranspose3D`, `MaxPool3D`, `AvgPool3D`, `Upsample3D`, `SetLinks`, `Gather` and `LinkAttention`
 - examples `graphs`, `agents` and `volumes`
 
-## [1.9.0]
+## 1.9.0
 
 Creating new images, measurements and rows. See [docs/generate.md](docs/generate.md).
 
@@ -250,7 +251,7 @@ Creating new images, measurements and rows. See [docs/generate.md](docs/generate
 - `evaluation.Frechet`: how much generated samples resemble real ones
 - example `generate`
 
-## [1.8.0]
+## 1.8.0
 
 Whole sentences of speech. See [docs/speech.md](docs/speech.md).
 
@@ -262,7 +263,7 @@ Whole sentences of speech. See [docs/speech.md](docs/speech.md).
 - `nn.OverSteps`, an option of `BatchNorm` for sequences
 - example `transcribe`
 
-## [1.7.0]
+## 1.7.0
 
 Finding objects, vision transformers, images and sentences together. See [docs/objects.md](docs/objects.md).
 
@@ -272,7 +273,7 @@ Finding objects, vision transformers, images and sentences together. See [docs/o
 - `data.Unlabeled` and `data.ImageFiles` for samples without targets
 - examples `objects` and `photosearch`
 
-## [1.6.0]
+## 1.6.0
 
 Similarity, recommendations and honest ranges. See [docs/similarity.md](docs/similarity.md) and [docs/evaluation.md](docs/evaluation.md#ranges).
 
@@ -290,7 +291,7 @@ Similarity, recommendations and honest ranges. See [docs/similarity.md](docs/sim
 - `Tape.Quantiles` and `AddScalar`
 - examples `similar` and `recommend`
 
-## [1.5.0]
+## 1.5.0
 
 Many cores at once: training divides every batch into parts that are computed at the same time. See [docs/performance.md](docs/performance.md#many-cores).
 
@@ -304,7 +305,7 @@ Many cores at once: training divides every batch into parts that are computed at
 - `GELU` is three times as fast.
 - The last digits of trained networks differ from those of 1.4, and `Dropout` leaves out other values. Any number of `Workers` still gives the same network, bit for bit.
 
-## [1.4.0]
+## 1.4.0
 
 Signals and streams: networks follow sensors and microphones value by value. See [docs/signals.md](docs/signals.md).
 
@@ -319,7 +320,7 @@ Signals and streams: networks follow sensors and microphones value by value. See
 - example `words`
 - [an overview of all guides](docs/README.md)
 
-## [1.3.0]
+## 1.3.0
 
 Models from elsewhere: networks in the ONNX format and pretrained text encoders can be used, trained and served like your own. See [docs/onnx.md](docs/onnx.md).
 
@@ -336,7 +337,7 @@ Models from elsewhere: networks in the ONNX format and pretrained text encoders 
 - Measured on CIFAR-10: 90.1 %, trained from scratch, see [docs/results.md](docs/results.md)
 - The exported ONNX files were run with ONNX Runtime 1.19.2: ten networks give the same results.
 
-## [1.2.0]
+## 1.2.0
 
 Safe operation: a model can be replaced, tried and taken back while the server runs. See [docs/operation.md](docs/operation.md).
 
@@ -353,7 +354,7 @@ Safe operation: a model can be replaced, tried and taken back while the server r
 - `/info` has the version of the model, and answers contain `version` and `id` if they are configured.
 - A candidate or network with outputs that are not finite counts as failed; the answer is still status 500.
 
-## [1.1.0]
+## 1.1.0
 
 Faster, without any change to programs. See [docs/performance.md](docs/performance.md).
 
@@ -366,7 +367,7 @@ Faster, without any change to programs. See [docs/performance.md](docs/performan
 ### Fixed
 - Builds with `GOEXPERIMENT=simd` crashed when multiplying empty matrices.
 
-## [1.0.0]
+## 1.0.0
 
 A stable API. See [docs/compatibility.md](docs/compatibility.md) for what is guaranteed.
 
@@ -400,7 +401,7 @@ Mistakes that were ignored are now errors:
 - Tests that guard the exported names and load model files with every type of layer.
 - Runnable examples for every package, [SECURITY.md](SECURITY.md) and [RELEASING.md](RELEASING.md).
 
-## [0.12.0]
+## 0.12.0
 
 From experiments to operation. See [docs/experiments.md](docs/experiments.md) and [docs/production.md](docs/production.md).
 
@@ -412,7 +413,7 @@ From experiments to operation. See [docs/experiments.md](docs/experiments.md) an
 - **`nn`:** `Network.Prune` with `FitConfig.KeepZeros`, and `Distill` for small networks that learn from large ones.
 - **`grad`:** `Tape.Work` counts multiply-adds.
 
-## [0.11.0]
+## 0.11.0
 
 Why a network decides as it does, and how far to trust it. See [docs/explain.md](docs/explain.md) and [docs/evaluation.md](docs/evaluation.md).
 
@@ -424,7 +425,7 @@ Why a network decides as it does, and how far to trust it. See [docs/explain.md]
 - **`data`:** `Analyze` finds missing, extreme and constant values, rare classes, copies and contradictory labels.
 - **`grad`:** `Tape.Track` for gradients of the input, `FixedParams` and `ActiveDropout`.
 
-## [0.10.0]
+## 0.10.0
 
 Data from more sources, several inputs and outputs. See [docs/data.md](docs/data.md).
 
@@ -434,7 +435,7 @@ Data from more sources, several inputs and outputs. See [docs/data.md](docs/data
 - **`data`:** `Moments` computes mean and deviation for `nn.Normalize`, which now also works for sequences.
 - **`data`, `nn`:** `Join` and `Inputs` for networks with several inputs, `Heads` for several tasks at once.
 
-## [0.9.0]
+## 0.9.0
 
 More layers, better transformers and new architectures.
 
@@ -451,7 +452,7 @@ More layers, better transformers and new architectures.
 - **`models`:** `Generate` remembers earlier tokens and is many times faster. When the input is full, it forgets the oldest quarter instead of one token, so long texts differ from before.
 - **`models`:** `TextTransformer` leaves out the padding. Saved models are not affected.
 
-## [0.8.0]
+## 0.8.0
 
 Evaluation and diagnosis. See [docs/evaluation.md](docs/evaluation.md) and [docs/diagnose.md](docs/diagnose.md).
 
@@ -465,7 +466,7 @@ Evaluation and diagnosis. See [docs/evaluation.md](docs/evaluation.md) and [docs
 - **`data`:** `ClassWeights`, `Balance` and `SampleClasses` for rare classes.
 - **`grad`:** `Concat`, `Slice`, `Transpose`, `MaxLast`, `Abs`, `Pow`, `Clamp`, `LeakyReLU`, `SiLU`, `SoftCrossEntropy`, `BinaryCrossEntropy` and `Huber`.
 
-## [0.7.0]
+## 0.7.0
 
 Small devices. See [docs/small-devices.md](docs/small-devices.md).
 
@@ -479,7 +480,7 @@ Small devices. See [docs/small-devices.md](docs/small-devices.md).
 - CI runs the tests on emulated ARM and RISC-V and as WebAssembly.
 - Example: a program with an embedded network.
 
-## [0.6.0]
+## 0.6.0
 
 Fine-tuning. See [docs/finetuning.md](docs/finetuning.md).
 
@@ -496,7 +497,7 @@ Fine-tuning. See [docs/finetuning.md](docs/finetuning.md).
 ### Changed
 - `grad.Tape.MaxPool2D` has two more arguments, stride and padding.
 
-## [0.5.0]
+## 0.5.0
 
 Attention and transformers. See [docs/transformers.md](docs/transformers.md).
 
@@ -511,7 +512,7 @@ Attention and transformers. See [docs/transformers.md](docs/transformers.md).
 ### Changed
 - Activations and layer normalization use all cores, which almost doubles the training speed of transformers.
 
-## [0.4.0]
+## 0.4.0
 
 Sequences. See [docs/sequences.md](docs/sequences.md).
 
@@ -523,7 +524,7 @@ Sequences. See [docs/sequences.md](docs/sequences.md).
 - Quality tests: a forecast with a tenth of the error of simple rules, and reviews that can only be understood with the order of the words.
 - Examples: forecast and sentiment.
 
-## [0.3.0]
+## 0.3.0
 
 Performance. See [docs/performance.md](docs/performance.md).
 
@@ -540,7 +541,7 @@ Performance. See [docs/performance.md](docs/performance.md).
 | Prediction, CNN | 101 µs | 55 µs |
 | Prediction, ResNet | 575 µs | 260 µs |
 
-## [0.2.0]
+## 0.2.0
 
 Images. See [docs/images.md](docs/images.md).
 
@@ -552,7 +553,7 @@ Images. See [docs/images.md](docs/images.md).
 - Quality tests on generated digits: 98.9 % with the CNN, 99.8 % with the ResNet.
 - Example: digits.
 
-## [0.1.0]
+## 0.1.0
 
 Foundation: define, train, save, load and run dense networks. See [docs/training.md](docs/training.md).
 

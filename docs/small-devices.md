@@ -15,7 +15,7 @@ net, err := persist.LoadNetwork("model.safetensors") // as usual
 | `models.ResNet(10, 1, 8)`, generated digits | 85 KB | 28 KB | 99.9 % | 99.9 % |
 | `models.ResNet18(2)`, ants and bees | 45 MB | 11 MB | 94.1 % | 94.1 % |
 
-Every row of weights, for example those of one filter, is rounded to 255 steps. Biases stay float32. Compare the accuracy of your own network with `nn.Evaluate`, and keep the original for further training.
+The accuracies come from other training runs than those in [results](results.md). Every row of weights, for example those of one filter, is rounded to 255 steps. Biases stay float32. Compare the accuracy of your own network with `nn.Evaluate`, and keep the original for further training.
 
 The weights become float32 again while loading. **Memory use and speed do not change.** To compute with int8 as well, call [`Optimize`](performance.md#faster-predictions) after loading.
 

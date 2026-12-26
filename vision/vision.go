@@ -10,7 +10,7 @@
 //
 //	shares, err := m.Classify(ctx, img, []string{"a photo of a cat", "a photo of a dog"})
 //
-// Load reads a folder of Hugging Face with config.json, tokenizer.json and model.safetensors or pytorch_model.bin.
+// Load reads a Hugging Face model folder with config.json, tokenizer.json and model.safetensors or pytorch_model.bin.
 package vision
 
 import (
@@ -126,7 +126,7 @@ type preprocess struct {
 	Std  []float64 `json:"image_std"`
 }
 
-// Load reads a CLIP model from a folder of Hugging Face with config.json, tokenizer.json and
+// Load reads a CLIP model from a Hugging Face model folder with config.json, tokenizer.json and
 // model.safetensors or pytorch_model.bin, and preprocessor_config.json if there is one. Weights in 16 bits are
 // widened to 32.
 func Load(path string, cfg Config) (*Model, error) {

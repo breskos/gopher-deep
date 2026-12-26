@@ -18,7 +18,7 @@ nn: layer 2 (dense): input [128]: outputs must be positive, got 0
 | `Sequential(layers...)` | Several layers as one |
 | `Parallel(layers...)` | Several layers with the same input; their results stand side by side |
 | `Skip(layers...)` | Input and result side by side |
-| `Conv`, `ConvTranspose`, `Upsample`, `MaxPool`, `AvgPool`, `GlobalAvgPool`, `ChannelsLast`, `PixelSteps` | For images, see [images](images.md), and for [volumes](volumes.md) |
+| `Conv`, `ConvTranspose`, `Upsample`, `MaxPool`, `AvgPool`, `GlobalAvgPool`, `ChannelsLast`, `PixelSteps` | For images, see [images](images.md) and [volumes](volumes.md) |
 | `Embedding`, `GRU`, `LSTM`, `Conv1D`, `LastStep`, `MeanSteps`, `MaxSteps` | For time series and text, see [sequences](sequences.md) |
 | `Towers`, `Twins`, `UnitLength`, `Dot` | For [similarity](similarity.md) |
 | `Linked`, `Message`, `LinkAttention` | For [graphs](graphs.md) |
@@ -74,7 +74,7 @@ nn.Conditional(
 )
 ```
 
-The input is one row with both parts, as `data.Join` creates it. `Modulate` starts without any effect, so a network can only win by it.
+The input is one row with both parts, as `data.Join` creates it. `Modulate` starts without any effect, so a network can only gain from it.
 
 ## Parts of a network
 

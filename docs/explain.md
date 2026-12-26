@@ -26,7 +26,7 @@ img, err := explain.Overlay(x, heat) // red marks what speaks for the class
 err = png.Encode(file, img)
 ```
 
-`IntegratedGradients` adds up exactly: the values of all pixels together are the difference between the output for the image and for a black one.
+`IntegratedGradients` adds up: with enough steps, the values of all pixels together come close to the difference between the output for the image and for the baseline, zeros by default.
 
 ```go
 heat, err := explain.IntegratedGradients(net, x, nil, output, 50)
@@ -59,7 +59,7 @@ The output of the layer before the last one describes a sample in a few numbers.
 layers := net.Layers()
 features, err := explain.Features(ctx, net, test, layers[len(layers)-2].Name)
 
-points, err := explain.TSNE(ctx, features, explain.TSNEConfig{Rand: rng}) // or explain.PCA(features, 2)
+points, err := explain.TSNE(ctx, features, explain.TSNEConfig{Rand: rng}) // or: points, _, err := explain.PCA(features, 2)
 err = explain.WriteMap(file, points, classes, net.Labels())              // an SVG image
 ```
 

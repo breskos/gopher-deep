@@ -1,6 +1,6 @@
 # Performance
 
-gopher-deep runs on ordinary CPUs: no cgo and no BLAS. For large networks, there are also [graphics cards](gpu.md). All numbers on this page were measured on an Apple M4 with Go 1.27. The first number is a normal build, the second one without assembly (`-tags purego`), as on processors that have no kernels of their own.
+gopher-deep runs on ordinary CPUs: no cgo and no BLAS. For large networks, there are also [graphics cards](gpu.md). All numbers on this page were measured on an Apple M4 with Go 1.27. The first number is a normal build, the second one without assembly (`-tags purego`), which is the speed on processors without assembly kernels.
 
 | Network, 28×28 gray images | Parameters | Training, 1 core | Training, all cores | Prediction, 1 core |
 | --- | ---: | ---: | ---: | ---: |
@@ -69,11 +69,11 @@ A network with `Int8` cannot be trained, and files store float32. Save the origi
 
 ## The matrix unit of Apple's M4
 
-Apple's M4 has a matrix unit next to its cores (the Scalable Matrix Extension, SME). One of its instructions multiplies 16 values with 16 others and adds all 256 products, so it computes about three times as much as the vector instructions of a core. gopher-deep uses it by itself on macOS for all matrix products with at least 16 columns, in dense layers, convolutions, attention and their gradients. Products of a transposed matrix no longer turn it first, which ran on one core.
+Apple's M4 has a matrix unit next to its cores (the Scalable Matrix Extension, SME). One of its instructions multiplies 16 values with 16 others and adds all 256 products, so it computes about three times as much as the vector instructions of a core. gopher-deep uses it by itself on macOS for all matrix products with at least 16 columns, in dense layers, convolutions, attention and their gradients.
 
-Measured one after the other on the same machine, before and after:
+Measured one after the other on the same machine, without and with the matrix unit:
 
-| | Before | With the matrix unit |
+| | Without | With the matrix unit |
 | --- | ---: | ---: |
 | Training a transformer, width 256, 4 blocks, 128 tokens | 6,600 to 7,000 tokens/s | 15,500 to 16,800 tokens/s |
 | Training `ResNet18`, 112×112 images, 16 at a time | 33 to 34 images/s | 34 to 41 images/s |
@@ -85,7 +85,7 @@ The sums are added in the same order as before, so the results of `MatMul` stay 
 
 The registers of the matrix unit survive no signal handler, so its thread holds back signals while it computes, for a tenth of a millisecond at most at a time. In a CPU profile, this time therefore shows up as `syscall.RawSyscall`.
 
-Two ideas did not pay off and are not part of gopher-deep:
+Two ideas were measured and left out, because they did not pay off:
 
 - **Values of 16 bits (bfloat16).** The matrix unit of the M4 computes them hardly faster than values of 32 bits (169 against 183 µs for the same tiles), and turning the values into 16 bits costs time of its own, so training would only become less exact.
 - **Merged steps,** such as `GELU` right after a product. Writing the product once more costs about a tenth of a nanosecond per value, `GELU` itself two nanoseconds, so merging saves too little to measure.
@@ -96,7 +96,7 @@ Attention over long sequences computes its weights a tile of 64 queries and 64 k
 
 ## What makes it fast
 
-- **Matrix kernels** compute tiles of 4×16 or 4×4 results. All multiply-add units of the CPU stay busy, and every loaded value is used several times: about 110 GFLOPS on one core with assembly, 28 in plain Go.
+- **Matrix kernels** compute tiles of 4×16 or 4×4 results. All multiply-add units of the CPU stay busy, and every loaded value is used several times: up to 85 GFLOPS on one core with NEON assembly, up to 450 with the matrix unit, and 28 in plain Go.
 - **Convolution as matrix multiplication:** the pixels under all filter positions are copied row by row into one matrix.
 - **All cores:** batches are divided into parts, each on a goroutine of its own, see [many cores](#many-cores).
 - **A table for `GELU`:** the normal distribution is interpolated between 514 stored values instead of computed, which is exact enough for float32.
@@ -108,7 +108,7 @@ Attention over long sequences computes its weights a tile of 64 queries and 64 k
 
 | Processor | Kernels | Chosen |
 | --- | --- | --- |
-| arm64: Apple M4 and later, on macOS | assembly, NEON, and the [matrix unit](#the-matrix-unit-of-apples-m4) for products | if the processor has one with vectors of 512 bits, checked at the start |
+| arm64: Apple M4 and later, on macOS | assembly, NEON, and the [matrix unit](#the-matrix-unit-of-apples-m4) for products | if the processor has a matrix unit (SME) with vectors of 512 bits, checked at the start |
 | arm64: Apple, Raspberry Pi 3 and later with a 64-bit system | assembly, NEON | always |
 | amd64: Intel and AMD | assembly, AVX2 and FMA | if the processor has both, checked at the start |
 | All others | plain Go | always |
@@ -165,4 +165,4 @@ err := t.Err()
 
 ## In CI
 
-Once CI runs for pull requests again (it is started by hand while the repository is private), it compares the benchmarks with the base branch and fails if the geometric mean gets more than 10 % slower or a single benchmark more than 50 %. All tests run with every kind of kernel.
+CI compares the benchmarks with the base branch and fails if the geometric mean gets more than 10 % slower or a single benchmark more than 50 %. All tests run with every kind of kernel.

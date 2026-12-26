@@ -44,10 +44,10 @@ All samples are as large as the largest graph. If a few are much larger than the
 
 ## One large graph
 
-A network with millions of nodes does not fit into one sample, and it does not have to. What a node is depends on its surroundings, and `NewNeighborhoods` cuts these out:
+A graph with millions of nodes does not fit into one sample, and it does not have to. What a node is depends on its surroundings, and `NewNeighborhoods` cuts these out:
 
 ```go
-h, err := graphs.NewNeighborhoods(&network, graphs.NeighborhoodConfig{Hops: 2, Rand: rng})
+h, err := graphs.NewNeighborhoods(&g, graphs.NeighborhoodConfig{Hops: 2, Rand: rng})
 train, err := h.Nodes(known, classes) // the numbers of nodes and their classes
 net, err := nn.New(nn.Config{Input: h.Shape().Input(), Layers: graphs.Nodes(4, 32, 2, h.Shape())})
 ```

@@ -26,7 +26,7 @@
 
 gopher-deep trains networks on images, sound, sensor data and texts, fine-tunes pretrained ones such as ResNet and BERT, uses CLIP and Whisper for photos and speech, runs language models such as Llama, Qwen, Gemma and Phi, and serves all of them over HTTP, from one `go build`. A graphics card is welcome, but not needed.
 
-> **Status:** version 1.27.0, feature complete and stable from v1. The repository is prepared for its first public release; see the [roadmap](ROADMAP.md#first-public-release) for what remains.
+> **Status:** version 1.27.0, stable from v1. The repository is prepared for its first public release; see the [roadmap](ROADMAP.md#first-public-release) for what remains.
 
 ![Three pictures of a network that learns to separate three spirals](docs/pictures/learning.png)
 
@@ -48,15 +48,15 @@ label, err := net.Classify(x)
 
 - **Easy to use:** describe the layers, call `Fit`, call `Classify`. Input sizes are inferred, and shape mistakes are reported when the network is created, not in the middle of training.
 - **One program from data to production:** train, evaluate, explain, serve over HTTP, notice when the inputs change, and replace the model without losing a request.
-- **Fast on ordinary processors:** matrix kernels in Go assembly for arm64 and amd64 are part of every build, and training uses all cores. `go build` is all you need.
+- **Fast on ordinary processors:** kernels in Go assembly for arm64 and amd64 are part of every build, and training uses all cores. `go build` is all you need.
 - **Starts from what others have trained:** ResNet with ImageNet weights, text encoders such as BERT and RoBERTa, and networks in the ONNX format, with LoRA to adapt them.
-- **Runs language models:** Llama, Qwen, Gemma, Phi, Mistral, Granite, SmolLM3, OLMo 2 and models with experts such as Qwen3-30B-A3B answer questions, sort texts, write JSON of a schema and call your functions inside your program, with 4 or 8 bits per weight, and learn from your examples. Models that think, such as SmolLM3, keep their thoughts apart from the answer. A server in the format of the OpenAI API comes with it. Published models give the same prompts and tokens as the `transformers` package of Python, and nearly always the same answers; the chat template of any model file runs in a Jinja interpreter that matches Python's for 23 published models.
+- **Runs language models:** Llama, Qwen, Gemma, Phi, Granite, SmolLM3 and OLMo 2 answer questions, sort texts, write JSON that follows a schema and call your functions inside your program, with 4 or 8 bits per weight, and learn from your examples. Models that think, such as SmolLM3, keep their thoughts apart from the answer. The architectures of Mistral and of models with experts, such as Qwen3-30B-A3B, are supported too. A server in the format of the OpenAI API comes with it. Qwen2.5, OLMo 2, Granite 3.3 and SmolLM3 from published files give the same prompts and tokens as the `transformers` package of Python, and nearly always the same answers; the chat template of any model file runs in a Jinja interpreter that matches Python's for 23 published models.
 - **Hears and sees:** Whisper writes down speech in about 100 languages, and CLIP searches photos with words and sorts them into classes that you only name, from the published weights.
 - **Open for your own ideas:** automatic differentiation is a public package, so a layer of your own needs only a forward pass, second derivatives let networks learn to solve equations, and Jacobian and Hessian matrices, gradients per sample and the Fourier transform with gradients are there for the mathematics around them.
 - **Reproducible:** the same seed gives the same network, bit for bit, for any number of cores on the same machine and build.
 - **Tested thoroughly:** every gradient is checked numerically, outputs and training steps are compared with PyTorch, published language models, CLIP and Whisper with `transformers`, every loader is fuzz-tested, and every package has a test coverage of at least 99 %. Mistakes are errors, not panics.
 
-It is made for networks that train on ordinary computers in seconds to hours. A [graphics card](docs/gpu.md), through a module of its own, makes predictions of large networks up to four times and training on photos about twice as fast on an Apple M4. [Several computers](docs/cluster.md) can train together, too. For models that need many cards, use [GoMLX](https://github.com/gomlx/gomlx) or PyTorch.
+It is made for networks that train on ordinary computers in seconds to hours. A [graphics card](docs/gpu.md), through a module of its own, makes predictions of transformers and wide layers up to four times and training on photos about 1.8 times as fast on an Apple M4. [Several computers](docs/cluster.md) can train together, too. For models that need many cards, use [GoMLX](https://github.com/gomlx/gomlx) or PyTorch.
 
 ## Does it work on real data?
 
@@ -253,12 +253,13 @@ Measured on an Apple M4, see [performance](docs/performance.md):
 
 | Platform | State |
 | --- | --- |
-| macOS and Linux, arm64 | all tests; assembly kernels for NEON and the matrix unit of the M4 |
-| macOS and Linux, amd64 | all tests; assembly kernels for AVX2 and FMA, so far run in emulation only |
+| macOS, arm64 | all tests; assembly kernels for NEON and the matrix unit of the M4 |
+| Linux, arm64 | short tests; assembly kernels for NEON |
+| macOS and Linux, amd64 | all tests on macOS through Rosetta, short tests on Linux in emulation; assembly kernels for AVX2 and FMA, not yet run on a real Intel or AMD processor |
 | Linux on 32-bit x86, 32-bit ARM and RISC-V | short tests, kernels in Go |
 | WebAssembly | short tests, kernels in Go |
 | Windows | builds; tests have not run there yet |
-| Graphics cards | Apple Metal through the module [`gpu`](docs/gpu.md); Vulkan and DirectX 12 build, but have not been tried on a card |
+| Graphics cards | Apple Metal through the module [`gpu`](docs/gpu.md), which needs Go 1.27 and has dependencies of its own; Vulkan and DirectX 12 build, but have not been tried on a card |
 
 `go build -tags purego` uses the kernels in Go everywhere. [Small devices](docs/small-devices.md) has the details for boards and browsers.
 
@@ -268,7 +269,7 @@ From v1 on, programs that compile keep compiling, and model files stay readable.
 
 ## Contributing
 
-Bug reports, documentation and code are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems as described in [SECURITY.md](SECURITY.md).
+Bug reports, documentation and code are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md). Report security problems as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

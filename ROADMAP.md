@@ -93,7 +93,7 @@ Planned, not started. The order follows what users need.
 | Language model server | JSON of a schema, calls of tools, vectors for search, shared beginnings, an 8-bit memory for long conversations | 1.26 |
 | Pretrained speech and photos | Whisper, CLIP; Granite, SmolLM3 and OLMo 2; any chat template of a model file run as Jinja; thoughts apart from answers | 1.27 |
 
-Versions 1.17, 1.18 and 1.21 were planned once; their contents moved into other steps. 1.23 showed that 16-bit values and merged steps would not make training on a processor measurably faster, so they were left out; [performance](docs/performance.md#the-matrix-unit-of-apples-m4) has the numbers.
+1.23 showed that 16-bit values and merged steps would not make training on a processor measurably faster, so they were left out; [performance](docs/performance.md#the-matrix-unit-of-apples-m4) has the numbers.
 
 ## Design decisions
 
@@ -102,7 +102,7 @@ Versions 1.17, 1.18 and 1.21 were planned once; their contents moved into other 
 - **Two levels of API.** A list of layers for common networks, a tape with automatic differentiation for everything else. Both use the same operations.
 - **Errors, not panics.** The tape records the first error and `Backward` returns it, so model code needs no error check after every operation. Broken or hostile files return errors; they never crash the program.
 - **Reproducible.** Anything random takes a seed or a `*rand.Rand`. Results are bit-identical for any number of workers. They may differ in the last digits between processor architectures and between builds with and without SIMD.
-- **Assembly only for matrix kernels.** Every kernel also exists in Go and is tested against it. The `simd` package of Go is experimental, needs `GOEXPERIMENT=simd` and is used only where there is no assembly.
+- **Assembly only for a few hot kernels:** matrix products, int8 and the exponential function. Every kernel also exists in Go and is tested against it. The `simd` package of Go is experimental, needs `GOEXPERIMENT=simd` and is used only where there is no assembly.
 - **Nothing in a model file runs.** Weights are read as tensors only; PyTorch files are parsed, never executed, and chat templates run in an interpreter with limits on steps and depth.
 
 ## Quality bar

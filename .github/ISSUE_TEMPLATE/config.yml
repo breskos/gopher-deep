@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Report a security problem
+    url: https://github.com/breskos/gopher-deep/security/advisories/new
+    about: Please report vulnerabilities privately, not as an issue.
   - name: Roadmap
     url: https://github.com/breskos/gopher-deep/blob/main/ROADMAP.md
     about: Planned features and the scope of the project.

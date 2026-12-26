@@ -25,7 +25,7 @@ history, err := nn.Fit(ctx, net, train, val, nn.FitConfig{
 })
 ```
 
-The network is not limited to the classes of the training. In a test of gopher-deep, it learns with 60 classes and then recognizes samples of 30 new ones by their nearest neighbor: 100 % are right, without the network 13 %. This needs many classes in training. With only a handful, the network learns to tell exactly these apart and little else.
+The network is not limited to the classes of the training. In a test of gopher-deep, it learns with 60 classes and then recognizes samples of 30 new ones by their nearest neighbor: 100 % are right; comparing the raw pixels, 13 %. This needs many classes in training. With only a handful, the network learns to tell exactly these apart and little else.
 
 - **Large batches** matter: only samples of the same batch are compared, and each needs partners of its own class. `Accumulate` does not replace them.
 - **The temperature** of `Contrastive` is usually 0.05 to 0.5. Smaller values look more at the most similar samples of other classes.
@@ -56,7 +56,7 @@ index, err := explain.NewIndex(rows)
 matches, err := index.Search(row, 10) // Row and Similarity, the best first
 ```
 
-The index compares with every row, which is fast enough for a few 100,000. For more, store the rows in a database for vectors.
+The index compares with every row, which is fast enough for a few hundred thousand. For more, store the rows in a database for vectors.
 
 ## Images and sentences
 

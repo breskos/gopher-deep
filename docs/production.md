@@ -4,6 +4,9 @@
 
 ```go
 handler, err := serve.NewHandler(net, serve.Config{})
+if err != nil {
+	return err
+}
 defer handler.Close()
 err = serve.ListenAndServe(ctx, "localhost:8080", handler) // until ctx ends
 ```

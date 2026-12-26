@@ -86,7 +86,7 @@ set, err := data.Regression(x, y) // y has two columns: the index of the class a
 // ... the network ends with nn.Dense(4) ...
 loss := nn.Heads(nn.Head{Outputs: 3, Classes: true}, nn.Head{Outputs: 1})
 history, err := nn.Fit(ctx, net, set, nil, nn.FitConfig{Loss: loss})
-y, err := net.Predict(x) // y[:3] are class scores, y[3] is the length
+y, err = net.Predict(x) // y[:3] are class scores, y[3] is the length
 ```
 
 ## A part of the data

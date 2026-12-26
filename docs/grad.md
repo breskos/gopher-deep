@@ -188,7 +188,7 @@ In `Add`, `Sub`, `Mul` and `Div` the second value may have
 - the shape of the last dimensions: `[32 10]` and `[10]`, applied to every sample,
 - a single value: `[32 10]` and `[1]`.
 
-Everything else is an error. This is less than NumPy allows, and it catches mistakes that NumPy hides.
+Everything else is an error. This is stricter than NumPy and catches shape mistakes early.
 
 ## Reusing memory
 

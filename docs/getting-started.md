@@ -129,7 +129,7 @@ The pictures show a slightly harder task, three spirals, after 1, 3 and 40 epoch
 1. **Data.** A sample is a tensor of numbers, here two. Networks learn best from numbers of about -1 to 1. A part of the data is kept for validation: only samples that the network has never seen show how good it is.
 2. **Network.** `Dense` layers combine all values with weights, `ReLU` between them makes curved borders possible. The last layer has one output per class.
 3. **Training.** `Fit` shows the network small groups of samples again and again and changes the weights so that the loss, a measure of the error, gets smaller. One pass over all samples is an epoch. With validation data, the best weights are kept.
-4. **Use.** `Classify` returns the most likely class, `Scores` the probability of every class. Both are safe for concurrent use, for example in a web server.
+4. **Use.** `Classify` returns the most likely class, `Scores` the probability of every class. Both are safe for concurrent use while no training runs, for example in a web server.
 
 ## If it does not learn
 

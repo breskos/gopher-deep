@@ -6,7 +6,7 @@
 //	t, err := m.Transcribe(ctx, clip, speech.Options{})
 //	fmt.Println(t.Language, t.Text)
 //
-// Load reads a folder of Hugging Face with config.json, tokenizer.json and model.safetensors or pytorch_model.bin.
+// Load reads a Hugging Face model folder with config.json, tokenizer.json and model.safetensors or pytorch_model.bin.
 // To train a small model of your own for a few words or one language, see docs/speech.md.
 package speech
 
@@ -140,7 +140,7 @@ type config struct {
 	BeginSuppress  []int  `json:"begin_suppress_tokens"`
 }
 
-// Load reads a Whisper model from a folder of Hugging Face with config.json, tokenizer.json
+// Load reads a Whisper model from a Hugging Face model folder with config.json, tokenizer.json
 // and model.safetensors or pytorch_model.bin, and generation_config.json if there is one. Weights in 16 bits are
 // widened to 32.
 func Load(path string, cfg Config) (*Model, error) {

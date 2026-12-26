@@ -12,7 +12,7 @@ Speed is in [performance](performance.md) and [graphics cards](gpu.md).
 | | |
 | --- | --- |
 | Computer | Apple M4, 10 cores, 16 GB, macOS |
-| Software | gopher-deep 1.27.0, Go 1.27; CIFAR-10 and the text encoder were measured with 1.4, as they take long |
+| Software | gopher-deep 1.27.0, Go 1.27; CIFAR-10 and the text encoder were measured with gopher-deep 1.4, as they take long, and not repeated since |
 | Data | [gopher-deep-data](https://github.com/breskos/gopher-deep-data), with sources and licenses |
 | Seeds | fixed; a repeated run gives the same numbers on the same machine and build |
 | Settings | chosen once and not tuned on the test data |
@@ -35,7 +35,7 @@ Speed is in [performance](performance.md) and [graphics cards](gpu.md).
 
 The first seven use real data, the last three generated data. The intervals are Wilson intervals: with this many test samples, the true accuracy lies within them with a probability of 95 %.
 
-**Time.** Most networks train in 0.4 to 13 seconds on all cores, the ResNet-18 head in 1.8 seconds. CIFAR-10 takes an hour, LoRA on the reviews about three minutes. A prediction for one sample takes 8 to 385 µs on one core, and 23 ms for a photo of 224×224 with ResNet-18.
+**Time.** Most networks train in 0.4 to 13 seconds on all cores, the ResNet-18 head in 1.8 seconds. CIFAR-10 takes an hour, LoRA on the reviews about three minutes. A prediction for one sample takes 8 to 385 µs on one core, and 22 ms for a photo of 224×224 with ResNet-18.
 
 ### How to read them
 
@@ -57,8 +57,8 @@ Accuracy shows that training works; it cannot show that every value is right. Fo
 | Whisper `openai/whisper-base` | `transformers` | seven recordings in English, German and French | the same texts and translations, word for word |
 | Qwen2.5 0.5B, OLMo 2 1B, Granite 3.3 2B, SmolLM3 3B | `transformers` in 32 bits with the same weights | prompts, tokens of 17 texts, the best next token at 2,343 positions, 28 greedy answers | all prompts and tokens the same; the best token the same at 2,295 positions and 23 answers word for word; the rest part where two tokens are nearly equal, see [language models](language.md#checked-with-published-models) |
 | Chat templates of 23 published models | Jinja2 3.1.6, set up as `transformers` does | 322 conversations: system messages, many turns, tools, thoughts, special tokens in user texts, conversations a template refuses | all 322 the same, character for character, including the refusals |
-| Gemma 3 1B and Phi-3-mini, published GGUF files | the answers themselves | questions of fact, arithmetic, translation, two turns, instructions | sensible answers; an exact comparison of scores is planned for [1.29](../ROADMAP.md#next-versions) |
-| Language model server | the `openai` package of Python | chat, streaming, tools, JSON schemas, embeddings | as expected for all four models; one model repeated a tool result instead of answering from it |
+| Gemma 3 1B and Phi-3-mini, published GGUF files | none; answers judged by hand | questions of fact, arithmetic, translation, two turns, instructions | sensible answers; an exact comparison of scores is planned for [1.29](../ROADMAP.md#next-versions) |
+| Language model server | the `openai` package of Python | chat, streaming, tools, JSON schemas, embeddings | as expected for Qwen2.5, OLMo 2, Granite 3.3 and SmolLM3; OLMo 2 repeated a tool result instead of answering from it |
 | Exported ONNX files | ONNX Runtime 1.19.2 | outputs of exported networks and single operators | the same results |
 
 The templates compared are those of Gemma 2 and 3, Phi 3, 3.5 and 4, Llama 3.1 and 3.2, Qwen2.5, Qwen2.5-Coder and Qwen3, DeepSeek-R1 and V3, Mistral 7B and Small 3.1, SmolLM2 and SmolLM3, Granite 3.3, OLMo 2, Hermes 3, Falcon 3 and gpt-oss, and the templates inside the GGUF files of Gemma 3 and Phi-3-mini. The one of Phi-3-mini's GGUF file is older than the one on Hugging Face and leaves out system messages; gopher-deep does the same as Python with it.

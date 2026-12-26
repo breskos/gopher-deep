@@ -1,6 +1,6 @@
 # Diagnosis
 
-Training a network that computes correctly is easy; finding out why it does not learn is the hard part. Package `diagnose` measures what happens inside and says it in words.
+Getting a network to compute is the easy part; finding out why it does not learn is the hard part. Package `diagnose` measures what happens inside and says it in words.
 
 ## A report
 
@@ -36,7 +36,7 @@ from 0.31 to 0.48 while the training loss fell. What helps: more or augmented da
 | `overfitting`, `gap` | The network does better on data it has seen |
 | `still improving` | More epochs would help |
 | `not finite` | The first layer with NaN or infinite values |
-| `dead units` | Half of the neurons after a `ReLU` or more are zero for every sample |
+| `dead units` | Half or more of the neurons after a `ReLU` are zero for every sample |
 | `constant output` | A layer returns the same for everything |
 | `vanishing gradients`, `exploding gradients` | Some layers learn much slower or faster than the others |
 

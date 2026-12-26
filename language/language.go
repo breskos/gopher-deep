@@ -6,7 +6,7 @@
 //	fmt.Println(answer.Text)
 //
 // The weights keep 4 or 8 bits in memory, so a model with a billion weights needs about
-// 0.6 or 1.2 GB. Config.Device writes on a graphics card. Options.Schema and Options.Tools
+// 0.6 or 1.2 GB. Config.Device runs the model on a graphics card. Options.Schema and Options.Tools
 // give answers in JSON and calls of functions, and Model.Embed turns a text into a vector.
 //
 // A Model does not change and can be used by many goroutines. A Session remembers a
@@ -159,7 +159,7 @@ func (m *Model) String() string {
 		i.Name, i.Architecture, i.Blocks, i.Width, float64(i.Weights)/1e6, float64(i.Bytes)/(1<<20), i.Context)
 }
 
-// Load reads a model from a GGUF file, or from a folder of Hugging Face with config.json,
+// Load reads a model from a GGUF file, or from a Hugging Face model folder with config.json,
 // tokenizer.json and one or several files *.safetensors. It knows the architectures of Llama
 // (also SmolLM, TinyLlama and Mistral), Qwen 2, Qwen 2.5 and Qwen 3, Gemma 3, Granite, SmolLM3,
 // OLMo 2, those with experts: Mixtral, Qwen 2 and Qwen 3 with experts, and Phi 3 with up to

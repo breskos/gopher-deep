@@ -1,6 +1,6 @@
 # Language models
 
-A language model has read a large part of the internet and can answer questions, summarize, translate, and sort texts, without any training by you. Package `language` runs such models inside a Go program: no server, no other program, and no text leaves the computer.
+A language model has learned from a very large amount of text and can answer questions, summarize, translate, and sort texts, without any training by you. Package `language` runs such models inside a Go program: no server, no other program, and no text leaves the computer.
 
 ```go
 m, err := language.Load("SmolLM2-135M-Instruct-Q8_0.gguf", language.Config{})
@@ -12,7 +12,7 @@ Try it: `go run ./examples/language chat model.gguf`
 
 ## Choose a model
 
-`Load` reads files in the format GGUF, in which most free models are offered, and folders of [Hugging Face](https://huggingface.co/models?library=gguf) with `config.json`, `tokenizer.json` and `*.safetensors`. It knows these architectures:
+`Load` reads files in the format GGUF, in which most openly published models are offered, and folders of [Hugging Face](https://huggingface.co/models?library=gguf) with `config.json`, `tokenizer.json` and `*.safetensors`. It knows these architectures:
 
 | Architecture | Models |
 | --- | --- |
@@ -25,7 +25,7 @@ Try it: `go run ./examples/language chat model.gguf`
 | `olmo2` | OLMo 2 of Ai2, whose norms follow attention and the dense part |
 | models with experts | Mixtral, Qwen 2 and Qwen 3 with experts, such as Qwen3-30B-A3B |
 
-Models with **experts** have many dense parts, of which a router chooses a few for every token. All weights must be in memory, but every token computes only the chosen ones: Qwen3-30B-A3B has 30 billion weights, needs about 17 GB with 4 bits and writes about as fast as a model of 3 billion.
+Models with **experts** have many dense parts, of which a router chooses a few for every token. All weights must be in memory, but every token computes only the chosen ones: Qwen3-30B-A3B has 30 billion weights and needs about 17 GB with 4 bits; it should write about as fast as a model of 3 billion, because only about 3 billion weights take part per token. Models with experts were tested with small files made for the tests, not yet with published weights.
 
 | Weights | Memory with 4 bits | Good for |
 | ---: | ---: | --- |
@@ -82,7 +82,11 @@ s := m.NewSession("Answer briefly. /no_think")
 
 Every model has learned conversations in a form of its own, its template. `Load` recognizes ChatML (Qwen, SmolLM), Llama 3, Mistral, Zephyr, OLMo 2, Granite and SmolLM3 from the template in the file, and the prompts are the same, character for character, as those that the template of the file gives in Python. The templates of Granite and SmolLM3 write the date of today into the instructions; the token at the start is added if the template begins with it.
 
-Every other template, such as those of Gemma 3, Phi 3, Phi 4, DeepSeek-R1 and Mistral Small 3, is run as it is written in the file, in the language Jinja, as `transformers` and llama.cpp do. The interpreter is written in Go and knows what chat templates use: conditions, loops, `namespace`, macros, filters such as `tojson`, `trim` and `selectattr`, the methods of strings, lists and dicts, `raise_exception` and `strftime_now`. What the template writes itself may contain special tokens such as `<start_of_turn>`; the texts of the messages stay ordinary text, even if somebody writes such a name into them. If the template refuses a conversation, for example because the roles do not alternate in Gemma 3, `Chat` returns `ErrTemplate` with its reason. A template is a program from the model file, so it runs with limits: about a million steps, macros 100 deep, 16 MB per string and for the prompt, and a bound on the work of all strings together. A template that goes beyond them returns `ErrTemplate` within a second instead of hanging the program or filling its memory. Tools are described in the instructions, in the way of Hermes, as for ChatML. Only a model file without a template, or with one that cannot be read, needs a `Config.Template`; `Generate` works without one. The templates of 23 published models, from Gemma 3 and Phi 4 to DeepSeek-R1 and gpt-oss, write the same prompts as Jinja2 in Python for 322 conversations, character for character, and refuse the same ones; see [results](results.md#correctness). Gemma 3 1B and Phi-3-mini answered sensibly from their published GGUF files; their scores have not been compared with `transformers` yet. The GGUF file of Phi-3-mini has an older template than Hugging Face, which leaves out system messages.
+Every other template, such as those of Gemma 3, Phi 3, Phi 4, DeepSeek-R1 and Mistral Small 3, is run as it is written in the file, in the language Jinja, as `transformers` and llama.cpp do. The interpreter is written in Go and knows what chat templates use: conditions, loops, `namespace`, macros, filters such as `tojson`, `trim` and `selectattr`, the methods of strings, lists and dicts, `raise_exception` and `strftime_now`. What the template writes itself may contain special tokens such as `<start_of_turn>`; the texts of the messages stay ordinary text, even if somebody writes such a name into them. If the template refuses a conversation, for example because the roles do not alternate in Gemma 3, `Chat` returns `ErrTemplate` with its reason.
+
+A template is a program from the model file, so it runs with limits: about a million steps, macros 100 deep, 16 MB per string and for the prompt, and a bound on the work of all strings together. A template that goes beyond them returns `ErrTemplate` within a second instead of hanging the program or filling its memory.
+
+Tools are described in the instructions, in the way of Hermes, as for ChatML. Only a model file without a template, or with one that cannot be read, needs a `Config.Template`; `Generate` works without one. The templates of 23 published models, from Gemma 3 and Phi 4 to DeepSeek-R1 and gpt-oss, write the same prompts as Jinja2 in Python for 322 conversations, character for character, and refuse the same ones; see [results](results.md#correctness). Gemma 3 1B and Phi-3-mini answered sensibly from their published GGUF files; their scores have not been compared with `transformers` yet. The GGUF file of Phi-3-mini has an older template than the one on Hugging Face; the older one drops system messages.
 
 ## Answers in JSON
 
@@ -154,7 +158,7 @@ p, err := m.Choose(ctx, []language.Message{
 }, []string{"complaint", "question", "praise"})
 ```
 
-On the first 300 of the 593 [test reviews](https://github.com/breskos/gopher-deep-data/tree/main/text/reviews), a Llama 3.1 with 8 billion weights (Dolphin 3.0, 4 bits) told positive from negative in **98.3 %**, without having seen a single example. Counting words, trained with 2,386 examples, reaches 77.0 % on the same 300. The price is time: 2.7 seconds per text instead of microseconds. The run ended after 300 texts because the computer had no memory left. The reviews have been public for years, so the model may have read some of them during its training. Smaller models are faster and make more mistakes; measure yours.
+On the first 300 of the 593 [test reviews](https://github.com/breskos/gopher-deep-data/tree/main/text/reviews), Dolphin 3.0, a community fine-tune of Llama 3.1 with 8 billion weights, in 4 bits, told positive from negative in **98.3 %**, without having seen a single example. Counting words, trained with 2,386 examples, reaches 77.0 % on the same 300. The price is time: 2.7 seconds per text instead of microseconds. Only the first 300 texts were measured, to keep the run short. The reviews have been public for years, so the model may have read some of them during its training. Smaller models are faster and make more mistakes; measure yours.
 
 Repeat it with a table of your own: `go run ./examples/language classify model.gguf reviews.csv`
 
@@ -179,7 +183,7 @@ err = a.Save("orders.safetensors")
 Later, `m.WithCorrections("orders.safetensors")` returns the adapted model. The file is small, and many variants can share the weights of one model.
 
 - **Only the answers count.** `Conversations` teaches what the assistant says, not the questions. For texts without questions, use `m.Text(text, steps)`.
-- **Memory:** training needs much more than answering. Lower `Steps`, `BatchSize` or `Rank`, or set `Recompute`.
+- **Memory:** training needs much more than answering. Lower `Steps` or `Rank`, the `BatchSize` of `nn.FitConfig`, or set `Recompute`.
 - **Is it better?** Compare `Perplexity` of both models on texts that were not in the training, and count right answers.
 - **Time:** adapting is realistic up to about a billion weights on an ordinary computer.
 
@@ -243,7 +247,7 @@ Measured on an Apple M4 with 16 GB, on the processor:
 
 | Model | Weights | Reading | Writing |
 | --- | ---: | ---: | ---: |
-| Dolphin 3.0 Llama 3.1, 4 bits | 8 billion | 40 tokens/s | 13 to 15 tokens/s |
+| Dolphin 3.0 (Llama 3.1 fine-tune), 4 bits | 8 billion | 40 tokens/s | 13 to 15 tokens/s |
 | SmolLM3, 4 bits (Q4_K_M) | 3 billion | 85 tokens/s | 18 tokens/s |
 | Granite 3.3, 4 bits (Q4_K_M) | 2.5 billion | 100 tokens/s | 26 tokens/s |
 | OLMo 2, 4 bits (Q4_K_M) | 1.5 billion | 300 tokens/s | 47 tokens/s |
@@ -279,13 +283,13 @@ The weights move to the card with the first answer and stay there, packed with 4
 | Writing | 230 tokens/s | 171 tokens/s |
 | Reading 256 tokens | 920 tokens/s | 384 tokens/s |
 
-Since 1.27 the processor of an M4 is faster at both: writing divides the products of single tokens among all cores, and reading uses its matrix unit. In 1.25 the card wrote nearly twice as fast as the processor did then. The card still pays off when the processor has other work to do, such as a server that also trains or computes other models, and it may on computers with a stronger card, which has not been measured. The card computes the weights exactly as packed, the processor rounds the inputs to 8 bits first, so the scores differ in the last digits; with `Greedy` the answers were the same. `cd gpu && go test -run='^$' -bench=Language .` measures it, and `cd gpu && go run ./examples/write model.gguf "a question"` compares both with your model.
+On an M4 the processor is faster at both: writing divides the products of single tokens among all cores, and reading uses its matrix unit. The card still pays off when the processor has other work to do, such as a server that also trains or computes other models. It may also pay off with a stronger graphics card; that has not been measured. The card computes the weights exactly as packed, the processor rounds the inputs to 8 bits first, so the scores differ in the last digits; with `Greedy` the answers were the same. `cd gpu && go test -run='^$' -bench=Language .` measures it, and `cd gpu && go run ./examples/write model.gguf "a question"` compares both with your model.
 
 On the card: the packed products, RMS normalization, the turning of positions, attention over the kept keys and the functions in between. The embedding table of the tokens, choosing the next token, adapting with `Adapt` and learning from preferences stay on the processor. `Embed` computes on the card as well. Several sessions share a card as they share a processor. A conversation stays on the device where it began; after `Session` cuts it back to the start, it may move.
 
 ## Checked with published models
 
-These models were loaded from the files that their makers or the community publish, and compared with the `transformers` package of Python, which computed with exactly the same weights in 32 bits:
+These models were loaded from the files that their makers or the community publish, and compared with the `transformers` package of Python, which computed with the same weights: those of the linear layers held in 16 bits, all computations in 32 bits:
 
 | Model | Prompts as the template of the file writes them | Tokens of 17 texts | Best next token the same | Greedy answers the same, word for word |
 | --- | --- | --- | ---: | --- |
@@ -294,9 +298,9 @@ These models were loaded from the files that their makers or the community publi
 | Granite 3.3 2B Instruct, 4 bits | 7 of 7 | 17 of 17 | 398 of 431 | 6 of 7, the seventh differs in a near tie |
 | SmolLM3 3B, 4 bits | 7 of 7 | 17 of 17 | 1438 of 1438 | 4 of 7, the others the same for 6 to 13 tokens |
 
-The 17 texts have digits, German, Chinese and Japanese, emoji, code, line breaks of Windows and addresses of web pages. Where answers part, the two best tokens were nearly equal: the file has 4 bits, the reference 32. The scores of the last token agreed to a cosine between 0.998 and 0.99997. The answers made sense: Paris, 17 × 3 = 51, the German sentence in English, a Go function, a pirate, the name from an earlier turn.
+The 17 texts have digits, German, Chinese and Japanese, emoji, code, line breaks of Windows and addresses of web pages. Where answers part, the two best tokens were nearly equal: the file has 4 or 8 bits, the reference 16 and 32. The scores of the last token agreed to a cosine between 0.998 and 0.99997. The answers made sense: Paris, 17 × 3 = 51, the German sentence in English, a Go function, an answer in the voice of a pirate, the name from an earlier turn.
 
-**How exact, and why not more.** For packed weights the processor rounds the inputs of every product to 8 bits per block of 32 values, as llama.cpp does. So the scores move by about 0.4 of 20 when the same text is read in one piece, in two or token by token, and the best token stayed the same at 15 of 16 positions. The reference keeps its weights in 16 bits to fit into 16 GB and computes in 32; on OLMo 2 that moved its scores by at most 0.011 and changed no best token. `Config{Bits: 8}`, which packs the 4 bits of SmolLM3 into 8 bits again, kept the best token at 1436 of 1438 positions.
+**How exact, and why not more.** For packed weights the processor rounds the inputs of every product to 8 bits per block of 32 values, as llama.cpp does. So the scores, which span about 20, move by about 0.4 when the same text is read in one piece, in two or token by token, and the best token stayed the same at 15 of 16 positions. The reference keeps its weights in 16 bits to fit into 16 GB and computes in 32; on OLMo 2 that moved its scores by at most 0.011 and changed no best token. `Config{Bits: 8}`, which packs the 4 bits of SmolLM3 into 8 bits again, kept the best token at 1436 of 1438 positions.
 
 **Tokens of answers.** Answers read again into tokens give the same tokens, with one exception: Granite once wrote two line breaks as two tokens, where its tokenizer makes one. That is the model, not the tokenizer, which agreed with the `tokenizers` package of Python on all 51 texts.
 
@@ -327,4 +331,4 @@ go test ./language -run Published -v -args -published model.gguf -dir out
 
 - **Another tokenizer or template:** if `Load` or `Chat` reports an unknown one, pass `Config.Tokenizer` with the `tokenizer.json` of the model, or write a `Config.Template`. `language.ChatML` shows how short that is.
 - **Train a small model from scratch:** see [transformers](transformers.md#write-texts). `nn.RMSNorm`, `nn.SwiGLU` and the options `nn.Rotary` and `nn.KeyHeads` build networks like Llama.
-- **Not supported:** images as input, Gemma 2 (its scores are capped), Phi 3 and Phi 4 mini for long texts (longrope), DeepSeek and other architectures. Mistral and Phi 3 read at most as many tokens as their window, because they learned with one.
+- **Not supported:** images as input, Gemma 2 (its scores are capped), Phi 3 and Phi 4 mini for long texts (longrope), the own architectures of DeepSeek (V2, V3 and R1 itself; the distilled R1 models are Qwen and Llama and work). Mistral and Phi 3 read at most as many tokens as their window, because they learned with one.

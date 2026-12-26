@@ -8,7 +8,7 @@ One computer leads, the others join it:
 cfg := cluster.Config{Secret: os.Getenv("CLUSTER_SECRET")}
 
 team, err := cluster.Lead(ctx, ":7070", 3, cfg)               // on one of three computers
-team, err := cluster.Join(ctx, "192.168.1.10:7070", cfg)      // on the two others
+team, err = cluster.Join(ctx, "192.168.1.10:7070", cfg)       // on the two others
 ```
 
 After that, all run the same line, with the same network, data and settings:

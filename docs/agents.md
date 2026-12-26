@@ -7,14 +7,17 @@ Sometimes nobody can say what the right answer is, only whether things went well
 An agent acts in a `World`. It sees some values, does something, and gets a reward:
 
 ```go
-type Heating struct{ inside, outside float64 }
+type Heating struct {
+	inside, outside float64
+	rng             *rand.Rand
+}
 
 // Spec tells that the agent sees two values and has three choices.
 func (h *Heating) Spec() ([]int, agents.Actions) { return []int{2}, agents.Actions{Choices: 3} }
 
 // Reset starts a new episode.
 func (h *Heating) Reset() ([]float32, error) {
-	h.inside, h.outside = 15, 20*rand.Float64()-10
+	h.inside, h.outside = 15, 20*h.rng.Float64()-10
 	return h.see(), nil
 }
 
@@ -35,7 +38,7 @@ func (h *Heating) see() []float32 { return []float32{float32(h.inside), float32(
 ## Train
 
 ```go
-agent, err := agents.TrainPPO(ctx, func() (agents.World, error) { return &Heating{}, nil }, agents.Config{
+agent, err := agents.TrainPPO(ctx, func() (agents.World, error) { return &Heating{rng: rand.New(rand.NewPCG(rand.Uint64(), 1))}, nil }, agents.Config{
 	MaxSteps: 200, // this world never ends on its own
 	Progress: os.Stderr,
 })
@@ -107,8 +110,8 @@ Results differ from seed to seed, more than with other kinds of learning. Train 
 ## Use
 
 ```go
-err = agent.Save("heating.gdeep")
-agent, err := agents.Load("heating.gdeep")
+err = agent.Save("heating.safetensors")
+agent, err = agents.Load("heating.safetensors")
 ```
 
 `Act` always takes the action that seems best, without trying things, and may be called by several goroutines. An agent only knows the world it has learned in. If a simulation differs from reality, vary its settings in `Reset`, so that the agent learns to cope with all of them, and limit in your own code what it can do.
