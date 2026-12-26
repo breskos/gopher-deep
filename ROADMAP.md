@@ -30,7 +30,7 @@ The first release carries the internal version number, currently 1.27.0. Everyth
 | Coverage of at least 99 %; `go vet`, golangci-lint and the race detector clean | done | `make vet test race lint cover` |
 | Published models checked against reference implementations | done | PyTorch, `transformers`, ONNX Runtime and Jinja2, see [results](docs/results.md#correctness) |
 | Documentation of every package, guide and example | done | [guides](docs/README.md), [examples](examples/README.md), [pkg.go.dev](https://pkg.go.dev/github.com/breskos/gopher-deep) |
-| CI, all jobs green on Go 1.24 and the current Go | open | started only by hand while the repository is private |
+| CI, all jobs green on Go 1.24 and the current Go | open | started only by hand while the repository is private; locally all tests pass with Go 1.24.13 and Go 1.27.4 |
 | Tests on Windows | open | it builds; no test has run there yet |
 | Speed on a real Intel or AMD processor | open | the AVX2 kernels are correct in emulation; their speed is unknown |
 | Tag `v1.27.0` and make the repositories public | open | the steps are in [RELEASING.md](RELEASING.md) |
