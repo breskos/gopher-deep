@@ -4,7 +4,7 @@
 
 This document says where gopher-deep stands, what comes next and what is deliberately left out. It is updated with every version. The [changelog](CHANGELOG.md) has the details of every step, and [open checks](CHECKS.md) lists what still needs hardware or data that was not at hand.
 
-**Contents:** [Status](#status) · [First public release](#first-public-release) · [Next versions](#next-versions) · [Later](#later) · [What there is](#what-there-is) · [Design decisions](#design-decisions) · [Quality bar](#quality-bar) · [Left out](#looked-at-and-left-out) · [Not planned](#not-planned) · [Your say](#your-say)
+**Contents:** [Status](#status) · [First public release](#first-public-release) · [Next versions](#next-versions) · [Backlog](#backlog) · [What there is](#what-there-is) · [Design decisions](#design-decisions) · [Quality bar](#quality-bar) · [Left out](#looked-at-and-left-out) · [Not planned](#not-planned) · [Your say](#your-say)
 
 ## Status
 
@@ -47,15 +47,9 @@ Every version has one theme and a clear condition for being done.
 
 Gemma 3 and Phi 3 already run with their published weights and answer sensibly, and the chat templates of 23 published models write the same prompts as Python's Jinja2, character for character. What 1.29 adds is the exact comparison of tokens and scores.
 
-## Later
+## Backlog
 
-Planned, not started. The order follows what users need.
-
-- **Large models on several computers:** one model divided among computers when it does not fit into one.
-- **ONNX files with dynamic shapes:** files whose shapes are only known when they run.
-- **Images as input of language models**, building on 1.28.
-- **AVX-512 kernels**, as soon as such a processor is at hand for testing; code that nobody has run does not belong here.
-- **The matrix unit of Apple chips on Linux**, once the handling of its registers in signals has been tried there.
+The roadmap holds only what is planned for a version. Open findings, checks that need hardware or downloads, and ideas such as large models on several computers or AVX-512 kernels are in the [backlog](BACKLOG.md), until they are taken into a version.
 
 ## What there is
 

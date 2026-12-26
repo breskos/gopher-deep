@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://breskos.com/wp-content/uploads/2026/11/gopher.png" alt="The gopher, logo of gopher-deep" width="220">
+  <img src="docs/pictures/logo.png" alt="The gopher, logo of gopher-deep" width="100" height="100">
 </p>
 
 <h1 align="center">gopher-deep</h1>
@@ -21,6 +21,7 @@
   <a href="examples/README.md">Examples</a> ·
   <a href="docs/results.md">Results</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
+  <a href="BACKLOG.md">Backlog</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
@@ -265,7 +266,7 @@ Measured on an Apple M4, see [performance](docs/performance.md):
 
 ## Stable and safe to update
 
-From v1 on, programs that compile keep compiling, and model files stay readable. [Compatibility](docs/compatibility.md) lists what is guaranteed, the [changelog](CHANGELOG.md) what is new, and the [roadmap](ROADMAP.md) what is planned and what is not. What nobody has tested yet is in the open, too: [open checks](CHECKS.md).
+From v1 on, programs that compile keep compiling, and model files stay readable. [Compatibility](docs/compatibility.md) lists what is guaranteed, the [changelog](CHANGELOG.md) what is new, and the [roadmap](ROADMAP.md) what is planned and what is not, and the [backlog](BACKLOG.md) what is still open or an idea. What nobody has tested yet is in the open, too: [open checks](CHECKS.md).
 
 ## Contributing
 
@@ -273,4 +274,4 @@ Bug reports, documentation and code are welcome, see [CONTRIBUTING.md](CONTRIBUT
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE).
+Apache License 2.0, see [LICENSE](LICENSE). The gopher of the logo is based on the Go gopher by Renée French, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

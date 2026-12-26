@@ -4,7 +4,7 @@ Thanks for your interest in gopher-deep! Contributions of all sizes are welcome:
 
 ## Scope
 
-gopher-deep aims at **deep learning in pure Go — no cgo, no dependencies, embeddable in any Go service.** Before working on a larger feature, check the [roadmap](ROADMAP.md) and open an issue to discuss it. Tabular data and online learning belong to [gopher-learn](https://github.com/breskos/gopher-learn).
+gopher-deep aims at **deep learning in pure Go — no cgo, no dependencies, embeddable in any Go service.** Before working on a larger feature, check the [roadmap](ROADMAP.md) and the [backlog](BACKLOG.md), and open an issue to discuss it. Tabular data and online learning belong to [gopher-learn](https://github.com/breskos/gopher-learn).
 
 Design decisions are explained in the [roadmap](ROADMAP.md#design-decisions); the original design of v0.1 is in [docs/design](docs/design/v0.1.md).
 
