@@ -289,8 +289,11 @@ func TestDoSoon(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	time.Sleep(100 * awake)
+	// The helpers leave their seats after awake; an emulated processor needs longer.
 	for i := range seats {
+		for deadline := time.Now().Add(10 * time.Second); seats[i].job.Load() != nil && time.Now().Before(deadline); {
+			time.Sleep(awake)
+		}
 		if seats[i].job.Load() != nil {
 			t.Errorf("a helper still sits on seat %d", i)
 		}
