@@ -47,6 +47,7 @@ Pretrained models of photos, words and speech, and more language models. CLIP an
 - `data.Analyze`, `Moments`, `Apply`, `Views`, `MixUp`, `CutMix` and `Join` crashed on a dataset that returns a batch without values or with fewer rows than asked for; now they return `ErrData`
 - `cluster.Join` waited for its neighbor on every address of the computer, so another program could take the same port on one of them and receive the connection meant for it; it now waits on the address with which it reaches the leader
 - reading PyTorch weights crashed on a tensor whose strides are so large that the end of the tensor overflows; now it is an error
+- a `for` loop of a chat template kept a scope for every item until its end, so a long loop could fill the memory of WebAssembly; it now keeps only the items
 
 ## 1.26.0
 
