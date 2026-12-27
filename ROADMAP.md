@@ -13,7 +13,7 @@ This document says where gopher-deep stands, what comes next and what is deliber
 | Current version | **1.27.0**, the first public release, published on 2026-12-27 |
 | Go | 1.24 or newer; the CI runs 1.24 and the current Go |
 | Dependencies | none outside the standard library and no cgo; the separate module `gpu` is the exception |
-| Platforms | macOS and Linux on arm64 and amd64; 32-bit x86, 32-bit ARM, RISC-V and WebAssembly with the short tests; Windows builds |
+| Platforms | macOS and Linux on arm64 and amd64; 32-bit x86 and WebAssembly with the short tests, 32-bit ARM and RISC-V with those of the packages that depend on the processor; Windows builds |
 | Test coverage | at least 99 % in every package on arm64; 95 % for the kernels on amd64, where other code paths run |
 | API | stable from v1: programs that compile keep compiling, model files stay readable, see [compatibility](docs/compatibility.md) |
 

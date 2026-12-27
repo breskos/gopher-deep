@@ -59,7 +59,7 @@ A new type of layer or a new layer option also needs a model file: add a network
 
 ## CI
 
-The workflow "CI" runs for every push to `main` and every pull request. It runs vet, the short tests with the race detector and all tests with coverage on Go 1.24 and the latest Go, every fuzz target for 15 seconds, the short tests on 32-bit x86, emulated ARM and RISC-V and as WebAssembly, all tests with the kernels in Go, with `GOEXPERIMENT=simd` and in assembly for arm64, and golangci-lint. For pull requests, it also compares the benchmarks with the base branch and fails on slowdowns.
+The workflow "CI" runs for every push to `main` and every pull request. It runs vet, the short tests with the race detector and all tests with coverage on Go 1.24 and the latest Go, every fuzz target for 15 seconds, the short tests on 32-bit x86 and as WebAssembly, those of the packages that depend on the processor (numbers, kernels, file formats and language models) on emulated ARM and RISC-V, all tests with the kernels in Go, with `GOEXPERIMENT=simd` and in assembly for arm64, and golangci-lint. For pull requests, it also compares the benchmarks with the base branch and fails on slowdowns.
 
 ## Pull requests
 

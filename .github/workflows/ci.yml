@@ -136,10 +136,13 @@ jobs:
       - uses: docker/setup-qemu-action@v4
         with:
           platforms: arm,riscv64
+      # Emulation is about fifty times slower, so these test the packages whose code
+      # depends on the processor: numbers, kernels, file formats and language models.
       - name: Test on emulated ARM and RISC-V
         run: |
-          CGO_ENABLED=0 GOARCH=arm GOARM=7 go test -short ./...
-          CGO_ENABLED=0 GOARCH=riscv64 go test -short ./...
+          pkgs="./tensor ./grad ./nn ./persist ./onnx ./data ./serve ./language ./internal/..."
+          CGO_ENABLED=0 GOARCH=arm GOARM=7 go test -short -timeout 30m $pkgs
+          CGO_ENABLED=0 GOARCH=riscv64 go test -short -timeout 30m $pkgs
 
   lint:
     runs-on: ubuntu-latest

@@ -63,6 +63,16 @@ func (o *odd) Accept() (net.Conn, error) {
 // guest connects to the listener and says hello.
 func (o *odd) guest(t *testing.T, ctx context.Context, id *identity) net.Conn {
 	t.Helper()
+	conn, err := o.try(t, ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return conn
+}
+
+// try joins like guest, but returns the error of a leader that sent the guest away.
+func (o *odd) try(t *testing.T, ctx context.Context, id *identity) (net.Conn, error) {
+	t.Helper()
 	raw, err := net.Dial("tcp", o.Addr().String())
 	if err != nil {
 		t.Fatal(err)
@@ -70,12 +80,9 @@ func (o *odd) guest(t *testing.T, ctx context.Context, id *identity) net.Conn {
 	t.Cleanup(func() { _ = raw.Close() })
 	conn, err := id.client(ctx, raw)
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
-	if err := send(conn, hello{Version: version, Power: 1000, Port: 1}); err != nil {
-		t.Fatal(err)
-	}
-	return conn
+	return conn, send(conn, hello{Version: version, Power: 1000, Port: 1})
 }
 
 func testIdentity(t *testing.T) *identity {
@@ -124,11 +131,18 @@ func TestOneTooMany(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() { team, err := lead(ctx, p, 2, 1000, false, id); done <- result{team, err} }()
-	conns := []net.Conn{p.guest(t, ctx, id), p.guest(t, ctx, id)}
-	time.Sleep(30 * time.Millisecond) // both wait for the leader
+	first := p.guest(t, ctx, id)
 	answers := make(chan error, 2)
-	for _, c := range conns {
-		go func() { var w welcome; answers <- receive(c, &w) }()
+	// On a slow machine the leader may have its team before the second one has said
+	// hello; then the second is sent away while it speaks.
+	if second, err := p.try(t, ctx, id); err != nil {
+		answers <- err
+		go func() { var w welcome; answers <- receive(first, &w) }()
+	} else {
+		time.Sleep(30 * time.Millisecond) // both wait for the leader
+		for _, c := range []net.Conn{first, second} {
+			go func() { var w welcome; answers <- receive(c, &w) }()
+		}
 	}
 	r := <-done
 	if r.err != nil {

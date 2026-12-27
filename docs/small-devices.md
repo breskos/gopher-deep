@@ -64,4 +64,4 @@ For a 32-bit system, use `GOARCH=arm GOARM=7`. Results of real devices are welco
 
 ## Tested platforms
 
-CI runs the tests on 64-bit and 32-bit x86, on emulated ARMv7 and RISC-V, and as WebAssembly in Node.js. Speed on real small devices has not been measured yet.
+CI runs the tests on 64-bit and 32-bit x86 and as WebAssembly in Node.js, and those of the packages that depend on the processor, such as numbers, kernels, file formats and language models, on emulated ARMv7 and RISC-V. Speed on real small devices has not been measured yet.

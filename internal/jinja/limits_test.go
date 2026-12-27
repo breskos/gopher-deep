@@ -41,7 +41,7 @@ func TestLimits(t *testing.T) {
 		if _, err := tpl.Render(nil, Options{}); !errors.Is(err, ErrTemplate) {
 			t.Errorf("%.60s: %v", src, err)
 		}
-		if d := time.Since(start); d > 30*time.Second {
+		if d := time.Since(start); d > 30*time.Second && !testing.Short() { // emulated processors are slower
 			t.Errorf("%.60s: took %v", src, d)
 		}
 	}
@@ -70,7 +70,7 @@ func TestLongOutput(t *testing.T) {
 	if err != nil || len(pieces) != 1 || len(pieces[0].Text) != 5888890 {
 		t.Fatalf("got %d pieces, %v", len(pieces), err)
 	}
-	if d := time.Since(start); d > 30*time.Second {
+	if d := time.Since(start); d > 30*time.Second && !testing.Short() { // emulated processors are slower
 		t.Errorf("took %v", d)
 	}
 }
