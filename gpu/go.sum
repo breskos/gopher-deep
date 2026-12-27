@@ -1,5 +1,3 @@
-github.com/breskos/gopher-deep v1.27.0 h1:SBquZrrwI3CD0BItDG5kVpqqjSEardvs75iwpnrAcwg=
-github.com/breskos/gopher-deep v1.27.0/go.mod h1:9GpO3XE5m4yLFQKHeDUMDBAXZk72I4nszD+GOms5z0M=
 github.com/go-webgpu/goffi v0.6.10 h1:jzrLGwI8OiDm4T58xQX3qGZO0lzv0hUbn0WcOoVMd9s=
 github.com/go-webgpu/goffi v0.6.10/go.mod h1:0HKm3HU9xNd08zOXeL6QMq0K1/AP46J5NFob6Kh0MdM=
 github.com/go-webgpu/webgpu v0.6.3 h1:tSe9U/zKfshvf/JRmM6SuZNFISN2pqjp6IVwF+ugXCY=

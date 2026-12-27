@@ -15,3 +15,5 @@ require (
 	github.com/gogpu/naga v0.22.11 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 )
+
+replace github.com/breskos/gopher-deep => ../
