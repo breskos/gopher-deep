@@ -1,12 +1,9 @@
 name: CI
 
-# Only by hand while the repository is private, because every run costs money.
-# Once it is public, add these lines again:
-#
-#   push:
-#     branches: [main]
-#   pull_request:
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -100,7 +97,8 @@ jobs:
         with:
           go-version: stable
       - run: go vet ./...
-      - run: go test -short -v ./...
+      # The software implementation of WebGPU is slow on the small runners.
+      - run: go test -short -v -timeout 30m ./...
 
   # Compares training and prediction with the base branch.
   bench:

@@ -118,7 +118,9 @@ func TestBatchNorm(t *testing.T) {
 	}
 }
 
-// A filter for a single channel takes a shorter way, which must not change a bit.
+// A filter for a single channel takes a shorter way, which must not change a bit,
+// except with the vector kernels of package simd on amd64, which round sums of
+// products once.
 func TestConvOfOneChannel(t *testing.T) {
 	rng := rand.New(rand.NewPCG(6, 5))
 	c := Conv{InC: 1, H: 9, W: 21, OutC: 1, Size: 3, Stride: 1, Pad: 1}
@@ -129,7 +131,7 @@ func TestConvOfOneChannel(t *testing.T) {
 	gather(c, scratch, x)
 	MatMul(want, w, scratch, 1, 9, len(want))
 	for i := range y {
-		if y[i] != want[i] {
+		if y[i] != want[i] && (roundsLikeAxpy || math.Abs(float64(y[i]-want[i])) > 1e-6) {
 			t.Fatalf("value %d is %v, want %v", i, y[i], want[i])
 		}
 	}

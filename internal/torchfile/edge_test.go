@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 )
 
@@ -65,6 +66,12 @@ func TestStrideOverflow(t *testing.T) {
 	stride := []byte{0x8a, 6, 0, 0, 0, 0, 0, 1, 0x85} // 2^40
 	values := make([]byte, 16)
 	f, err := Open(archive(t, map[string][]byte{"m/data.pkl": onePickle("FloatStorage", shape, stride), "m/data/0": values}))
+	if strconv.IntSize == 32 { // the stride does not fit into an int
+		if !errors.Is(err, ErrFormat) {
+			t.Fatal(err)
+		}
+		return
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
