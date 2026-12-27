@@ -2,11 +2,10 @@
 
 What nobody has checked yet, and how to do it. If you have the hardware or the data for one of them, your result is welcome as an [issue](https://github.com/breskos/gopher-deep/issues). Remove an entry when it is done and write the result into the guide.
 
-## Before the first release
+## Most wanted
 
 | Check | Why it is open | How |
 | --- | --- | --- |
-| **CI** | It last ran for v0.7 and is only started by hand for now | Start the workflow "CI" by hand. Every job must be green, on Go 1.24 and the current version |
 | **Real Intel or AMD processor** | The kernels for AVX2 were only tested in an emulation on a Mac; correct there, but the speed is unknown | `go test ./...` and `go test -run='^$' -bench=. ./internal/kernels ./models`, once more with `-tags purego`, and compare |
 | **Windows** | It builds, but no test ever ran there. Replacing model files and the terminal output can behave differently | `go test ./...` on a Windows computer. The CI covers only Linux |
 

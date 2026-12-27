@@ -21,7 +21,7 @@ Every step of a release, in order.
 - `CHANGELOG.md`: rename "Unreleased" to the version with the date, for example `## 1.28.0 (2027-02-01)`, and add an empty "Unreleased" above it.
 - `ROADMAP.md`: move what is done from "Next versions" to "What there is".
 
-Start the workflow "CI" by hand and merge with a merge commit when it is green.
+Merge with a merge commit when CI is green.
 
 ## 3. Tag
 
@@ -49,11 +49,3 @@ GOPROXY=https://proxy.golang.org go list -m github.com/breskos/gopher-deep@vX.Y.
 ```
 
 Afterwards [pkg.go.dev](https://pkg.go.dev/github.com/breskos/gopher-deep) shows the version. Create the GitHub release from the tag, with the section of the changelog as its text.
-
-## Only once: make the repositories public
-
-1. Make [gopher-deep-data](https://github.com/breskos/gopher-deep-data) public first, because the guides link to it.
-2. Make gopher-deep public. The badges in the README work from then on.
-3. Let CI and Dependabot start by themselves again: the comments in `.github/workflows/ci.yml` and `.github/dependabot.yml` tell how.
-4. Rewrite what describes the private state as facts of the release: the status in the README, "Status" and "First public release" in the roadmap, "Before the first release" in [CHECKS.md](CHECKS.md), the first note of the changelog and the section "CI" in [CONTRIBUTING.md](CONTRIBUTING.md).
-5. In the settings of gopher-deep, turn on private vulnerability reporting, which [SECURITY.md](SECURITY.md) relies on, and add topics such as `go`, `deep-learning`, `neural-network` and `pure-go`.

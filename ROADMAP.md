@@ -10,9 +10,8 @@ This document says where gopher-deep stands, what comes next and what is deliber
 
 | | |
 | --- | --- |
-| Current version | **1.27.0**, the version of the first public release |
-| Published | not yet; the repository is private until the release |
-| Go | 1.24 or newer; developed with the current Go, and the CI also runs 1.24 |
+| Current version | **1.27.0**, the first public release, published on 2026-12-27 |
+| Go | 1.24 or newer; the CI runs 1.24 and the current Go |
 | Dependencies | none outside the standard library and no cgo; the separate module `gpu` is the exception |
 | Platforms | macOS and Linux on arm64 and amd64; 32-bit x86, 32-bit ARM, RISC-V and WebAssembly with the short tests; Windows builds |
 | Test coverage | at least 99 % in every package on arm64; 95 % for the kernels on amd64, where other code paths run |
@@ -22,7 +21,7 @@ A discipline counts as covered when it has a guide, an example and a test that c
 
 ## First public release
 
-The first release carries the internal version number, currently 1.27.0. Everything in it is built; what remains are checks on machines that were not at hand and the release itself.
+1.27.0 is the first public release. It contains every step of the development from 1.0 on; the versions before it were never tagged. Two checks of the release remain open, because the hardware was not at hand:
 
 | Item | State | Notes |
 | --- | --- | --- |
@@ -30,10 +29,10 @@ The first release carries the internal version number, currently 1.27.0. Everyth
 | Coverage of at least 99 %; `go vet`, golangci-lint and the race detector clean | done | `make vet test race lint cover` |
 | Published models checked against reference implementations | done | PyTorch, `transformers`, ONNX Runtime and Jinja2, see [results](docs/results.md#correctness) |
 | Documentation of every package, guide and example | done | [guides](docs/README.md), [examples](examples/README.md), [pkg.go.dev](https://pkg.go.dev/github.com/breskos/gopher-deep) |
-| CI, all jobs green on Go 1.24 and the current Go | open | started only by hand while the repository is private; locally all tests pass with Go 1.24.13 and Go 1.27.4 |
-| Tests on Windows | open | it builds; no test has run there yet |
+| CI, all jobs green on Go 1.24 and the current Go | done | runs for every push to `main` and every pull request |
+| Tag `v1.27.0`, repositories public | done | the steps are in [RELEASING.md](RELEASING.md) |
+| Tests on Windows | open | it builds; no test has run there yet, see [open checks](CHECKS.md) |
 | Speed on a real Intel or AMD processor | open | the AVX2 kernels are correct in emulation; their speed is unknown |
-| Tag `v1.27.0` and make the repositories public | open | the steps are in [RELEASING.md](RELEASING.md) |
 
 ## Next versions
 

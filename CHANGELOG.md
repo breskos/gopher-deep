@@ -2,16 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
-Nothing is published yet. The versions below 1.27.0 are steps of the development and were never tagged; 1.17, 1.18 and 1.21 were skipped, their contents moved into other steps. The first release contains them all.
+1.27.0 is the first public release. The versions below it are steps of the development and were never tagged; 1.17, 1.18 and 1.21 were skipped, their contents moved into other steps. The first release contains them all.
 
 ## Unreleased
 
-### Changed
-
-- `Model.Chat`, `Generate`, `Choose`, `Perplexity` and `Embed` reuse the memory of their sessions instead of building a new one for every call: `Choose` allocates about 30 times less per text, and the program needs to free memory far less often. Answers stay exactly the same
-- [language models](docs/language.md#speed-and-memory) explain why a large model can make a program grow to twice its weights, and how `GOMEMLIMIT` prevents it
-
-## 1.27.0
+## 1.27.0 (2026-12-27)
 
 Pretrained models of photos, words and speech, and more language models. CLIP and Whisper were checked with published weights: their results agree with the reference implementation, see [checks](CHECKS.md). So do Qwen2.5, OLMo 2, Granite 3.3 and SmolLM3 from published GGUF files, and the server for language models with the official `openai` package of Python. Chat templates of model files run in a Jinja interpreter that writes the same prompts as Python's Jinja2 for 23 published models, and Gemma 3 and Phi 3 chat from their published files.
 
@@ -41,6 +36,8 @@ Pretrained models of photos, words and speech, and more language models. CLIP an
 - the server names only models that answer when a request asks for an unknown one, and says so when the name is one of a model for vectors
 - errors of the readers of data, tokenizers, GGUF and safetensors files and of the server wrap their cause, so `errors.Is` and `errors.As` find it, such as `io.EOF` or a `*json.SyntaxError`, as well as the error of the package
 - golangci-lint and the race detector report nothing
+- `Model.Chat`, `Generate`, `Choose`, `Perplexity` and `Embed` reuse the memory of their sessions instead of building a new one for every call: `Choose` allocates about 30 times less per text, and the program needs to free memory far less often. Answers stay exactly the same
+- [language models](docs/language.md#speed-and-memory) explain why a large model can make a program grow to twice its weights, and how `GOMEMLIMIT` prevents it
 
 ### Fixed
 - `onnx.Load` crashed on QLinearMatMul, QLinearConv and MatMulInteger whose scales or zero points do not fit their weights; now it returns an error

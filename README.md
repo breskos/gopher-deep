@@ -27,7 +27,7 @@
 
 gopher-deep trains networks on images, sound, sensor data and texts, fine-tunes pretrained ones such as ResNet and BERT, uses CLIP and Whisper for photos and speech, runs language models such as Llama, Qwen, Gemma and Phi, and serves all of them over HTTP, from one `go build`. A graphics card is welcome, but not needed.
 
-> **Status:** version 1.27.0, stable from v1. The repository is prepared for its first public release; see the [roadmap](ROADMAP.md#first-public-release) for what remains.
+> **Status:** version 1.27.0, the first public release, stable from v1. The [roadmap](ROADMAP.md) shows what comes next.
 
 ![Three pictures of a network that learns to separate three spirals](docs/pictures/learning.png)
 

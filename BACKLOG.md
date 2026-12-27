@@ -2,7 +2,7 @@
 
 Everything that is open, but not yet a fixed part of the [roadmap](ROADMAP.md): work that is ready to be done, findings that need refinement, and ideas. The roadmap says what will be built and in which version; this file collects what might go there.
 
-**Contents:** [How it works](#how-it-works) · [Before the first release](#before-the-first-release) · [Ready](#ready) · [Needs refinement](#needs-refinement) · [Ideas](#ideas) · [Done](#done)
+**Contents:** [How it works](#how-it-works) · [Release checks](#release-checks) · [Ready](#ready) · [Needs refinement](#needs-refinement) · [Ideas](#ideas) · [Done](#done)
 
 ## How it works
 
@@ -16,17 +16,14 @@ Every entry has an ID that stays the same, the reason, what it needs and when it
 
 Needs: **hardware** that was not at hand, a **download** of published files, a **decision** of the maintainer, or nothing but time.
 
-## Before the first release
+## Release checks
 
-These belong to the [release checklist](ROADMAP.md#first-public-release) and the steps in [RELEASING.md](RELEASING.md).
+The open items of the [first public release](ROADMAP.md#first-public-release).
 
 | ID | Entry | Why | Needs | Done when |
 | --- | --- | --- | --- | --- |
-| R-1 | Run CI once by hand | It is only started by hand while the repository is private | time, costs CI minutes | every job is green on Go 1.24 and the current Go |
 | R-2 | Tests on Windows | It builds, but no test ran there | hardware | `go test ./...` passes, or the failures are fixed |
 | R-3 | Speed on a real Intel or AMD processor | The AVX2 kernels are correct in emulation; their speed is unknown | hardware | the numbers are in [performance](docs/performance.md) |
-| R-4 | Make `gopher-deep-data` public with the release | Five guides link to it, and repeating the results starts with cloning it | decision | the links work without a login |
-| R-5 | Rewrite the notes on the private state | README status, roadmap status, CHECKS, changelog note and CONTRIBUTING describe the private repository | release | step 4 of "Only once" in [RELEASING.md](RELEASING.md) is done |
 
 ## Ready
 
@@ -87,4 +84,7 @@ Results of finished entries go into the guides and the [changelog](CHANGELOG.md)
 
 | ID | Entry | Result |
 | --- | --- | --- |
+| R-1 | Run CI | Green on Go 1.24 and the current Go for 1.27.0; it runs for every push and pull request since the repository is public |
+| R-4 | Make `gopher-deep-data` public | Public with the release; the links of the guides work without a login |
+| R-5 | Rewrite the notes on the private state | README, roadmap, checks, changelog and contributing guide describe the release |
 | Q-1 | Memory of `Choose` over many texts | No leak: with 4- and 8-bit weights, the memory stayed flat over 5,000 calls. Two causes: every call of `Model.Choose` built a new session, whose working memory for a model of 8 billion weights is in the order of gigabytes, and Go frees memory only once it has grown to about twice what it keeps, the weights included. The methods of `Model` now reuse their sessions (about 30 times less allocated per call, the same answers), and the guide explains `GOMEMLIMIT`, which kept a test with 300 MB of weights at 334 MB instead of 596 MB. Keeping the weights out of the memory of Go is F-7 |
