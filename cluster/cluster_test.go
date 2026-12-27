@@ -7,6 +7,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"net"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -397,6 +398,9 @@ func TestWelcome(t *testing.T) {
 
 // A program may join before the leader has started, and the leader may give up.
 func TestWaiting(t *testing.T) {
+	if runtime.GOOS == "js" {
+		t.Skip("WebAssembly only simulates a network, and a program that dials too early does not try again there")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	free, err := net.Listen("tcp", "127.0.0.1:0")

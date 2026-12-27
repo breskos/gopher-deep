@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -371,6 +372,9 @@ func TestWeightsThatBelongNowhere(t *testing.T) {
 func TestHiddenFolder(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("the superuser opens every folder")
+	}
+	if runtime.GOOS == "js" {
+		t.Skip("the file system of WebAssembly has no rights of folders")
 	}
 	dir := filepath.Join(t.TempDir(), "hidden")
 	if err := os.Mkdir(dir, 0o700); err != nil {

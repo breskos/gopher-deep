@@ -189,6 +189,7 @@ func TestPredictBatchErrors(t *testing.T) {
 	for i := range many {
 		many[i] = 9
 	}
+	n.parts(8192, false) // measures the work of a sample, as PredictBatch does on several cores
 	if _, err := n.predictPortions(must(tensor.FromSlice(many, 8192, 2)), 2); err == nil {
 		t.Error("predictPortions: an unknown token was accepted")
 	}

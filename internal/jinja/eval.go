@@ -208,29 +208,34 @@ func (r *renderer) loop(n *forNode, s *scope) error {
 	if err != nil {
 		return err
 	}
-	var chosen []value
-	var scopes []*scope
-	for _, x := range all {
-		inner := &scope{vars: map[string]value{}, parent: s}
-		if err := assign(inner, n.names, x); err != nil {
-			return err
-		}
-		if n.cond != nil {
+	// The scope of an item is made when its turn comes, so that a long loop keeps only
+	// its items, not a scope for each of them.
+	chosen := all
+	if n.cond != nil {
+		chosen = nil
+		for _, x := range all {
+			inner := &scope{vars: map[string]value{}, parent: s}
+			if err := assign(inner, n.names, x); err != nil {
+				return err
+			}
 			c, err := r.eval(n.cond, inner)
 			if err != nil {
 				return err
 			}
-			if !truth(c) {
-				continue
+			if truth(c) {
+				chosen = append(chosen, x)
 			}
 		}
-		chosen, scopes = append(chosen, x), append(scopes, inner)
 	}
 	if len(chosen) == 0 {
 		return r.run(n.els, s)
 	}
-	for i, inner := range scopes {
+	for i, x := range chosen {
 		if err := r.step(); err != nil {
+			return err
+		}
+		inner := &scope{vars: map[string]value{}, parent: s}
+		if err := assign(inner, n.names, x); err != nil {
 			return err
 		}
 		l := newDict()
